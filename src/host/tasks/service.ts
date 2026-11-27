@@ -13,6 +13,7 @@ import { MAX_LIMIT, getSettings } from '../../search/config.js'
 import { makePaperId } from '../../search/identity.js'
 import { lookupPaper, matchesIdentifier, parseIdentifier } from '../../search/lookup.js'
 import { SearchError } from '../../search/errors.js'
+import type { ReportNotes, SubmissionMaterialRole } from '../../search/submission.js'
 import { cooldownUntil, sourceHealthList } from '../../search/health.js'
 import { PROVIDER_INFOS } from '../../search/providers/index.js'
 import { searchSources } from '../../search/aggregate.js'
@@ -103,6 +104,9 @@ import { TaskRunner, type PageTarget } from './runner.js'
 import { computeStats } from './stats.js'
 import { applyAnnotations, countScreening, emptyState, normalizeGroups } from './states.js'
 import { TaskStore } from './store.js'
+import { listSubmissionRounds } from './submission-capture.js'
+import { SubmissionStore } from './submission-store.js'
+import { Submissions } from './submissions.js'
 import { reportRecord } from './task-migration.js'
 import { cloneRound, roundsOf, toDetail, toSummary } from './summary.js'
 
@@ -224,6 +228,12 @@ export class TaskService {
   readonly ready: Promise<void>
 
   private readonly store = new TaskStore()
+
+  readonly submissions = new Submissions(
+    new SubmissionStore(() => this.store.root),
+    (id) => this.get(id),
+    () => getSettings().pdfMaxMb * 1024 * 1024,
+  )
 
   private readonly events = new TaskEvents()
   readonly transfers = new TransferLog()
@@ -435,6 +445,10 @@ export class TaskService {
   /** 任务内轮次历史（时间升序、深拷贝）。 */
   async getRounds(id: string): Promise<SearchRound[]> {
     return roundsOf(await this.get(id)).map(cloneRound)
+  }
+
+  async submissionRounds(id: string): Promise<SearchRound[]> {
+    return listSubmissionRounds(await this.get(id))
   }
 
   async selectRound(id: string, roundId: string, mode: 'switch' | 'draft', origin: TaskOrigin = 'panel'): Promise<void> {
@@ -1361,6 +1375,45 @@ export class TaskService {
       await this.saveResearchChange(task)
     }
     return this.paperDetail(id, paperId, workspace)
+  }
+
+  async updateReportNotes(id: string, paperId: string, notes: ReportNotes, rev?: number): Promise<number> {
+    if (notes.versionOf) parseIdentifier(notes.versionOf)
+    return this.editReport(id, paperId, (state, task) => {
+      if (rev !== undefined && task.rev !== rev) throw new SearchError('conflict', '论文状态已变化，请刷新后重试')
+      state.submissionNotes = notes
+    })
+  }
+
+  async attachReportFile(id: string, paperId: string, role: Exclude<SubmissionMaterialRole, 'main'>, name: string, bytes: Buffer): Promise<void> {
+    if (bytes.length === 0) throw new SearchError('bad_request', '附件为空')
+    const task = await this.get(id)
+    findPaper(task, resolvePaperId(task, paperId))
+    const sha256 = await this.submissions.store.putMaterial(bytes)
+    await this.editReport(id, paperId, (state) => {
+      const materials = state.reportMaterials ?? []
+      if (materials.some((file) => file.sha256 === sha256 && file.role === role)) return
+      state.reportMaterials = [...materials, { role, name, sha256 }]
+    })
+  }
+
+  async detachReportFile(id: string, paperId: string, role: SubmissionMaterialRole, sha256: string): Promise<void> {
+    await this.editReport(id, paperId, (state) => {
+      state.reportMaterials = state.reportMaterials?.filter((file) => file.sha256 !== sha256 || file.role !== role)
+    })
+  }
+
+  private async editReport(id: string, paperId: string, edit: (state: PaperState, task: SearchTask) => void): Promise<number> {
+    const task = await this.get(id)
+    await this.store.checkpoint(task, (draft) => {
+      const resolved = resolvePaperId(draft, paperId)
+      findPaper(draft, resolved)
+      const state = draft.states[resolved] ?? emptyState()
+      edit(state, draft)
+      draft.states[resolved] = state
+    })
+    this.events.publish(toSummary(task))
+    return task.rev
   }
 
   private async saveResearchChange(task: SearchTask): Promise<void> {

@@ -20,6 +20,7 @@ import {
   WRITE_HEADER,
 } from '../search/config.js'
 import { SearchError } from '../search/errors.js'
+import type { ReportNotes, SaveSubmission, SubmissionRoundRef } from '../search/submission.js'
 import { asRecord } from '../search/normalize.js'
 import { isSourceId } from '../search/providers/index.js'
 import { TASK_LANGUAGES, TRANSLATE_ENGINES, TRANSLATE_TARGETS } from '../search/types.js'
@@ -107,11 +108,11 @@ function readSessionId(req: IncomingMessage, params: URLSearchParams): string | 
 }
 
 /** 写端点要求自定义头 + JSON：跨站请求无法在不触发预检的情况下伪造。 */
-function hasWriteIntent(req: IncomingMessage, pdfUpload = false): boolean {
+function hasWriteIntent(req: IncomingMessage, uploadType?: string): boolean {
   if (req.headers[WRITE_HEADER] !== '1') return false
   const type = req.headers['content-type']
   return typeof type === 'string' &&
-    (pdfUpload ? type === 'application/pdf' : type.toLowerCase().includes('application/json'))
+    (uploadType ? type === uploadType : type.toLowerCase().includes('application/json'))
 }
 
 function sendJson(res: ServerResponse, status: number, payload: ApiEnvelope<unknown>): void {
@@ -284,6 +285,77 @@ function readString(value: unknown, name: string, max: number): string | undefin
   if (value === undefined || value === null) return undefined
   if (typeof value !== 'string') throw new SearchError('bad_request', `${name} 必须是字符串`)
   return value.trim().slice(0, max)
+}
+
+function readSubmissionRounds(value: unknown): (SubmissionRoundRef & { rev?: number })[] {
+  if (!Array.isArray(value) || value.length < 1 || value.length > 50) {
+    throw new SearchError('bad_request', '请选择 1 到 50 个检索轮次')
+  }
+  const seen = new Set<string>()
+  return value.map((entry: unknown) => {
+    const row = asRecord(entry)
+    const taskId = readString(row['taskId'], 'taskId', 80) ?? ''
+    const roundId = readString(row['roundId'], 'roundId', 30) ?? ''
+    const key = JSON.stringify([taskId, roundId])
+    if (!taskId || !roundId || seen.has(key)) throw new SearchError('bad_request', '检索轮次无效或重复')
+    seen.add(key)
+    return { taskId, roundId, rev: readInt(row['rev'], 'rev', 1, Number.MAX_SAFE_INTEGER) }
+  })
+}
+
+async function handleSubmissions(service: TaskService, req: IncomingMessage, res: ServerResponse, seg: string[]): Promise<void> {
+  await service.ready
+  const [, projectId, id, action, hash] = seg
+  const submissions = service.submissions
+  if (req.method === 'GET') {
+    if (seg.length === 1) return ok(res, await submissions.store.list())
+    if (seg.length === 3) return ok(res, await submissions.read(projectId, id))
+    if (seg.length === 5 && action === 'materials') {
+      const { name, bytes } = await submissions.material(projectId, id, hash)
+      res.writeHead(200, {
+        'content-type': 'application/octet-stream',
+        'content-length': bytes.length,
+        'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(name.replace(/[\uD800-\uDFFF]/gu, '�')).replace(/['()*]/gu, (c) => '%' + c.charCodeAt(0).toString(16))}`,
+        'x-content-type-options': 'nosniff',
+        'cache-control': 'no-store',
+      })
+      res.end(bytes)
+      return
+    }
+  } else if (req.method === 'POST') {
+    if (seg.length === 2 && projectId === 'preview') {
+      return ok(res, await submissions.preview(readSubmissionRounds((await readJsonBody(req))['rounds'])))
+    }
+    if (seg.length === 4 && action === 'compare') {
+      return ok(res, await submissions.compare(projectId, id, readSubmissionRounds((await readJsonBody(req))['rounds'])))
+    }
+    if (seg.length === 1) {
+      const body = await readJsonBody(req)
+      const name = readString(body['name'], 'name', 120)
+      if (!name) throw new SearchError('bad_request', '请填写投稿清单名称')
+      const rounds = readSubmissionRounds(body['rounds']).map((round) => {
+        if (round.rev === undefined) throw new SearchError('bad_request', '请先预览投稿清单')
+        return { ...round, rev: round.rev }
+      })
+      const rows = body['materials']
+      if (!Array.isArray(rows)) throw new SearchError('bad_request', '附件选择无效')
+      const seen = new Set<string>()
+      const materials: SaveSubmission['materials'] = rows.map((row: unknown) => {
+        const entry = asRecord(row)
+        const key = typeof entry['key'] === 'string' ? entry['key'] : ''
+        const token = typeof entry['token'] === 'string' ? entry['token'] : ''
+        if (!key || !token || seen.has(key)) throw new SearchError('bad_request', '附件选择无效或重复')
+        seen.add(key)
+        return { key, token }
+      })
+      return ok(res, await submissions.save({
+        id: readString(body['id'], 'id', 80) ?? '',
+        projectId: readString(body['projectId'], 'projectId', 80) ?? '',
+        name, rounds, materials,
+      }), 201)
+    }
+  }
+  fail(res, 404, 'not_found', '投稿清单端点不存在')
 }
 
 function readInt(value: unknown, name: string, min: number, max: number): number | undefined {
@@ -751,6 +823,11 @@ async function handleTasks(
     fail(res,405,'bad_request','不支持的轮次操作')
     return
   }
+  if (action === 'submission-rounds' && req.method === 'GET' && seg.length === 3) {
+    ok(res, await service.submissionRounds(id))
+    return
+  }
+
   if (action === 'rounds') {
     if (req.method !== 'GET') {
       fail(res, 405, 'bad_request', 'rounds 仅支持 GET')
@@ -852,6 +929,37 @@ async function handleTasks(
         return
       }
       ok(res, await service.recheckPdf(id, paperId))
+      return
+    }
+    if (op === 'report-notes' && req.method === 'POST' && seg.length === 5) {
+      const body = await readJsonBody(req)
+      const notes: ReportNotes = {}
+      for (const key of ['screeningReason', 'readVersion', 'studyId', 'studyBasis', 'versionOf', 'versionBasis'] as const) {
+        const value = readString(body[key], key, key === 'studyId' ? 120 : 1000)
+        if (value) notes[key] = value
+      }
+      const rev = await service.updateReportNotes(id, paperId, notes, readInt(body['rev'], 'rev', 1, Number.MAX_SAFE_INTEGER))
+      ok(res, { saved: true, rev })
+      return
+    }
+    if (op === 'report-file' && seg.length === 5) {
+      const role = readEnum(params.get('role') ?? undefined, 'role', ['supplement', 'correction'] as const)
+      if (!role) throw new SearchError('bad_request', '附件角色无效')
+      if (req.method === 'POST') {
+        const name = readString(params.get('name'), 'name', 200)
+        if (!name) throw new SearchError('bad_request', '缺少附件名称')
+        const max = getSettings().pdfMaxMb * 1024 * 1024
+        if (Number(req.headers['content-length']) > max) throw new SearchError('bad_request', '附件超过设置中的文件大小上限')
+        await service.attachReportFile(id, paperId, role, name, await readBody(req, max))
+      } else if (req.method === 'DELETE') {
+        const sha256 = params.get('sha256') ?? ''
+        if (!/^[a-f0-9]{64}$/u.test(sha256)) throw new SearchError('bad_request', '附件指纹无效')
+        await service.detachReportFile(id, paperId, role, sha256)
+      } else {
+        fail(res, 405, 'bad_request', '附件支持 POST 和 DELETE')
+        return
+      }
+      ok(res, { saved: true })
       return
     }
     if (op === 'material' && seg.length === 5) {
@@ -1017,9 +1125,11 @@ export function createHandler(
       }
 
       const seg = parseSegments(url.pathname)
-      const pdfUpload = req.method === 'POST' && seg.length === 5 && seg[0] === 'tasks' &&
-        seg[2] === 'papers' && seg[4] === 'material'
-      if (req.method !== 'GET' && !hasWriteIntent(req, pdfUpload)) {
+      const paperUpload = req.method === 'POST' && seg.length === 5 && seg[0] === 'tasks' && seg[2] === 'papers'
+      const uploadType = paperUpload
+        ? { material: 'application/pdf', 'report-file': 'application/octet-stream' }[seg[4]]
+        : undefined
+      if (req.method !== 'GET' && !hasWriteIntent(req, uploadType)) {
         fail(res, 403, 'bad_request', '写请求缺少自定义标识头')
         return
       }
@@ -1167,6 +1277,11 @@ export function createHandler(
           return
         }
         fail(res, 404, 'not_found', `未知设置端点 ${seg[1] ?? ''}`)
+        return
+      }
+
+      if (head === 'submissions') {
+        await handleSubmissions(service, req, res, seg)
         return
       }
 

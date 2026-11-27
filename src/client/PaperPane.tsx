@@ -34,6 +34,7 @@ import { insertQuote, type InputActions } from './inline'
 import { tpl, type Translate } from './locales'
 import { abstractPreview, hostOf } from './text'
 import { TranslationButton } from './TranslationButton'
+import { ReportNotes } from './ReportNotes'
 import { useTranslation } from './useTranslation'
 import {
   canDownloadPdf,
@@ -241,7 +242,9 @@ export function PaperPane({
     [paper],
   )
 
-  if (loading) return <div className="ls-root" style={panelStyle}>{t('paperTab.loading')}</div>
+  if (loading && (detail === null || detail.taskId !== taskId || detail.paper.paperId !== paperId)) {
+    return <div className="ls-root" style={panelStyle}>{t('paperTab.loading')}</div>
+  }
   if (detail === null || paper === undefined) {
     return (
       <div className="ls-root" style={panelStyle}>
@@ -529,6 +532,8 @@ export function PaperPane({
             </div>
           )}
         </section>
+
+        <ReportNotes key={taskId + ':' + paperId} t={t} detail={detail} onChanged={() => setNonce((value) => value + 1)} />
 
         {showLinkBar && (
           <div style={LINK_BAR_STYLE}>

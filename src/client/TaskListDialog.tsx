@@ -23,6 +23,8 @@ import {
 } from './styles'
 import { notifyTaskListChanged, useTaskListVersion } from './taskListStore'
 
+import { SubmissionDialog } from './SubmissionDialog'
+
 /** 列表里有运行中任务时的刷新间隔。 */
 const RUNNING_POLL_MS = 3000
 
@@ -65,6 +67,7 @@ export function TaskListDialog({
   const [editTitle, setEditTitle] = useState('')
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [showArchive, setShowArchive] = useState(false)
 
   const load = useCallback(async (signal?: AbortSignal): Promise<void> => {
     try {
@@ -158,6 +161,8 @@ export function TaskListDialog({
     }
   }
 
+  if (open && showArchive) return <SubmissionDialog t={t} onClose={() => setShowArchive(false)} />
+
   return (
     <Modal
       open={open}
@@ -167,6 +172,9 @@ export function TaskListDialog({
       footer={
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           <span style={statusStyle}>{tpl(t('taskList.count'), { n: tasks.length })}</span>
+          <Button variant="outline" size="sm" type="button" onClick={() => setShowArchive(true)}>
+            {t('submission.library')}
+          </Button>
           <Button variant="outline" size="sm" type="button" onClick={onClose}>
             {t('taskList.close')}
           </Button>

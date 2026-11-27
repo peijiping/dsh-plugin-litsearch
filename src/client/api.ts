@@ -7,6 +7,10 @@
 
 import { SESSION_HEADER, WRITE_HEADER } from '../search/config'
 import type {
+  ReportNotes, SaveSubmission, SubmissionComparison, SubmissionMaterialRole, SubmissionPreview,
+  SubmissionRoundRef, SubmissionSnapshot, SubmissionSummary,
+} from '../search/submission'
+import type {
   AnnotationInput,
   AnnotationResult,
   ChooseDirectoryResult,
@@ -542,4 +546,58 @@ export function fetchRoundReport(id: string, round: string, signal?: AbortSignal
 
 export function changeRound(id: string, round: string, operation: 'next' | 'review', body: Record<string, unknown>) {
   return request<import('../search/evidence').RoundReport>(taskPath(id,'/rounds/'+encodeURIComponent(round)+'/'+operation),writeInit('POST',body))
+}
+
+function submissionPath(projectId: string, id: string): string {
+  return `/submissions/${encodeURIComponent(projectId)}/${encodeURIComponent(id)}`
+}
+
+export function fetchSubmissionRounds(taskId: string, signal?: AbortSignal): Promise<SearchRound[]> {
+  return request(taskPath(taskId, '/submission-rounds'), { signal })
+}
+
+export function listSubmissions(signal?: AbortSignal): Promise<SubmissionSummary[]> {
+  return request('/submissions', { signal })
+}
+
+export function previewSubmission(rounds: SubmissionRoundRef[], signal?: AbortSignal): Promise<SubmissionPreview> {
+  return request('/submissions/preview', { ...writeInit('POST', { rounds }), signal })
+}
+
+export function saveSubmission(input: SaveSubmission): Promise<SubmissionSummary> {
+  return request('/submissions', writeInit('POST', input))
+}
+
+export function fetchSubmission(projectId: string, id: string, signal?: AbortSignal): Promise<SubmissionSnapshot> {
+  return request(submissionPath(projectId, id), { signal })
+}
+
+export function compareSubmission(projectId: string, id: string, rounds: SubmissionRoundRef[], signal?: AbortSignal): Promise<SubmissionComparison> {
+  return request(submissionPath(projectId, id) + '/compare', { ...writeInit('POST', { rounds }), signal })
+}
+
+export function submissionMaterialUrl(projectId: string, id: string, sha256: string): string {
+  return BASE + submissionPath(projectId, id) + '/materials/' + encodeURIComponent(sha256)
+}
+
+function reportPath(taskId: string, paperId: string, action: string): string {
+  return taskPath(taskId, `/papers/${encodeURIComponent(paperId)}/${action}`)
+}
+
+export function saveReportNotes(taskId: string, paperId: string, notes: ReportNotes, rev: number): Promise<{ saved: boolean; rev: number }> {
+  return request(reportPath(taskId, paperId, 'report-notes'), writeInit('POST', { ...notes, rev }))
+}
+
+export function uploadReportFile(taskId: string, paperId: string, role: Exclude<SubmissionMaterialRole, 'main'>, file: File): Promise<{ saved: boolean }> {
+  const query = new URLSearchParams({ role, name: file.name })
+  return request(reportPath(taskId, paperId, 'report-file') + '?' + query, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/octet-stream', [WRITE_HEADER]: '1' },
+    body: file,
+  })
+}
+
+export function removeReportFile(taskId: string, paperId: string, role: SubmissionMaterialRole, sha256: string): Promise<{ saved: boolean }> {
+  const query = new URLSearchParams({ role, sha256 })
+  return request(reportPath(taskId, paperId, 'report-file') + '?' + query, writeInit('DELETE'))
 }

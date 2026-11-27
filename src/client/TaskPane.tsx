@@ -73,6 +73,9 @@ import type { PdfDownloadUi } from './pdfActions'
 import { RoundsDialog } from './RoundsDialog'
 import { TaskFilters, FilterToggleButton, ActiveFilterChips, activeFilterCount } from './TaskFilters'
 import { TaskListDialog } from './TaskListDialog'
+import { SubmissionDialog } from './SubmissionDialog'
+import { SubmissionCompare } from './SubmissionCompare'
+import type { SubmissionSummary } from '../search/submission'
 import {
   ACCENT,
   ERROR,
@@ -237,6 +240,9 @@ export function TaskPane({
     message: string
   } | null>(null)
   const [showRounds, setShowRounds] = useState(false)
+  const [showSubmission, setShowSubmission] = useState(false)
+  const [compareMode, setCompareMode] = useState<'task' | 'submission'>('task')
+  const [comparisonBaseline, setComparisonBaseline] = useState<SubmissionSummary>()
   const [showTaskList, setShowTaskList] = useState(false)
   /** 任务级全文统计：结果页覆盖率横幅与全文页台账共用同一份数据。 */
   const [overview, setOverview] = useState<TaskStatsReport | null>(null)
@@ -1052,6 +1058,10 @@ export function TaskPane({
                 ? tpl(t('task.roundsButton'), { round: currentRoundNo })
                 : t('rounds.open')}
             </Button>
+            <Button variant="outline" size="sm" type="button" style={HEADER_BTN_STYLE}
+              className="ls-btn ls-btn-ghost ls-btn-compact" onClick={() => setShowSubmission(true)}>
+              {t('submission.create')}
+            </Button>
           </div>
         </div>
         <div style={HEADER_SPLIT_STYLE}>
@@ -1543,18 +1553,31 @@ export function TaskPane({
       ) : tab === 'notes' ? (
         <NotesTab t={t} taskId={taskId} detail={detail} onSaved={view.reload} onNotify={notify} />
       ) : (
-        <CompareTab
-          t={t}
-          taskId={taskId}
-          rev={detail.rev}
-          busy={view.busy}
-          {...(detail.fromTaskId === undefined ? {} : { fromTaskId: detail.fromTaskId })}
-          onInclude={includeMany}
-          onOnlyNew={() => {
-            setFilters((previous) => ({ ...previous, newOnly: true }))
-            setTab('results')
-          }}
-        />
+          <div style={{ display: 'grid', gap: 10 }}>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <Button type="button" size="sm" variant={compareMode === 'task' ? 'primary' : 'outline'}
+                aria-pressed={compareMode === 'task'} onClick={() => setCompareMode('task')}>{t('submission.taskCompare')}</Button>
+              <Button type="button" size="sm" variant={compareMode === 'submission' ? 'primary' : 'outline'}
+                aria-pressed={compareMode === 'submission'} onClick={() => setCompareMode('submission')}>{t('submission.compare')}</Button>
+            </div>
+            {compareMode === 'submission' ? (
+              <SubmissionCompare key={taskId + ':' + (comparisonBaseline?.id ?? '')}
+                t={t} taskId={taskId} title={detail.title} activeRound={currentRound} initial={comparisonBaseline} onOpenPaper={onOpenPaper} />
+            ) : (
+              <CompareTab
+                t={t}
+                taskId={taskId}
+                rev={detail.rev}
+                busy={view.busy}
+                {...(detail.fromTaskId === undefined ? {} : { fromTaskId: detail.fromTaskId })}
+                onInclude={includeMany}
+                onOnlyNew={() => {
+                  setFilters((previous) => ({ ...previous, newOnly: true }))
+                  setTab('results')
+                }}
+              />
+            )}
+          </div>
         )}
       </div>
 
@@ -1612,6 +1635,15 @@ export function TaskPane({
         }}
         onCreate={onOpenTask}
       />
+      {showSubmission && (
+        <SubmissionDialog key={taskId} t={t} origin={{ id: taskId, title: detail.title, round: currentRound }}
+          onClose={() => setShowSubmission(false)} onCompare={(saved) => {
+            setComparisonBaseline(saved)
+            setCompareMode('submission')
+            setTab('compare')
+            setShowSubmission(false)
+          }} />
+      )}
       {taskListDialog}
     </div>
   )

@@ -1,4 +1,5 @@
 import type { Alias, Evidence, ProviderPage, ResumePosition } from './evidence.js'
+import type { ReportMaterial, ReportNotes } from './submission.js'
 /**
  * 检索层公共类型：数据源无关的论文记录、任务模型与请求响应信封。
  *
@@ -350,6 +351,8 @@ export type ZoteroSyncStatus = 'synced' | 'partial' | 'failed'
 /** 论文级人工筛选状态。 */
 export interface PaperState {
   screening: Screening
+  submissionNotes?: ReportNotes
+  reportMaterials?: ReportMaterial[]
   groupId?: string
   pdfStatus?: PdfStatus
   /** 失败原因（面向用户的一句话）。 */
