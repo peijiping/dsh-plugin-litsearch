@@ -1002,6 +1002,8 @@ export function TaskPane({
               <SwitchIcon />
               {t('taskList.switch')}
             </Button>
+          </div>
+          <div style={HEADER_ACTIONS_STYLE}>
             <Button
               variant="outline"
               size="sm"
@@ -1019,8 +1021,6 @@ export function TaskPane({
               </span>
               {t('task.runQuery')}
             </Button>
-          </div>
-          <div style={HEADER_ACTIONS_STYLE}>
             <Button
               variant="outline"
               size="sm"
@@ -1655,27 +1655,28 @@ const HEADER_STYLE: CSSProperties = {
   gap: 10,
 }
 
+/** 首行显示任务名称和切换按钮，其余操作放在下一行。 */
 const HEADER_TOP_STYLE: CSSProperties = {
   display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  flexWrap: 'wrap',
+  flexDirection: 'column',
+  alignItems: 'stretch',
   gap: 8,
+  minWidth: 0,
 }
 
-/** 标题与「切换任务 / 执行查询」同行；空间不足时按钮换行到标题下方。 */
+/** 切换按钮紧跟任务名称；长标题可收缩换行。 */
 const HEADER_LEAD_STYLE: CSSProperties = {
   display: 'flex',
   alignItems: 'center',
-  flexWrap: 'wrap',
-  gap: 6,
-  flex: '1 1 auto',
+  gap: 8,
   minWidth: 0,
 }
 
-/** 标题允许收缩换行，始终先保留按钮的完整尺寸。 */
+/** 长标题在首行内自然换行。 */
 const HEADER_TITLE_STYLE: CSSProperties = {
   minWidth: 0,
+  textAlign: 'left',
+  overflowWrap: 'anywhere',
 }
 
 /** 头部胶囊按钮不参与压缩，避免文字被挤成多行。 */
@@ -1687,12 +1688,10 @@ const HEADER_BTN_STYLE: CSSProperties = {
 const HEADER_ACTIONS_STYLE: CSSProperties = {
   display: 'flex',
   alignItems: 'center',
-  justifyContent: 'flex-end',
+  justifyContent: 'flex-start',
   flexWrap: 'wrap',
   gap: 6,
-  flex: '0 1 auto',
   minWidth: 0,
-  marginLeft: 'auto',
 }
 
 /** 执行查询按钮的图标：常态绿色播放键，执行中换成绿色转圈。 */
