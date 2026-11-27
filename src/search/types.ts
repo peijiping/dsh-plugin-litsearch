@@ -780,6 +780,8 @@ export interface ZoteroSyncItemResult {
   transfer?: ZoteroTransfer
   parentSaved?: boolean
   error?: string
+  /** 非失败的补充说明，例如「Zotero 中已有该条目，无需重复同步」。 */
+  note?: string
 }
 
 /** Zotero 批量同步结果。 */

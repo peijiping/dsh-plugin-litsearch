@@ -1613,6 +1613,10 @@ export class TaskService {
         const group = task.groups.find((entry) => entry.id === state.groupId)
         const tags = group === undefined ? [] : [group.name]
         const attach = attachmentOnly || settings.zoteroAttachPdf
+        // 上一次同步已核验为题录 + 分类 + 附件齐全：本次再点只做核对，界面要明确告知无需重复同步。
+        const alreadySynced = !attachmentOnly && matching !== undefined && matching.error === undefined &&
+          matching.parent.status === 'done' && matching.collection === 'done' &&
+          ['done', 'skipped'].includes(matching.attachment.status)
         const recordedPdf = state.pdfMaterial?.path ?? state.pdfFile
         const pdfPath = attach && selected.filesEditable !== false
           ? await this.ensureLocalPdf(paper, workspaceDir, recordedPdf)
@@ -1679,6 +1683,11 @@ export class TaskService {
             (transfer.attachment.status === 'pending' && pdfPath === undefined)) && transfer.error === undefined
         return { paperId: paper.paperId, ok, attached, parentSaved: transfer.parent.status === 'done',
           transfer, ...(ok ? {} : { error: transfer.error ?? '题录已处理，PDF 尚待获取或补传' }),
+          ...(ok && alreadySynced
+            ? { note: matching?.attachment.status === 'done'
+              ? 'Zotero 中已有该条目及 PDF，无需重复同步'
+              : 'Zotero 中已有该条目，无需重复同步' }
+            : {}),
         }
       }).finally(() => {
         if (this.zoteroSyncQueue.get(queueKey) === next) this.zoteroSyncQueue.delete(queueKey)

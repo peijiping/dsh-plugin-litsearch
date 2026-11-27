@@ -6,6 +6,8 @@ interface Item {
   status: 'pending' | 'running' | 'done' | 'needsPdf' | 'failed' | 'canceled'
   result?: PdfDownloadResult | ZoteroSyncResult
   error?: string
+  /** 正在执行的请求；同一篇被再次发起时直接复用，避免并行写两遍。 */
+  inflight?: Promise<unknown>
 }
 
 interface Batch {
@@ -57,19 +59,22 @@ export class TransferLog {
     if (batch.taskId !== taskId || batch.kind !== kind || item === undefined) {
       throw new SearchError('bad_request', '文献不属于这条下载或同步指令')
     }
-    if (item.status === 'canceled' || item.status === 'running') {
-      throw new SearchError('conflict', '该文献的操作已取消或正在执行')
-    }
+    // 重复点击、弹窗重开、同一条指令被再次触发：复用正在执行的那次请求。
+    // 直接报「正在执行」会让已经成功的条目在界面上变成失败。
+    if (item.inflight !== undefined) return item.inflight as Promise<T>
     if (roundId !== batch.roundId) {
       item.status = 'failed'
       item.error = '轮次已切换，请重新提交下载或同步请求'
       throw new SearchError('conflict', item.error)
     }
+    // 已取消的条目只是上一次请求被放过；用户再点一次按重试处理。
     item.status = 'running'
     delete item.error
     delete item.result
+    const execution = execute()
+    item.inflight = execution
     try {
-      const result = await execute()
+      const result = await execution
       item.result = result
       if ('status' in result) {
         item.status = result.status === 'downloaded' ? 'done' : 'failed'
@@ -84,6 +89,8 @@ export class TransferLog {
       item.status = 'failed'
       item.error = error instanceof Error ? error.message : String(error)
       throw error
+    } finally {
+      delete item.inflight
     }
   }
 

@@ -228,7 +228,7 @@ export function ZoteroSyncDialog({
       }, meta?.commandId)
       const item = result.items[0]
       const ok = item?.ok ?? result.ok
-      const note = item?.ok === true ? result.messages[0] : undefined
+      const note = item?.ok === true ? item.note ?? result.messages[0] : undefined
       setRows((prev) =>
         prev.map((entry) =>
           entry.paperId === row.paperId
