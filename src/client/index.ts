@@ -592,6 +592,7 @@ export function apply(ctx: ClientContext): void {
               void finishPanelCommand(command.commandId, sessionId, true).catch((error: unknown) => showNotice(String(error)))
               continue
             }
+            if (command.action === 'research' && command.submissionSaved) notifyTaskListChanged()
             queuePanelCommand(command)
             openTask(command.taskId)
           }

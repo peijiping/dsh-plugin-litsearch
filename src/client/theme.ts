@@ -491,6 +491,61 @@ export const THEME_CSS = `
 
 /* ---- 输入 -------------------------------------------------------------- */
 
+.ls-root.ls-source-details-modal {
+  width: min(760px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+  max-height: calc(100dvh - 32px);
+  box-sizing: border-box;
+  border: 1px solid var(--ls-line);
+  border-radius: 16px;
+  background: var(--ls-surface);
+  color: var(--ls-ink-1);
+  font-family: var(--ls-font);
+}
+
+.ls-source-details-body {
+  max-height: calc((100dvh - 210px) * 0.75);
+  overflow-y: auto;
+  min-width: 0;
+}
+
+.ls-source-details-panel span {
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+}
+
+.ls-root .ls-result-import-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  padding: 4px 8px;
+}
+
+.ls-root .ls-result-supplement {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  padding-left: 12px;
+  border-left: 1px solid var(--ls-line-strong);
+}
+
+.ls-root .ls-result-supplement .ls-input {
+  width: 220px;
+  max-width: 100%;
+  min-width: 0;
+  border-color: var(--ls-line);
+}
+
+.ls-root .ls-result-import-tools .ls-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .ls-root .ls-input {
   width: 100%;
   box-sizing: border-box;

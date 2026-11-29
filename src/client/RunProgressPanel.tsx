@@ -15,6 +15,7 @@ import { ACCENT, ERROR } from './styles'
 interface Props {
   t: Translate
   steps: readonly TaskStep[]
+  expanded?: boolean
 }
 
 const GLYPH: Record<TaskStepStatus, string> = {
@@ -37,7 +38,7 @@ function isFinal(status: TaskStepStatus): boolean {
   return status === 'done' || status === 'skipped' || status === 'failed'
 }
 
-export function RunProgressPanel({ t, steps }: Props): ReactElement {
+export function RunProgressPanel({ t, steps, expanded = false }: Props): ReactElement {
   const total = steps.length
   const finished = steps.filter((step) => isFinal(step.status)).length
   const percent = total === 0 ? 0 : Math.round((finished / total) * 100)
@@ -55,7 +56,8 @@ export function RunProgressPanel({ t, steps }: Props): ReactElement {
   const groups = steps.filter((step) => step.kind === 'query')
 
   return (
-    <div style={PANEL_STYLE} role="status" aria-live="polite">
+    <div className={expanded ? 'ls-source-details-panel' : undefined}
+      style={{ ...PANEL_STYLE, ...(expanded ? { maxWidth: 'none', boxSizing: 'border-box' } as const : {}) }} role="status" aria-live="polite">
       <div style={HEAD_STYLE}>
         <span>{t('task.progress.title')}</span>
         <span>{tpl(t('task.progress.count'), { done: finished, total })}</span>

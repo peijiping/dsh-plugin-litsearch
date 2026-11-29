@@ -23,7 +23,7 @@ export function TranslationButton({ t, state, className, style }: Props): ReactE
   const title = state.busy
     ? t('result.translating')
     : state.on
-      ? tpl(t('result.translatedHint'), { engine })
+      ? engine ? tpl(t('result.translatedHint'), { engine }) : t('result.translatedSavedHint')
       : t('result.translateHint')
   return (
     <button

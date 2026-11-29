@@ -227,8 +227,13 @@ export function PaperPane({
       title: paper?.title ?? '',
       abstract: paper?.abstract ?? '',
       abstractCompleteness: paper?.abstractCompleteness,
+      translatedTitle: paper?.translatedTitle,
+      translatedAbstract: paper?.translatedAbstract,
+      showTranslation: paper?.showTranslation,
     },
     t,
+    ref?.taskId ?? '',
+    detail?.activeRoundId,
   )
   // 与结果卡片一致：折叠与否按原文判定（译后按钮不会消失），预览按比例缩放。
   const { text: abstractShown, collapsible: canCollapseAbstract } = abstractPreview({

@@ -33,9 +33,9 @@ export function RisTools({ t, taskId, onCommitted }: {
   const close = () => setModal(null)
   return (
     <>
-      <div style={{ ...BUTTONS_STYLE, justifyContent: 'flex-start', padding: '4px 8px' }}>
-        <Button type="button" variant="outline" onClick={() => setModal('import')}>{t('ris.open')}</Button>
-        <Button type="button" variant="outline" onClick={() => setModal('batches')}>{t('ris.batches')}</Button>
+      <div style={{ ...BUTTONS_STYLE, justifyContent: 'flex-start' }}>
+        <Button className="ls-btn ls-btn-ghost" type="button" variant="outline" size="sm" onClick={() => setModal('import')}>{t('ris.open')}</Button>
+        <Button className="ls-btn ls-btn-ghost" type="button" variant="outline" size="sm" onClick={() => setModal('batches')}>{t('ris.batches')}</Button>
       </div>
       {modal === 'import' && <ImportDialog t={t} taskId={taskId} onClose={close} onCommitted={onCommitted} />}
       {modal === 'batches' && <BatchDialog t={t} taskId={taskId} onClose={close} />}

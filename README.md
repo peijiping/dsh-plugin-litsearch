@@ -27,10 +27,18 @@ DeepSeek Harness 文献检索插件：模型主导检索，界面可视化呈现
 | **搜索** | 「查 GLP-1 与心血管结局，只看 2020 年后的」 | 填检索式、选来源 / 年份 / 排序 | 模型发起的检索落到同一个任务 tab，面板自动打开刷新；界面改条件重跑也记成新一轮，模型 `literature_task current` 读得到完整条件 |
 | **核对与续检** | 「看看第 2 轮为什么少了那几篇」 | 检索历史 → 执行明细 → 取下一页 / 重试 | `literature_task rounds` 给模型轮次与统计，模型和面板都能查看逐请求改写、页计数与过滤原因，按来源重试或续检；也能切回历史轮次、复制条件建草稿 |
 | **切换、补录与关联** | 「切到第 10 轮」「把这个 DOI 补到当前查询，再关联我上传的 PDF」 | 检索历史 → 切换轮次；结果 → 精确补录；论文页 → 关联 PDF | 使用同一轮次与题录，补录结果在对话和面板都能看到 |
+| **RIS 导入** | 「导入我上传的 RIS，来源是 Web of Science」 | 结果 → 导入 RIS → 预览 → 确认 | `literature_import` 共用解析、身份匹配与文件指纹去重；返回坏记录位置，完成后面板弹框并刷新 |
+| **论文材料与关系** | 「为这篇记录所读版本、排除理由，关联这个附录」 | 论文页 → 投稿材料与研究关系 | `literature_report` 读写同一份记录与附录/勘误，版本冲突阻止旧内容覆盖；正文 PDF 仍用已有入口 |
+| **任务对比** | 「把当前任务和上次的任务比较」 | 对比 → 任务对比 → 选择基准任务 | `literature_task compare` 计算后同步面板的基准和结果，页面上报当前对比基准供模型读取 |
+| **投稿与返修** | 「预览这两个任务的投稿清单」「和上次投稿清单比较」 | 投稿清单 → 预览/保存；对比 → 投稿清单 | `literature_submission` 共用跨任务轮次、附件选择、冻结与对比服务；保存后面板弹框，清单列表更新；模型发起对比会在面板选中同一基准、轮次与结果类别，页面所选对比也可由 `literature_panel view` 读取 |
 | **下载全文** | 「下载第 2 页有 PDF 的」「下载当前全部」 | 勾选 → 批量下载 | 模型把范围算成已校验的 `paperId` 清单，面板自动弹出下载框逐篇跑进度；「当前页 / 第 N 页 / 当前筛选」以面板上报的视图快照为准 |
 | **存入 Zotero** | 「把这批存到『综述』目录」 | 勾选 → 存入 Zotero → 选目录 | 与下载共用同一套范围解析；目录唯一匹配时自动预选开跑，没点名就停在弹窗等你选；中断后可从检查点续传 |
 
 反方向：面板点「加入对话」，论文或整个任务变成输入框里的胶囊，AI 拿到完整信息接着读。**决定权始终在你手上** —— 不自动发送、不自动再搜一轮；批量操作有独立取消按钮（关闭弹窗只隐藏，后台仍会跑完）；目录有歧义时模型一律先问，绝不猜。
+
+RIS 可以来自会话上传或用户提供的本地路径，先预览再携带文件指纹导入。投稿清单先预览，再使用返回的轮次版本和附件 token 保存；不选附件时明确传空列表。模型读取档案和对比明细支持分页，归档附件可导出到插件的 `out/submissions/` 目录。
+
+当前筛读仍是单一的未读/已读/纳入/排除状态，配合原因和所读版本记录；引文扩检、题摘初筛与全文资格评估的独立决定历史尚未实现，不能通过这些工具执行。
 
 ## 第一次用，三步就够
 
@@ -178,7 +186,7 @@ pnpm test                         # node:test 单元测试
 ## 架构
 
 - `src/search/`：检索层；`providers/` 每家 API 一个 provider，新增源实现 `Provider` 并注册；`evidence.ts` / `request-trace.ts` 定义逐页证据与请求记录。
-- `src/host/`：API 端点、任务执行 / 持久化 / 统计 / 导出，及模型工具。除检索、任务、范围预演、导出、下载和 Zotero 外，`literature_round` 操作历史轮次与执行明细，`literature_paper` 读取论文及关联 PDF，`literature_panel` 同步面板操作，`literature_transfer` 查询下载与同步结果，`literature_settings` 管理设置与诊断。
+- `src/host/`：API 端点、任务执行 / 持久化 / 统计 / 导出，及模型工具。除检索、任务、范围预演、导出、下载和 Zotero 外，`literature_round` 操作历史轮次与执行明细，`literature_paper` 读取论文及关联 PDF，`literature_panel` 同步面板操作，`literature_transfer` 查询下载与同步结果，`literature_settings` 管理设置与诊断；`literature_import` 导入 RIS，`literature_report` 管理论文投稿材料，`literature_submission` 冻结与对比投稿清单。
 - `src/host/tasks/download.ts` + `tools.ts`：8 种 `scope`（含 `pages`）解析成已校验的 `paperId` 清单，下载与 Zotero 共用 `resolveModelScope()`；`pdf/` 管候选链与失败归类，`zotero/match.ts` 做目录唯一匹配。
 - `src/host/tasks/page-evidence.ts` / `paper-groups.ts` / `round-results.ts`：按「检索式 × 来源」保存页证据与检查点、合并来源成员并做身份复核、为轮次切换存结果快照；`task-migration.ts` + `host/paths.ts` 负责 v3 任务兼容与旧目录迁移。
 - `src/host/zotero/resume.ts` / `write.ts`：父条目 / 分类 / 附件的分阶段检查点续传与本地 API 写入。

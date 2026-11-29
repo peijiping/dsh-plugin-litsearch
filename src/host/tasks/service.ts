@@ -6,6 +6,8 @@
  */
 
 import { randomUUID } from 'node:crypto'
+import type { SavePaperTranslation, PaperTranslation } from '../../search/types.js'
+import { saveTranslation } from './translations.js'
 import { mkdir, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 
@@ -856,13 +858,13 @@ export class TaskService {
   }
 
   /**
-   * 启动一次执行（任务内新一轮）；返回的 Promise 在运行结束后 resolve 为最新任务。
+   * 启动执行：new 开新轮，current 重跑当前轮，more 继续取页；结束后返回最新任务。
    *
    * 任务已缓存时同步登记运行态，调用方紧接着调 `waitUntilIdle` 也不会误判为空闲。
    */
   run(
     id: string,
-    mode: 'new' | 'more' = 'new',
+    mode: 'new' | 'more' | 'current' = 'new',
     origin: TaskOrigin = 'panel',
     workspace?: string,
   ): Promise<SearchTask> {
@@ -937,6 +939,22 @@ export class TaskService {
   }
 
   /** 写入筛读 / 分组；返回新的 rev 与命中条数。 */
+  async savePaperTranslation(id: string, paperId: string, input: SavePaperTranslation): Promise<PaperTranslation> {
+    const task = await this.get(id)
+    await this.store.checkpoint(task, (draft) => {
+      if (input.roundId !== undefined && activeRoundOf(draft)?.id !== input.roundId) {
+        throw new SearchError('conflict', '当前检索轮次已切换，请在当前轮次重新操作')
+      }
+      saveTranslation(draft, resolvePaperId(draft, paperId), input)
+    })
+    this.events.publish(toSummary(task))
+    return {
+      translatedTitle: input.translatedTitle,
+      translatedAbstract: input.translatedAbstract,
+      showTranslation: input.showTranslation,
+    }
+  }
+
   async annotate(
     id: string,
     inputs: readonly AnnotationInput[],
@@ -1431,6 +1449,7 @@ export class TaskService {
     const paper = findPaper(task, paperId)
     const target = normalizeWorkspace(workspace) ?? normalizeWorkspace(task.workspace)
     const detail: PaperDetail = {
+      activeRoundId: activeRoundOf(task)?.id,
       taskId: task.id,
       taskTitle: task.title,
       rev: task.rev,
@@ -1882,7 +1901,7 @@ export class TaskService {
 
   private begin(
     task: SearchTask,
-    mode: 'new' | 'more',
+    mode: 'new' | 'more' | 'current',
     origin: TaskOrigin = task.origin,
     workspace?: string,
     target?: PageTarget,
@@ -1918,7 +1937,7 @@ export class TaskService {
           }
         },
       },
-      origin,target,
+      origin, target, mode === 'current',
     )
     return done.then(() => {
       if (getSettings().autoDownloadPdf) {

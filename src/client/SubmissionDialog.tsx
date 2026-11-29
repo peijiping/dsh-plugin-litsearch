@@ -7,6 +7,7 @@ import type { SearchRound } from '../search/types'
 import { fetchSubmission, listSubmissions, previewSubmission, saveSubmission, submissionMaterialUrl } from './api'
 import { tpl, type Translate } from './locales'
 import { fieldStyle, roundLabel, SubmissionRounds, type RoundSelection } from './SubmissionRounds'
+import { notifyTaskListChanged, useTaskListVersion } from './taskListStore'
 import { ERROR, linkStyle, statusStyle } from './styles'
 
 interface Origin {
@@ -32,6 +33,7 @@ export function SubmissionDialog({
 }): ReactElement {
   const bodyRef = useRef<HTMLDivElement>(null)
   const [mode, setMode] = useState<'create' | 'library'>(origin ? 'create' : 'library')
+  const listVersion = useTaskListVersion()
   const [list, setList] = useState<SubmissionSummary[]>([])
   const [libraryLoading, setLibraryLoading] = useState(true)
   const [libraryError, setLibraryError] = useState('')
@@ -52,13 +54,15 @@ export function SubmissionDialog({
 
   useEffect(() => {
     const controller = new AbortController()
-    void listSubmissions(controller.signal).then(setList).catch((failure: unknown) => {
+    void listSubmissions(controller.signal).then((entries) => {
+      if (!controller.signal.aborted) setList(entries)
+    }).catch((failure: unknown) => {
       if (!controller.signal.aborted) setLibraryError(message(failure))
     }).finally(() => {
       if (!controller.signal.aborted) setLibraryLoading(false)
     })
     return () => controller.abort()
-  }, [])
+  }, [listVersion])
 
   // Modal 通过 portal 渲染；仅绑定本弹窗的标题区，保留宿主的焦点和关闭行为。
   useEffect(() => {
@@ -68,6 +72,8 @@ export function SubmissionDialog({
     const handle = heading?.parentElement ?? (modal.firstElementChild as HTMLElement | null)
     if (!handle || handle.contains(bodyRef.current)) return
     handle.classList.add('ls-submission-drag')
+    const closeButton = handle.querySelector('button')
+    closeButton?.classList.add('ls-submission-close')
     let offset = { x: 0, y: 0 }
     let drag: { id: number; x: number; y: number; left: number; top: number; width: number; height: number; baseX: number; baseY: number } | null = null
     const down = (event: PointerEvent): void => {
@@ -100,6 +106,7 @@ export function SubmissionDialog({
       observer.disconnect()
       window.removeEventListener('resize', reset)
       handle.classList.remove('ls-submission-drag')
+      closeButton?.classList.remove('ls-submission-close')
       handle.removeEventListener('pointerdown', down)
       handle.removeEventListener('pointermove', move)
       handle.removeEventListener('pointerup', up)
@@ -150,6 +157,7 @@ export function SubmissionDialog({
       })
       setList((previous) => [entry, ...previous.filter((row) => row.id !== entry.id || row.projectId !== entry.projectId)])
       setSaved(entry)
+      notifyTaskListChanged()
     } catch (failure) {
       setError(message(failure))
     } finally {
@@ -164,7 +172,7 @@ export function SubmissionDialog({
   }
 
   return (
-    <Modal className="ls-root ls-submission-modal" open onClose={busy ? () => {} : onClose} title={t(saved ? 'submission.saved' : 'submission.title')}
+    <Modal className="ls-root ls-submission-modal" open onClose={busy ? () => {} : onClose} closeLabel={t('rounds.close')} title={t(saved ? 'submission.saved' : 'submission.title')}
       footer={
         <div style={actionStyle}>
           {saved ? (
@@ -399,6 +407,10 @@ const SUBMISSION_CSS = `
 .ls-submission-modal button:hover:not(:disabled):not(.ls-btn-primary):not(.ls-seg-item){background:var(--ls-surface-2);border-color:var(--ls-accent-line);color:var(--ls-accent-ink)}
 .ls-submission-modal button:disabled{opacity:.5;cursor:default}
 .ls-submission-modal button:focus-visible{outline:2px solid var(--ls-accent);outline-offset:2px}
+.ls-submission-modal button.ls-submission-close{position:relative;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;flex-shrink:0;font-size:0;color:var(--ls-ink-2)}
+.ls-submission-close>*{display:none}
+.ls-submission-close::before,.ls-submission-close::after{content:'';position:absolute;width:16px;height:2px;border-radius:1px;background:currentColor;transform:rotate(45deg)}
+.ls-submission-close::after{transform:rotate(-45deg)}
 .ls-submission-modal details{padding:10px 12px;border:1px solid var(--ls-line);border-radius:8px;background:var(--ls-surface-2);min-width:0}
 .ls-submission-modal summary{cursor:pointer;font-size:12.5px;font-weight:500;color:var(--ls-ink-1);overflow-wrap:anywhere}
 .ls-submission-modal details[open]>summary{margin-bottom:10px}

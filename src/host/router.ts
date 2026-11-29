@@ -41,6 +41,7 @@ import type {
   TaskOrigin,
   TranslateInput,
   ViewSnapshot,
+  ComparisonContext,
 } from '../search/types.js'
 import type {
   CreateTaskInput,
@@ -412,6 +413,21 @@ function readTranslateTexts(value: unknown): string[] {
  * 只按白名单取值，未知字段 / 非基本类型一律丢弃；会话 id 由请求头决定，
  * 时间由 Host 重置，避免客户端伪造别的会话或让快照永不过期。
  */
+function readComparisonContext(value: unknown): ComparisonContext | undefined {
+  if (value === undefined) return undefined
+  const row = asRecord(value)
+  if (row['mode'] === 'task') {
+    const withTaskId = readString(row['withTaskId'], 'withTaskId', 200)
+    if (withTaskId) return { mode: 'task', withTaskId }
+  } else if (row['mode'] === 'submission') {
+    const projectId = readString(row['projectId'], 'projectId', 80)
+    const id = readString(row['id'], 'id', 80)
+    const category = readEnum(row['category'], 'category', ['added', 'common', 'missing', 'versions', 'pending', 'needsFullText'] as const)
+    if (projectId && id && category) return { mode: 'submission', projectId, id, category, rounds: readSubmissionRounds(row['rounds']).map(({ taskId, roundId }) => ({ taskId, roundId })) }
+  }
+  throw new SearchError('bad_request', '对比视图无效')
+}
+
 function readViewSnapshot(body: Record<string, unknown>, sessionId: string): ViewSnapshot {
   const taskId = readString(body['taskId'], 'taskId', 200) ?? ''
   if (taskId === '') throw new SearchError('bad_request', '缺少 taskId')
@@ -430,6 +446,7 @@ function readViewSnapshot(body: Record<string, unknown>, sessionId: string): Vie
   return {
     sessionId,
     taskId,
+    comparison: readComparisonContext(body['comparison']),
     at: Date.now(),
     pageIndex: readInt(body['pageIndex'], 'pageIndex', 0, 1_000_000) ?? 0,
     pageSize: readInt(body['pageSize'], 'pageSize', 1, 200) ?? 20,
@@ -907,6 +924,28 @@ async function handleTasks(
     const paperId = seg[3] ?? ''
     const op = seg[4] ?? ''
     if (paperId === '') throw new SearchError('bad_request', '缺少 paperId')
+    if (op === 'translation' && seg.length === 5) {
+      if (req.method !== 'POST') {
+        fail(res, 405, 'bad_request', 'translation 仅支持 POST')
+        return
+      }
+      const body = await readJsonBody(req)
+      for (const key of ['title', 'abstract', 'translatedTitle', 'translatedAbstract']) {
+        if (typeof body[key] !== 'string') throw new SearchError('bad_request', `${key} 必须是字符串`)
+      }
+      if (typeof body['showTranslation'] !== 'boolean') {
+        throw new SearchError('bad_request', 'showTranslation 必须是布尔值')
+      }
+      ok(res, await service.savePaperTranslation(id, paperId, {
+        roundId: readString(body['roundId'], 'roundId', 80),
+        title: body['title'] as string,
+        abstract: body['abstract'] as string,
+        translatedTitle: body['translatedTitle'] as string,
+        translatedAbstract: body['translatedAbstract'] as string,
+        showTranslation: body['showTranslation'],
+      }))
+      return
+    }
     if (op === '') {
       if (req.method !== 'GET') {
         fail(res, 405, 'bad_request', '论文详情仅支持 GET')
@@ -1070,7 +1109,7 @@ async function handleTasks(
       return
     }
     const body = await readJsonBody(req)
-    const mode = readEnum(body['mode'], 'mode', ['new', 'more'] as const) ?? 'new'
+    const mode = readEnum(body['mode'], 'mode', ['new', 'more', 'current'] as const) ?? 'new'
     await service.get(id)
     if (service.isRunning(id)) throw new SearchError('conflict', '任务正在运行')
     // 面板里主动重跑 = 用户正在这个任务里工作，把它设为「当前任务」。

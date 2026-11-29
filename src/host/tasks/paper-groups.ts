@@ -10,6 +10,7 @@ import {
 import type { MatchEvidence, PaperGroup, Review } from '../../search/evidence.js'
 import type { Paper, PaperRecord, SearchRound, SearchTask, SourceStatus } from '../../search/types.js'
 import { applySupplements } from './supplements.js'
+import { inheritTranslation } from './translations.js'
 import { digest, filterReasons } from './page-evidence.js'
 import { activeRoundOf } from './rounds.js'
 import { reportRecord } from './task-migration.js'
@@ -430,6 +431,8 @@ export function rebuildRound(task: SearchTask, round: SearchRound, supplements?:
   task.stats.rawHits = Object.values(perQuery).reduce((a, b) => a + b, 0)
   task.stats.deduped = papers.length
   task.result.sources = sources
+  const previousPapers = new Map(task.result.papers.map((paper) => [paper.paperId, paper]))
+  for (const paper of saved) inheritTranslation(paper, previousPapers.get(paper.paperId))
   applySupplements(task, saved, supplements)
   // 手工补录题录占用自己的稳定 ID；搜索结果被其覆盖时，旧链接也要能定位。
   const roundPapers = task.result.roundPapers ?? task.result.papers

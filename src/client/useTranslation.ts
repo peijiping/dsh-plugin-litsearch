@@ -2,20 +2,20 @@
  * 标题 / 摘要的「原 ↔ 译」切换。
  *
  * 只在用户点按钮时才翻译：首次点击命中缓存就秒切，未命中才请求 Host；
- * 之后在原文 / 译文之间来回切都不再请求引擎。缓存只存内存，刷新页面即失效。
+ * 之后切换只保存显示状态，不再请求引擎；刷新后从任务题录恢复译文。
  *
  * 并发闸门与在途去重仍然保留：用户可能连着点很多张卡，同一篇也可能同时出现在
  * 结果卡片与单篇页两个 tab 里。
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import type { Paper, TranslateResult } from '../search/types'
-import { translateTexts } from './api'
+import { savePaperTranslation, translateTexts } from './api'
 import type { Translate } from './locales'
 import { showNotice } from './noticeStore'
 import { plainText } from './text'
-import { patchOn, readEntry, writeEntry, type TranslationEntry } from './translateStore'
+import { readEntry, subscribeTranslations, writeEntry, type TranslationEntry } from './translateStore'
 
 /** 同时在途的翻译请求上限：连点很多张卡时排队，别一次打满上游。 */
 const MAX_CONCURRENT = 3
@@ -57,6 +57,9 @@ export interface TranslationSource {
   title: string
   abstract: string
   abstractCompleteness?: Paper['abstractCompleteness']
+  translatedTitle?: string
+  translatedAbstract?: string
+  showTranslation?: boolean
 }
 
 export interface TranslationState {
@@ -75,7 +78,7 @@ export interface TranslationState {
   toggle(): void
 }
 
-export function useTranslation(paper: TranslationSource, t: Translate): TranslationState {
+export function useTranslation(paper: TranslationSource, t: Translate, taskId: string, roundId?: string): TranslationState {
   const srcTitle = paper.title
   const srcAbstract = plainText(paper.abstract)
   // 旧任务疑似截断时，显示原来保存的省略号，翻译则沿用去掉截断标记的文本。
@@ -83,9 +86,16 @@ export function useTranslation(paper: TranslationSource, t: Translate): Translat
     paper.abstractCompleteness === 'unknown' ? srcAbstract.replace(/\s*…$/u, '') : srcAbstract
   const paperId = paper.paperId
 
-  const [entry, setEntry] = useState<TranslationEntry | undefined>(() =>
-    readEntry(paperId, srcTitle, translateAbstract),
-  )
+  const cacheKey = `${taskId}\u0000${roundId ?? ''}\u0000${paperId}`
+  const entry = useSyncExternalStore(subscribeTranslations,
+    () => readEntry(cacheKey, srcTitle, translateAbstract))
+  const saved: TranslationEntry | undefined = paper.translatedTitle ? {
+    srcTitle, srcAbstract: translateAbstract,
+    title: paper.translatedTitle,
+    abstract: paper.translatedAbstract ?? '',
+    on: paper.showTranslation ?? false,
+  } : undefined
+  const current = entry ?? saved
   const [busy, setBusy] = useState(false)
 
   const alive = useRef(true)
@@ -97,25 +107,20 @@ export function useTranslation(paper: TranslationSource, t: Translate): Translat
   }, [])
 
   // 列表刷新可能把同一个组件实例换给另一篇：回包时按 id 判断还能不能落到状态上。
-  const currentId = useRef(paperId)
-  currentId.current = paperId
+  const currentId = useRef(cacheKey)
+  currentId.current = cacheKey
 
   /** 真正的请求：只在用户点按钮、且缓存未命中时调用。 */
   const load = useCallback(async (): Promise<void> => {
-    const cached = readEntry(paperId, srcTitle, translateAbstract)
-    if (cached !== undefined) {
-      setEntry(cached)
-      return
-    }
     setBusy(true)
     const body =
       translateAbstract === '' ? { texts: [srcTitle] } : { texts: [srcTitle, translateAbstract] }
     try {
-      const result = await startOnce(`${paperId}\u0000${srcTitle}\u0000${translateAbstract}`, () =>
+      const result = await startOnce(`${cacheKey}\u0000${srcTitle}\u0000${translateAbstract}`, () =>
         translateTexts(body),
       )
       if (result.sameLanguage) {
-        if (alive.current && currentId.current === paperId) {
+        if (alive.current && currentId.current === cacheKey) {
           showNotice(t('result.translateSameLanguage'), 'info')
         }
         return
@@ -129,39 +134,36 @@ export function useTranslation(paper: TranslationSource, t: Translate): Translat
         target: result.target,
         on: true,
       }
-      // 译文始终写回内存缓存，但只有仍停在这一篇时才更新界面。
-      writeEntry(paperId, next)
-      if (alive.current && currentId.current === paperId) setEntry(next)
+      await savePaperTranslation(taskId, paperId, {
+        roundId,
+        title: srcTitle, abstract: paper.abstract,
+        translatedTitle: next.title, translatedAbstract: next.abstract, showTranslation: true,
+      })
+      writeEntry(cacheKey, next)
     } catch (error) {
-      if (!alive.current || currentId.current !== paperId) return
+      if (!alive.current || currentId.current !== cacheKey) return
       const detail = error instanceof Error ? error.message : String(error)
       showNotice(`${t('result.translateFailed')}：${detail}`, 'error')
     } finally {
       if (alive.current) setBusy(false)
     }
-  }, [paperId, srcTitle, translateAbstract, t])
-
-  // 换了一篇（列表复用组件实例）时重新读缓存；不会主动发请求。
-  useEffect(() => {
-    setEntry(readEntry(paperId, srcTitle, translateAbstract))
-  }, [paperId, srcTitle, translateAbstract])
+  }, [cacheKey, taskId, paperId, roundId, srcTitle, paper.abstract, translateAbstract, t])
 
   const toggle = useCallback(() => {
-    if (busy) return
-    // 已经翻过：只在原文 / 译文之间切换，不再请求引擎。
-    const cached = readEntry(paperId, srcTitle, translateAbstract)
-    if (cached !== undefined) {
-      setEntry(patchOn(paperId, !cached.on))
-      return
-    }
-    void load()
-  }, [busy, load, paperId, srcTitle, translateAbstract])
-
-  // 组件可能被复用到另一篇（列表刷新时不带 key）：源文对不上就先按原文展示。
-  const current =
-    entry !== undefined && entry.srcTitle === srcTitle && entry.srcAbstract === translateAbstract
-      ? entry
-      : undefined
+    if (busy || !taskId || !paperId) return
+    if (!current) { void load(); return }
+    const next = { ...current, on: !current.on }
+    setBusy(true)
+    void savePaperTranslation(taskId, paperId, {
+      roundId,
+      title: srcTitle, abstract: paper.abstract,
+      translatedTitle: next.title, translatedAbstract: next.abstract, showTranslation: next.on,
+    }).then(() => writeEntry(cacheKey, next)).catch((error: unknown) => {
+      if (alive.current && currentId.current === cacheKey) {
+        showNotice(`${t('result.translateSaveFailed')}：${error instanceof Error ? error.message : String(error)}`, 'error')
+      }
+    }).finally(() => { if (alive.current) setBusy(false) })
+  }, [busy, current, load, taskId, paperId, roundId, srcTitle, paper.abstract, cacheKey, t])
 
   if (current !== undefined && current.on) {
     return {

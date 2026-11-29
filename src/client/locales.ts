@@ -18,6 +18,7 @@ export function tpl(template: string, vars: Record<string, string | number>): st
 }
 
 const zh: Record<string, string> = {
+  'research.result': '文献操作结果',
   'submission.title': '投稿清单',
   'submission.library': '查看投稿清单',
   'submission.create': '保存投稿清单',
@@ -204,8 +205,8 @@ const zh: Record<string, string> = {
   'task.retry': '重试',
   'task.refresh': '刷新',
   'task.runQuery': '执行查询',
-  'task.runQueryHint': '按当前查询条件执行检索',
-  'task.roundsButton': '第{round}轮 · 执行明细',
+  'task.runQueryHint': '按当前查询条件重新执行本轮检索，不新增轮次',
+  'task.roundsButton': '第{round}轮查询',
   'task.cancel': '取消',
   'task.insertToChat': '加入对话',
   'task.insertToChatHint': '把任务 id 与当前检索条件作为引用写入会话草稿；建议一个对话只跟进一个检索任务',
@@ -709,7 +710,9 @@ const zh: Record<string, string> = {
   'result.translating': '翻译中…',
   'result.translateHint': '翻译标题与摘要',
   'result.translatedHint': '显示原文（当前译文：{engine}）',
-  'result.translateFailed': '翻译失败',
+  'result.translateFailed': '翻译失败或译文保存失败',
+  'result.translateSaveFailed': '翻译显示状态保存失败',
+  'result.translatedSavedHint': '显示原文（当前显示已保存的译文）',
   'result.translateSameLanguage': '原文已是目标语言，无需翻译',
   'result.pdf': 'PDF',
   'result.infoLabel': '状态与来源',
@@ -734,7 +737,7 @@ const zh: Record<string, string> = {
   'group.defaults': '默认检索',
   'group.translate': '翻译',
   'settings.translateHint':
-    '点卡片上的「译」才会翻译，只替换标题与摘要；译文只存在内存里，刷新页面后消失。选 DeepSeek 时每次翻译都会占用额度。',
+    '点卡片上的「译」才会翻译，只替换标题与摘要；译文与显示状态保存在任务中，刷新或重启后保留。选 DeepSeek 时每次翻译都会占用额度。',
   'field.translateProvider': '默认翻译引擎',
   'field.translateProviderHint':
     '决定标题与摘要发给谁：Bing 免费、快、不需要密钥；DeepSeek 走当前账号模型，学术长句更顺但会占用额度，不可用时自动回落 Bing',
@@ -1011,6 +1014,7 @@ const zh: Record<string, string> = {
 }
 
 const en: Record<string, string> = {
+  'research.result': 'Literature operation result',
   'submission.title': 'Submission snapshots',
   'submission.library': 'View submission snapshots',
   'submission.create': 'Save a submission snapshot',
@@ -1197,8 +1201,8 @@ const en: Record<string, string> = {
   'task.retry': 'Retry',
   'task.refresh': 'Refresh',
   'task.runQuery': 'Run search',
-  'task.runQueryHint': 'Search with the current conditions',
-  'task.roundsButton': 'Round {round} · Execution details',
+  'task.runQueryHint': 'Rerun this round with the current conditions without creating a new round',
+  'task.roundsButton': 'Round {round} search',
   'task.cancel': 'Cancel',
   'task.insertToChat': 'Add to chat',
   'task.insertToChatHint':
@@ -1707,7 +1711,9 @@ const en: Record<string, string> = {
   'result.translating': 'Translating…',
   'result.translateHint': 'Translate title and abstract',
   'result.translatedHint': 'Show original (current translation: {engine})',
-  'result.translateFailed': 'Translation failed',
+  'result.translateFailed': 'Translation or saving failed',
+  'result.translateSaveFailed': 'Could not save translation display state',
+  'result.translatedSavedHint': 'Show original (saved translation displayed)',
   'result.translateSameLanguage': 'The text is already in the target language',
   'result.pdf': 'PDF',
   'result.infoLabel': 'Status & sources',
@@ -1732,7 +1738,7 @@ const en: Record<string, string> = {
   'group.searchSources': 'Search sources',
   'group.translate': 'Translation',
   'settings.translateHint':
-    'Translation starts only when you click the button on a card, and only the title and abstract are replaced; translations live in memory and disappear on refresh. With DeepSeek, every translation consumes quota.',
+    'Translation starts only when you click the button on a card, and only the title and abstract are replaced; translations and display state are saved with the task and restored after refresh or restart. With DeepSeek, every translation consumes quota.',
   'field.translateProvider': 'Default translation engine',
   'field.translateProviderHint':
     'Where the title and abstract are sent: Bing is free, fast and needs no key; DeepSeek uses your account model for better academic phrasing at the cost of quota, and falls back to Bing when unavailable',

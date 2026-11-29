@@ -7,7 +7,7 @@
 
 import { useEffect, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react'
 
-import type { ComparePaper, CompareResult, TaskSummary } from '../search/types'
+import type { ComparePaper, CompareResult, TaskSummary, ComparisonContext } from '../search/types'
 import { fetchCompare, listTasks } from './api'
 import { tpl, type Translate } from './locales'
 import { ERROR, linkButtonStyle, linkStyle, statusStyle } from './styles'
@@ -17,6 +17,8 @@ interface Props {
   taskId: string
   fromTaskId?: string
   rev: number
+  onContext?(context: ComparisonContext | undefined): void
+  initialReport?: CompareResult
   busy?: boolean
   onOnlyNew(): void
   onInclude?(paperIds: readonly string[]): void
@@ -34,14 +36,16 @@ export function CompareTab({
   taskId,
   fromTaskId,
   rev,
+  initialReport,
+  onContext,
   busy = false,
   onOnlyNew,
   onInclude,
 }: Props): ReactElement {
-  const [baseId, setBaseId] = useState(fromTaskId ?? '')
+  const [baseId, setBaseId] = useState(initialReport?.withTaskId ?? fromTaskId ?? '')
   const [state, setState] = useState<State>({
     tasks: null,
-    report: null,
+    report: initialReport ?? null,
     loading: false,
     error: null,
   })
@@ -73,6 +77,10 @@ export function CompareTab({
 
   useEffect(() => {
     if (baseId === '') return undefined
+    if (initialReport?.withTaskId === baseId && initialReport.rev === rev) {
+      setState((previous) => ({ ...previous, report: initialReport, loading: false, error: null }))
+      return undefined
+    }
     const controller = new AbortController()
     setState((previous) => ({ ...previous, loading: true, error: null }))
     fetchCompare(taskId, baseId, controller.signal)
@@ -93,7 +101,11 @@ export function CompareTab({
     return () => {
       controller.abort()
     }
-  }, [taskId, baseId, rev])
+  }, [taskId, baseId, rev, initialReport])
+
+  useEffect(() => {
+    onContext?.(baseId ? { mode: 'task', withTaskId: baseId } : undefined)
+  }, [baseId, onContext])
 
   const report = state.report
 

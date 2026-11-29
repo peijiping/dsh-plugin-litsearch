@@ -1,3 +1,4 @@
+import { researchOperations } from './model-research.js'
 import { getSettings } from '../search/config.js'
 import { SearchError } from '../search/errors.js'
 import { matchesIdentifier, parseIdentifier } from '../search/lookup.js'
@@ -164,6 +165,7 @@ function queued(service: TaskService, sessionId: string | undefined, command: Pa
 
 export function modelOperations(service: TaskService, deps: ModelOperationDeps): Operation[] {
   return [
+    ...researchOperations(service, deps),
     tool('literature_round',
       '操作检索轮次。switch 切到第 N 轮并恢复面板保存的结果；draft 从某轮条件创建待执行的同任务新轮次；newTask 从某轮创建指定名称的独立任务草稿；report 查实际发送的检索式、逐页命中及过滤原因；export 导出完整明细；next 仅在用户要求时对指定来源和检索式取下一页或重试；review 处理文献身份和筛读冲突；cancel 取消运行中的检索。',
       ['switch', 'draft', 'newTask', 'report', 'export', 'next', 'review', 'cancel'], {
@@ -343,7 +345,7 @@ export function modelOperations(service: TaskService, deps: ModelOperationDeps):
         return toJson({ title: paper.title, paperId: detail.paper.paperId, associated: true, file: fileName, path: detail.state?.pdfMaterial?.path })
       }),
     tool('literature_panel',
-      '操作当前会话右侧栏。view 查询筛选、页码和勾选；show 切换结果、全文台账、概览、分组、笔记或对比区域，可同时改筛选和翻页；status 查询面板指令或用户确认的实际结果。若下一步要基于修改后的面板范围操作，先确认 status 已完成。',
+      '操作当前会话右侧栏。view 查询筛选、页码、勾选，以及当前对比模式、基准、轮次与类别；show 切换结果、全文台账、概览、分组、笔记或对比区域，可同时改筛选和翻页；status 查询面板指令或用户确认的实际结果。若下一步要基于修改后的面板范围操作，先确认 status 已完成。',
       ['view', 'show', 'status'], {
         taskId, tab: oneOf(TABS), page: { type: 'integer', minimum: 1 },
         filters: { type: 'object', properties: panelFilters, additionalProperties: false, description: '要应用的筛选全集，空对象清空筛选。' },

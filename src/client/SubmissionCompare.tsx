@@ -3,44 +3,58 @@ import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 
 import { confirmedStudyKey } from '../search/submission'
 import type { SubmissionComparison, SubmissionPaper, SubmissionRound, SubmissionSummary } from '../search/submission'
-import type { SearchRound } from '../search/types'
+import type { SearchRound, ComparisonContext } from '../search/types'
 import { compareSubmission, listSubmissions } from './api'
 import { defaultSubmissionRounds, message, stack, submissionLabel } from './SubmissionDialog'
 import { fieldStyle, roundLabel, SubmissionRounds, type RoundSelection } from './SubmissionRounds'
 import { tpl, type Translate } from './locales'
+import { useTaskListVersion } from './taskListStore'
 import { ERROR, linkButtonStyle, statusStyle } from './styles'
 
 type Category = 'added' | 'common' | 'missing' | 'versions' | 'needsFullText' | 'pending'
 const categories: Category[] = ['added', 'common', 'missing', 'versions', 'needsFullText', 'pending']
 
 export function SubmissionCompare({
-  t, taskId, title, activeRound, initial, onOpenPaper,
+  t, taskId, title, activeRound, initial, initialReport, initialCategory, onContext, onOpenPaper,
 }: {
   t: Translate
   taskId: string
   title: string
   activeRound?: SearchRound
   initial?: SubmissionSummary
+  initialReport?: SubmissionComparison
+  onContext?(context: ComparisonContext | undefined): void
+  initialCategory?: Category
   onOpenPaper?: (taskId: string, paperId: string, title: string) => void
 }): ReactElement {
+  const listVersion = useTaskListVersion()
   const [list, setList] = useState<SubmissionSummary[]>([])
   const [baseline, setBaseline] = useState(initial ? baselineKey(initial) : '')
-  const [rounds, setRounds] = useState<RoundSelection[]>(() => defaultSubmissionRounds({ id: taskId, title, round: activeRound }))
-  const [report, setReport] = useState<SubmissionComparison | null>(null)
-  const [category, setCategory] = useState<Category>('added')
+  const [rounds, setRounds] = useState<RoundSelection[]>(() => initialReport ? initialReport.current.map(({ taskId, roundId, taskTitle, index }) => ({ taskId, roundId, taskTitle, index })) : defaultSubmissionRounds({ id: taskId, title, round: activeRound }))
+  const [report, setReport] = useState<SubmissionComparison | null>(initialReport ?? null)
+  const [category, setCategory] = useState<Category>(initialCategory ?? 'added')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     const controller = new AbortController()
-    void listSubmissions(controller.signal).then(setList).catch((failure: unknown) => {
+    void listSubmissions(controller.signal).then((entries) => {
+      if (!controller.signal.aborted) setList(entries)
+    }).catch((failure: unknown) => {
       if (!controller.signal.aborted) setError(message(failure))
     }).finally(() => {
       if (!controller.signal.aborted) setLoading(false)
     })
     return () => controller.abort()
-  }, [])
+  }, [listVersion])
+
+  useEffect(() => {
+    const entry = list.find((item) => baselineKey(item) === baseline) ??
+      (initial && baselineKey(initial) === baseline ? initial : undefined)
+    onContext?.(entry && rounds.length ? { mode: 'submission', projectId: entry.projectId, id: entry.id,
+      rounds: rounds.map(({ taskId, roundId }) => ({ taskId, roundId })), category } : undefined)
+  }, [baseline, rounds, category, list, initial, onContext])
 
   async function run(): Promise<void> {
     const entry = list.find((item) => baselineKey(item) === baseline)

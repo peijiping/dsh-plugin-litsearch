@@ -1456,7 +1456,15 @@ async function runTaskAction(
     }
     case 'compare': {
       const report = await service.compare(requireId(args), args.withTaskId ?? '')
-      return formatCompare(report)
+      let panel = ''
+      if (sessionId) {
+        const task = await service.get(report.taskId)
+        service.setCurrentTask(task.id, sessionId)
+        service.focusTask(task.id, task.title, sessionId, true)
+        const commandId = service.requestPanel(sessionId, { action: 'comparison', taskId: task.id, comparison: { mode: 'task', report } })
+        panel = `\n已请求面板展示相同基准的任务对比。commandId=${commandId}；可用 literature_panel status 核对实际展示状态。`
+      }
+      return formatCompare(report) + panel
     }
     case 'stats': {
       const report = await service.stats(

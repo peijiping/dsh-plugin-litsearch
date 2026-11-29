@@ -333,13 +333,16 @@ export class TaskStore {
 }
 
 function serialize(task: SearchTask): string {
-  // 任务级导入由批次恢复，磁盘只保存一份未叠加 RIS 的当前轮次题录。
+  // 默认只存未叠加 RIS 的题录；存在译文时同时保留展示投影，避免丢失合并后的译文。
   const { roundPapers, risAliases: _aliases, ...result } = task.result
+  const translatedProjection = roundPapers !== undefined && result.papers.some((paper) => paper.translatedTitle !== undefined)
   return JSON.stringify({
     version: TASK_FILE_VERSION,
     task: {
       ...task,
-      result: roundPapers === undefined ? result : { ...result, papers: roundPapers },
+      result: roundPapers === undefined ? result : translatedProjection
+        ? { ...result, roundPapers }
+        : { ...result, papers: roundPapers },
       rounds: trimRounds(roundsOf(task)),
     },
   })

@@ -5,7 +5,7 @@ import { isAbsolute, resolve } from 'node:path'
 
 import { SearchError } from '../search/errors.js'
 
-interface FileRef {
+export interface FileRef {
   attachmentId: string
   name: string
   bytes: number
@@ -24,8 +24,8 @@ export interface SessionFilesLike {
   }>
 }
 
-export async function sessionPdfs(
-  store: SessionFilesLike, sessionId: string, signal?: AbortSignal, preferLatest = false,
+export async function sessionAttachments(
+  store: SessionFilesLike, sessionId: string, signal?: AbortSignal, preferLatest = false, extension?: RegExp,
 ): Promise<FileRef[]> {
   const options = signal === undefined ? undefined : { signal }
   const handle = await store.open(sessionId, 'read', options)
@@ -41,7 +41,7 @@ export async function sessionPdfs(
       for (const part of content) {
         const ref = part?.type === 'file' ? part.attachment as Partial<FileRef> | undefined : undefined
         if (typeof ref?.attachmentId === 'string' && typeof ref.name === 'string' &&
-          /\.pdf$/i.test(ref.name) && typeof ref.bytes === 'number') {
+          (extension === undefined || extension.test(ref.name)) && typeof ref.bytes === 'number') {
           const file = { attachmentId: ref.attachmentId, name: ref.name, bytes: ref.bytes }
           refs.set(`${ref.attachmentId}:\u0000${ref.name}`, file)
           latest.push(file)
@@ -54,33 +54,33 @@ export async function sessionPdfs(
   }
 }
 
-export async function readAttachmentPdf(
+export async function readAttachmentFile(
   store: AttachmentStoreLike,
   ref: FileRef,
   maxBytes: number,
   signal?: AbortSignal,
 ): Promise<Buffer> {
-  if (ref.bytes > maxBytes) throw new SearchError('bad_request', 'PDF 超过设置中的大小上限')
+  if (ref.bytes > maxBytes) throw new SearchError('bad_request', '文件超过大小上限')
   const chunks: Uint8Array[] = []
   let size = 0
   for await (const chunk of store.readFileStream(ref, signal)) {
     size += chunk.length
-    if (size > maxBytes) throw new SearchError('bad_request', 'PDF 超过设置中的大小上限')
+    if (size > maxBytes) throw new SearchError('bad_request', '文件超过大小上限')
     chunks.push(chunk)
   }
   return Buffer.concat(chunks, size)
 }
 
-export async function readLocalPdf(path: string, workspace: string | undefined, maxBytes: number): Promise<Buffer> {
+export async function readLocalFile(path: string, workspace: string | undefined, maxBytes: number): Promise<Buffer> {
   const expanded = path.startsWith('~/') ? resolve(homedir(), path.slice(2)) : path
   if (!isAbsolute(expanded) && workspace === undefined) {
-    throw new SearchError('bad_request', '相对文件路径需要会话工作目录，请提供明确的本地 PDF 路径')
+    throw new SearchError('bad_request', '相对文件路径需要会话工作目录，请提供明确的本地文件路径')
   }
   const file = await open(resolve(workspace ?? '/', expanded), constants.O_RDONLY | constants.O_NONBLOCK)
   try {
     const stat = await file.stat()
     if (!stat.isFile() || stat.size > maxBytes) {
-      throw new SearchError('bad_request', '文件不是普通文件，或超过设置中的 PDF 大小上限')
+      throw new SearchError('bad_request', '文件不是普通文件，或超过文件大小上限')
     }
     const bytes = Buffer.alloc(stat.size + 1)
     let size = 0
@@ -95,3 +95,11 @@ export async function readLocalPdf(path: string, workspace: string | undefined, 
     await file.close()
   }
 }
+
+/** PDF 操作保留原有入口与过滤规则。 */
+export function sessionPdfs(store: SessionFilesLike, sessionId: string, signal?: AbortSignal, preferLatest = false): Promise<FileRef[]> {
+  return sessionAttachments(store, sessionId, signal, preferLatest, /\.pdf$/i)
+}
+
+export const readAttachmentPdf = readAttachmentFile
+export const readLocalPdf = readLocalFile

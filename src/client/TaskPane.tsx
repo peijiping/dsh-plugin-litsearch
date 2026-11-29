@@ -11,6 +11,7 @@ import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 
 import type {
   AnnotationInput,
+  ComparisonContext,
   PanelCommand,
   Paper,
   Screening,
@@ -52,7 +53,6 @@ import {
   ChevronDownIcon,
   ClockIcon,
   HistoryIcon,
-  RefreshIcon,
   ResultIcon,
   RoundIcon,
   RunIcon,
@@ -240,7 +240,12 @@ export function TaskPane({
     message: string
   } | null>(null)
   const [showRounds, setShowRounds] = useState(false)
+  const [showSourceDetails, setShowSourceDetails] = useState(false)
+  const [researchResult, setResearchResult] = useState<string | null>(null)
   const [showSubmission, setShowSubmission] = useState(false)
+  const [modelComparison, setModelComparison] = useState<Extract<PanelCommand, { action: 'comparison' }> | null>(null)
+  const [comparisonContext, setComparisonContext] = useState<ComparisonContext>()
+  const comparisonAck = useRef<string | null>(null)
   const [compareMode, setCompareMode] = useState<'task' | 'submission'>('task')
   const [comparisonBaseline, setComparisonBaseline] = useState<SubmissionSummary>()
   const [showTaskList, setShowTaskList] = useState(false)
@@ -675,6 +680,7 @@ export function TaskPane({
       selectedIds: [...selected],
       roundId: view.detail.activeRoundId,
       rev: view.page.rev,
+      comparison: tab === 'compare' ? comparisonContext : undefined,
     }
     const timer = setTimeout(() => {
       if (document.hidden || (viewCommand !== null && (viewCommand.sessionId !== currentSession?.() || sendingViewAck.current))) return
@@ -682,12 +688,32 @@ export function TaskPane({
       void (async () => {
         try {
           const { saved } = await postViewSnapshot(body)
+          if (saved && modelComparison && body.comparison && modelComparison.sessionId === currentSession?.() &&
+            comparisonAck.current !== modelComparison.commandId) {
+            const expected = modelComparison.comparison
+            const reached = expected.mode === 'task' ? body.comparison.mode === 'task' && body.comparison.withTaskId === expected.report.withTaskId :
+              body.comparison.mode === 'submission' && body.comparison.projectId === expected.baseline.projectId && body.comparison.id === expected.baseline.id &&
+              body.comparison.category === expected.category && JSON.stringify(body.comparison.rounds) === JSON.stringify(expected.report.current.map(({ taskId, roundId }) => ({ taskId, roundId })))
+            comparisonAck.current = modelComparison.commandId
+            try {
+              await finishPanelCommand(modelComparison.commandId, modelComparison.sessionId, reached, reached ? undefined : t('rounds.resultsUnavailable'))
+            } finally {
+              processingPanel.current = false
+              consumePanelCommand(modelComparison.commandId)
+            }
+          }
           if (viewCommand !== null) {
             const reached = saved && (viewCommand.page ?? 1) === body.pageIndex + 1 && viewCommand.roundId === body.roundId
             await finishPanelCommand(viewCommand.commandId, viewCommand.sessionId, reached,
               reached ? undefined : t('rounds.resultsUnavailable'))
           }
         } catch (error) {
+          if (modelComparison && modelComparison.sessionId === currentSession?.() && comparisonAck.current !== modelComparison.commandId) {
+            comparisonAck.current = modelComparison.commandId
+            await finishPanelCommand(modelComparison.commandId, modelComparison.sessionId, false, messageOf(error)).catch(() => undefined)
+            processingPanel.current = false
+            consumePanelCommand(modelComparison.commandId)
+          }
           if (viewCommand !== null) {
             await finishPanelCommand(viewCommand.commandId, viewCommand.sessionId, false, messageOf(error)).catch(() => undefined)
           }
@@ -702,19 +728,31 @@ export function TaskPane({
       })()
     }, 400)
     return () => clearTimeout(timer)
-  }, [taskId, view.detail, view.page, view.loading, view.error, view.pageIndex, view.pageSize, filters, selected, viewCommand, currentSession, t])
+  }, [taskId, view.detail, view.page, view.loading, view.error, view.pageIndex, view.pageSize, filters, selected, viewCommand, currentSession, t, modelComparison, comparisonContext, tab])
 
   useEffect(() => {
     if (taskId === null || processingPanel.current) return
     const command = panelCommands.find((entry) =>
-      (entry.action === 'view' || (entry.action === 'supplement' && modelSupplement === null)) &&
+      (entry.action === 'comparison' || entry.action === 'view' || (entry.action === 'research' && researchResult === null) || (entry.action === 'supplement' && modelSupplement === null)) &&
       entry.taskId === taskId && entry.sessionId === currentSession?.())
-    if (command === undefined || (command.action !== 'view' && command.action !== 'supplement')) return
+    if (command === undefined || (command.action !== 'view' && command.action !== 'supplement' && command.action !== 'research' && command.action !== 'comparison')) return
     processingPanel.current = true
     void (async () => {
       let awaitingView = false
       try {
-        if (command.action === 'supplement') {
+        if (command.action === 'comparison') {
+          setCompareMode(command.comparison.mode)
+          setComparisonBaseline(command.comparison.mode === 'submission' ? command.comparison.baseline : undefined)
+          setModelComparison(command)
+          setShowSubmission(false)
+          setShowRounds(false)
+          setTab('compare')
+          awaitingView = true
+          return
+        } else if (command.action === 'research') {
+          setResearchResult(command.message)
+          view.reload()
+        } else if (command.action === 'supplement') {
           setTab('results')
           setModelSupplement({ status: command.status, message: command.message, roundId: command.roundId })
           view.reload()
@@ -745,7 +783,7 @@ export function TaskPane({
         }
       }
     })()
-  }, [taskId, panelCommands, modelSupplement, currentSession, info.tab.signal])
+  }, [taskId, panelCommands, modelSupplement, researchResult, currentSession, info.tab.signal])
 
   // 消费模型下载指令：始终串行。上一轮没跑完（含停在选目录）就留在 store
   // 队列里，空闲后自动接着处理下一条，不丢也不重复。
@@ -996,11 +1034,23 @@ export function TaskPane({
               type="button"
               className="ls-btn ls-btn-ghost ls-btn-compact"
               style={HEADER_BTN_STYLE}
-              title={t('taskList.open')}
+              title={t('taskList.switch')}
+              aria-label={t('taskList.switch')}
               onClick={() => setShowTaskList(true)}
             >
               <SwitchIcon />
-              {t('taskList.switch')}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              type="button"
+              className="ls-btn ls-btn-ghost ls-btn-compact"
+              style={HEADER_BTN_STYLE}
+              title={t('task.insertToChatHint')}
+              onClick={insertTask}
+            >
+              <ChatIcon />
+              {t('task.insertToChat')}
             </Button>
           </div>
           <div style={HEADER_ACTIONS_STYLE}>
@@ -1021,35 +1071,16 @@ export function TaskPane({
               </span>
               {t('task.runQuery')}
             </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              type="button"
-              className="ls-btn ls-btn-ghost ls-btn-compact"
-              style={HEADER_BTN_STYLE}
-              title={t('task.insertToChatHint')}
-              onClick={insertTask}
-            >
-              <ChatIcon />
-              {t('task.insertToChat')}
+            <Button variant="outline" size="sm" type="button" style={HEADER_BTN_STYLE}
+              className="ls-btn ls-btn-ghost ls-btn-compact" onClick={() => setShowSubmission(true)}>
+              {t('submission.create')}
             </Button>
             <Button
               variant="outline"
               size="sm"
               type="button"
               className="ls-btn ls-btn-ghost ls-btn-compact"
-              style={HEADER_BTN_STYLE}
-              onClick={() => view.reload()}
-            >
-              <RefreshIcon />
-              {t('task.refresh')}
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              type="button"
-              className="ls-btn ls-btn-ghost ls-btn-compact"
-              style={HEADER_BTN_STYLE}
+              style={{ ...HEADER_BTN_STYLE, marginLeft: 'auto' }}
               title={t('rounds.open')}
               onClick={() => setShowRounds(true)}
             >
@@ -1057,10 +1088,6 @@ export function TaskPane({
               {currentRoundNo > 0
                 ? tpl(t('task.roundsButton'), { round: currentRoundNo })
                 : t('rounds.open')}
-            </Button>
-            <Button variant="outline" size="sm" type="button" style={HEADER_BTN_STYLE}
-              className="ls-btn ls-btn-ghost ls-btn-compact" onClick={() => setShowSubmission(true)}>
-              {t('submission.create')}
             </Button>
           </div>
         </div>
@@ -1085,16 +1112,22 @@ export function TaskPane({
           </section>
 
           <section style={active ? ROUND_BOX_ACTIVE_STYLE : ROUND_BOX_STYLE}>
-            <div style={ROUND_LINE_STYLE}>
+            <div style={{ ...ROUND_LINE_STYLE, flexWrap: 'wrap' }}>
               <span style={ROUND_ICON_STYLE} aria-hidden>
                 <ClockIcon />
               </span>
-              <span style={ROUND_TEXT_STYLE}>
+              <span style={{ ...ROUND_TEXT_STYLE, flex: 1 }}>
                 {tpl(t('task.meta'), {
                   origin: t(`task.origin.${detail.origin}`),
                   date: formatDate(detail.createdAt),
                 })}
               </span>
+              {detail.steps?.some((step) => step.kind === 'source') && (
+                <Button className="ls-btn ls-btn-ghost ls-btn-compact" type="button" variant="outline" size="sm"
+                  aria-haspopup="dialog" onClick={() => setShowSourceDetails(true)}>
+                  {t('task.progress.fetchDetails')}
+                </Button>
+              )}
             </div>
             <div
               style={active ? ROUND_RUNNING_ROW_STYLE : ROUND_LINE_STYLE}
@@ -1262,27 +1295,23 @@ export function TaskPane({
               }}
             />
           )}
-          <RisTools key={`ris:${taskId}`} t={t} taskId={taskId} onCommitted={() => {
-            view.goToPage(0)
-            view.reload()
-          }} />
-          <SupplementBox
-            key={taskId}
-            t={t}
-            taskId={taskId}
-            disabled={active}
-            onAdded={() => {
+          <div className="ls-result-import-tools">
+            <RisTools key={`ris:${taskId}`} t={t} taskId={taskId} onCommitted={() => {
               view.goToPage(0)
               view.reload()
-            }}
-            onViewSupplements={() => setFilters({ supplementedOnly: true })}
-          />
-          {!active && detail.steps?.some((step) => step.received !== undefined) && (
-            <details>
-              <summary>{t('task.progress.fetchDetails')}</summary>
-              <RunProgressPanel t={t} steps={detail.steps} />
-            </details>
-          )}
+            }} />
+            <SupplementBox
+              key={taskId}
+              t={t}
+              taskId={taskId}
+              disabled={active}
+              onAdded={() => {
+                view.goToPage(0)
+                view.reload()
+              }}
+              onViewSupplements={() => setFilters({ supplementedOnly: true })}
+            />
+          </div>
           {isEmptyDraft ? (
             <div style={statusStyle}>{t('task.draftEmpty')}</div>
           ) : (
@@ -1440,6 +1469,7 @@ export function TaskPane({
                       paper={paper}
                       t={t}
                       taskId={taskId}
+                      roundId={activeRoundId}
                       state={detail.states[paper.paperId]}
                       groups={detail.groups}
                       busy={view.busy}
@@ -1561,10 +1591,16 @@ export function TaskPane({
                 aria-pressed={compareMode === 'submission'} onClick={() => setCompareMode('submission')}>{t('submission.compare')}</Button>
             </div>
             {compareMode === 'submission' ? (
-              <SubmissionCompare key={taskId + ':' + (comparisonBaseline?.id ?? '')}
-                t={t} taskId={taskId} title={detail.title} activeRound={currentRound} initial={comparisonBaseline} onOpenPaper={onOpenPaper} />
+              <SubmissionCompare key={taskId + ':' + (modelComparison?.commandId ?? comparisonBaseline?.projectId + ':' + comparisonBaseline?.id)}
+                t={t} taskId={taskId} title={detail.title} activeRound={currentRound} initial={comparisonBaseline} onContext={setComparisonContext}
+                initialReport={modelComparison?.comparison.mode === 'submission' ? modelComparison.comparison.report : undefined}
+                initialCategory={modelComparison?.comparison.mode === 'submission' ? modelComparison.comparison.category : undefined}
+                onOpenPaper={onOpenPaper} />
             ) : (
               <CompareTab
+                key={modelComparison?.commandId ?? taskId}
+                onContext={setComparisonContext}
+                initialReport={modelComparison?.comparison.mode === 'task' ? modelComparison.comparison.report : undefined}
                 t={t}
                 taskId={taskId}
                 rev={detail.rev}
@@ -1635,9 +1671,26 @@ export function TaskPane({
         }}
         onCreate={onOpenTask}
       />
+      {showSourceDetails && (
+        <Modal className="ls-root ls-source-details-modal" open title={t('task.progress.fetchDetails')}
+          closeLabel={t('rounds.close')} onClose={() => setShowSourceDetails(false)}
+          footer={<Button className="ls-btn ls-btn-ghost" type="button" variant="outline" size="sm"
+            onClick={() => setShowSourceDetails(false)}>{t('rounds.close')}</Button>}>
+          <div className="ls-source-details-body">
+            <RunProgressPanel t={t} steps={detail.steps ?? []} expanded />
+          </div>
+        </Modal>
+      )}
+      {researchResult !== null && (
+        <Modal open title={t('research.result')} onClose={() => setResearchResult(null)}>
+          <p role="status" style={{ whiteSpace: 'pre-wrap' }}>{researchResult}</p>
+          <Button type="button" onClick={() => setResearchResult(null)}>{t('submission.ok')}</Button>
+        </Modal>
+      )}
       {showSubmission && (
         <SubmissionDialog key={taskId} t={t} origin={{ id: taskId, title: detail.title, round: currentRound }}
           onClose={() => setShowSubmission(false)} onCompare={(saved) => {
+            setModelComparison(null)
             setComparisonBaseline(saved)
             setCompareMode('submission')
             setTab('compare')
@@ -1667,6 +1720,7 @@ const HEADER_TOP_STYLE: CSSProperties = {
 /** 切换按钮紧跟任务名称；长标题可收缩换行。 */
 const HEADER_LEAD_STYLE: CSSProperties = {
   display: 'flex',
+  flexWrap: 'wrap',
   alignItems: 'center',
   gap: 8,
   minWidth: 0,
@@ -1891,13 +1945,14 @@ function SupplementBox({ t, taskId, disabled, onAdded, onViewSupplements }: {
   return (
     <>
       <form
-        style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', padding: '6px 8px' }}
+        className="ls-result-supplement"
         onSubmit={(event) => {
           event.preventDefault()
           if (!disabled && feedback === null && pending.current === null && identifier.trim() !== '') void submit()
         }}
       >
         <input
+          className="ls-input"
           aria-label={t('supplement.identifier')}
           placeholder="DOI / PMID / arXiv ID"
           maxLength={512}
@@ -1905,7 +1960,7 @@ function SupplementBox({ t, taskId, disabled, onAdded, onViewSupplements }: {
           onChange={(event) => setIdentifier(event.target.value)}
           disabled={disabled || busy}
         />
-        <Button type="submit" variant="outline" size="sm" disabled={disabled || busy || identifier.trim() === ''}>
+        <Button className="ls-btn ls-btn-ghost" type="submit" variant="outline" size="sm" disabled={disabled || busy || identifier.trim() === ''}>
           {t(busy ? 'supplement.working' : 'supplement.add')}
         </Button>
       </form>

@@ -1,4 +1,4 @@
-import { useState, type ReactElement } from 'react'
+import { useEffect, useState, type ReactElement } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 
 import type { ReportNotes as NoteValues, SubmissionMaterialRole } from '../search/submission'
@@ -17,6 +17,7 @@ export function ReportNotes({ t, detail, onChanged }: {
 }): ReactElement {
   const [notes, setNotes] = useState<NoteValues>(() => detail.state?.submissionNotes ?? {})
   const [rev, setRev] = useState(detail.rev)
+  const [dirty, setDirty] = useState(false)
   const [role, setRole] = useState<Exclude<SubmissionMaterialRole, 'main'>>('supplement')
   const [file, setFile] = useState<File | null>(null)
   const [inputKey, setInputKey] = useState(0)
@@ -24,6 +25,13 @@ export function ReportNotes({ t, detail, onChanged }: {
   const [error, setError] = useState('')
   const [done, setDone] = useState(false)
   const { taskId, paper: { paperId } } = detail
+
+  // 同步模型写入；保留用户未保存的输入及原 rev，保存时由 Host 检查冲突。
+  useEffect(() => {
+    if (dirty || detail.rev < rev) return
+    setNotes(detail.state?.submissionNotes ?? {})
+    setRev(detail.rev)
+  }, [detail.rev, detail.state?.submissionNotes, dirty, rev])
 
   async function update(action: () => Promise<unknown>): Promise<void> {
     setBusy(true)
@@ -50,6 +58,7 @@ export function ReportNotes({ t, detail, onChanged }: {
             {t('submission.' + key)}
             <input value={notes[key] ?? ''} maxLength={key === 'studyId' ? 120 : 1000} disabled={busy} onChange={(event) => {
               setNotes({ ...notes, [key]: event.target.value })
+              setDirty(true)
               setDone(false)
             }} />
           </label>
@@ -58,10 +67,12 @@ export function ReportNotes({ t, detail, onChanged }: {
           <Button type="button" size="sm" disabled={busy} onClick={() => void update(async () => {
             const result = await saveReportNotes(taskId, paperId, notes, rev)
             setRev(result.rev)
+            setDirty(false)
           })}>{t('submission.saveNotes')}</Button>
           {detail.rev > rev && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => {
             setNotes(detail.state?.submissionNotes ?? {})
             setRev(detail.rev)
+            setDirty(false)
             setError('')
           }}>{t('submission.reloadNotes')}</Button>}
         </div>

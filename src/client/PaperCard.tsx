@@ -70,6 +70,7 @@ interface Props {
   paper: Paper
   t: Translate
   taskId: string
+  roundId?: string
   state?: PaperState
   groups: readonly TaskGroup[]
   busy: boolean
@@ -96,6 +97,7 @@ export function PaperCard({
   paper,
   t,
   taskId,
+  roundId,
   state,
   groups,
   busy,
@@ -126,7 +128,7 @@ export function PaperCard({
 
   const sources = [...new Set(paper.hitSources.map((hit) => hit.source))]
   // 折叠与否按原文判定（译后按钮不会消失）；预览长度按译文/原文比例缩放。
-  const translation = useTranslation(paper, t)
+  const translation = useTranslation(paper, t, taskId, roundId)
   const { text: abstract, collapsible: canCollapse } = abstractPreview({
     shown: translation.abstract,
     source: translation.sourceAbstract,

@@ -1,5 +1,5 @@
 import type { Alias, Evidence, ProviderPage, ResumePosition } from './evidence.js'
-import type { ReportMaterial, ReportNotes } from './submission.js'
+import type { ReportMaterial, ReportNotes, SubmissionComparison, SubmissionSummary, SubmissionRoundRef } from './submission.js'
 /**
  * 检索层公共类型：数据源无关的论文记录、任务模型与请求响应信封。
  *
@@ -115,6 +115,11 @@ export interface PaperMetadata {
   sourceId: string
   ids: PaperIds
   title: string
+  /** 用户生成的译文；不覆盖原始题录。 */
+  translatedTitle?: string
+  translatedAbstract?: string
+  /** true 显示译文（按钮为「原」），缺省/false 显示原文。 */
+  showTranslation?: boolean
   authors: string[]
   year: number | null
   venue: string
@@ -142,6 +147,16 @@ export interface PaperMetadata {
 /** provider 归一化后的论文记录（尚无跨源身份）。 */
 export interface PaperRecord extends PaperMetadata {
   source: SourceId
+}
+
+export type PaperTranslation = Required<Pick<PaperMetadata,
+  'translatedTitle' | 'translatedAbstract' | 'showTranslation'>>
+
+/** 原文用于拒绝检索更新后的迟到译文。 */
+export interface SavePaperTranslation extends PaperTranslation {
+  title: string
+  abstract: string
+  roundId?: string
 }
 
 /** 一次命中：某个数据源在某个检索式里的排位。 */
@@ -828,6 +843,7 @@ export interface AnnotationResult {
 
 /** 单篇论文详情（独立论文页使用）。 */
 export interface PaperDetail {
+  activeRoundId?: string
   taskId: string
   taskTitle: string
   rev: number
@@ -972,7 +988,12 @@ export type PageBase = 'view' | 'filtered'
  * 节流上报这份快照，Host 才能把「当前页」「当前筛选全部」算准。仅存内存，
  * 宿主重启即失效（与事件日志 rev 一致）。
  */
+export type ComparisonContext =
+  | { mode: 'task'; withTaskId: string }
+  | { mode: 'submission'; projectId: string; id: string; rounds: SubmissionRoundRef[]; category: 'added' | 'common' | 'missing' | 'versions' | 'pending' | 'needsFullText' }
+
 export interface ViewSnapshot {
+  comparison?: ComparisonContext
   sessionId: string
   taskId: string
   /** 上报时间（epoch ms）；Host 只接受 30 分钟内的快照。 */
@@ -1054,11 +1075,18 @@ export interface ZoteroCommand {
   autoStart: boolean
 }
 
+/** 模型与面板共享的对比结果；只携带已由 Host 计算的实际报告。 */
+export type ComparisonPanel =
+  | { mode: 'task'; report: CompareResult }
+  | { mode: 'submission'; baseline: SubmissionSummary; report: SubmissionComparison; category: 'added' | 'common' | 'missing' | 'versions' | 'pending' | 'needsFullText' }
+
 /** `/events` 的响应；`reset` 表示客户端的 sinceRev 比服务端新（宿主重启）。 */
 export type PanelOperation =
   | { action: 'view'; taskId: string; page?: number; filters?: ViewSnapshot['filters']; tab?: 'results' | 'fulltext' | 'overview' | 'groups' | 'notes' | 'compare'; roundId?: string; reset?: boolean }
   | { action: 'paper'; taskId: string; paperId: string; title: string }
   | { action: 'supplement'; taskId: string; roundId?: string; status: 'added' | 'existing' | 'failed'; message: string }
+  | { action: 'comparison'; taskId: string; comparison: ComparisonPanel }
+  | { action: 'research'; taskId: string; message: string; submissionSaved?: boolean }
   | { action: 'confirm'; message: string }
 
 export type PanelCommand = PanelOperation & {

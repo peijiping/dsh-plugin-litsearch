@@ -4,6 +4,7 @@ import { identityKey, makePaperId, PAPER_ID_FIELDS } from '../../search/identity
 import type { Paper, PaperMetadata, RisImportBatch, RisImportMetadata, SearchTask } from '../../search/types.js'
 import type { ParsedRis } from './ris-parser.js'
 import { countScreening } from './states.js'
+import { inheritTranslation } from './translations.js'
 
 function keys(paper: PaperMetadata): string[] {
   const strong = PAPER_ID_FIELDS.flatMap((field) => paper.ids[field] ? [field + ':' + paper.ids[field]] : [])
@@ -61,7 +62,7 @@ function makeImportedPaper(paperId: string, metadata: PaperMetadata): Paper {
 }
 
 function fillMissing(paper: Paper, metadata: PaperMetadata): Paper {
-  return {
+  const merged: Paper = {
     ...paper,
     ids: {
       doi: paper.ids.doi || metadata.ids.doi,
@@ -83,6 +84,12 @@ function fillMissing(paper: Paper, metadata: PaperMetadata): Paper {
     ...(paper.pages === undefined && metadata.pages !== undefined ? { pages: metadata.pages } : {}),
     ...(paper.arxivVersionId === undefined && metadata.arxivVersionId !== undefined ? { arxivVersionId: metadata.arxivVersionId } : {}),
   }
+  if (merged.title !== paper.title || merged.abstract !== paper.abstract) {
+    delete merged.translatedTitle
+    delete merged.translatedAbstract
+    delete merged.showTranslation
+  }
+  return merged
 }
 
 export function planRisImport(
@@ -119,6 +126,7 @@ export function planRisImport(
 
 export function applyRisImports(task: SearchTask, roundPapers = task.result.roundPapers ?? task.result.papers): void {
   if (!task.risImports?.length) return
+  const previous = new Map(task.result.papers.map((paper) => [paper.paperId, paper]))
   const imported = new Map<string, Paper>()
   for (const batch of task.risImports) {
     for (const row of batch.rows) {
@@ -159,6 +167,7 @@ export function applyRisImports(task: SearchTask, roundPapers = task.result.roun
   task.result.roundPapers = roundPapers
   task.result.risAliases = aliases
   task.result.papers = [...roundPapers.map((paper) => onlineById.get(paper.paperId) ?? paper), ...imported.values()]
+  for (const paper of task.result.papers) inheritTranslation(paper, previous.get(paper.paperId))
   task.stats.screening = countScreening(task.result.papers, task.states)
 }
 

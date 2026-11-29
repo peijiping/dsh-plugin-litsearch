@@ -22,6 +22,8 @@ import type {
   HealthInfo,
   PanelCommandResult,
   PaperDetail,
+  PaperTranslation,
+  SavePaperTranslation,
   PaperSupplementResult,
   PaperEntities,
   PdfDownloadResult,
@@ -209,6 +211,11 @@ export function fetchEvents(sinceRev: number, signal?: AbortSignal): Promise<Eve
   return request<EventsPage>(`/events?sinceRev=${encodeURIComponent(String(sinceRev))}`, { signal })
 }
 
+export function savePaperTranslation(taskId: string, paperId: string, body: SavePaperTranslation): Promise<PaperTranslation> {
+  return request<PaperTranslation>(taskPath(taskId, `/papers/${encodeURIComponent(paperId)}/translation`),
+    writeInit('POST', body))
+}
+
 export function finishPanelCommand(id: string, sessionId: string, accepted: boolean, error?: string): Promise<PanelCommandResult> {
   const init = writeInit('POST', { accepted, error })
   const headers = new Headers(init.headers)
@@ -263,7 +270,7 @@ export function activateTask(id: string): Promise<TaskDetail> {
 }
 
 export function runTask(id: string): Promise<TaskDetail> {
-  return request<TaskDetail>(taskPath(id, '/run'), writeInit('POST', {}))
+  return request<TaskDetail>(taskPath(id, '/run'), writeInit('POST', { mode: 'current' }))
 }
 
 export function cancelTask(id: string): Promise<TaskDetail> {

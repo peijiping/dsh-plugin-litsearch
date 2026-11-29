@@ -83,12 +83,12 @@ export class TaskRunner {
     for (const controller of this.controllers.values()) controller.abort()
   }
 
-  start(task: SearchTask, hooks: RunnerHooks, origin: TaskOrigin, target?: PageTarget): Promise<void> {
+  start(task: SearchTask, hooks: RunnerHooks, origin: TaskOrigin, target?: PageTarget, reuseCurrent = false): Promise<void> {
     if (this.isRunning(task.id)) throw new SearchError('conflict', '任务正在运行')
     if (target) checkResume(task, target)
     const controller = new AbortController()
     this.controllers.set(task.id, controller)
-    const done = this.execute(task, hooks, origin, controller.signal, target).finally(() => {
+    const done = this.execute(task, hooks, origin, controller.signal, target, reuseCurrent).finally(() => {
       this.controllers.delete(task.id)
       this.running.delete(task.id)
     })
@@ -102,6 +102,7 @@ export class TaskRunner {
     origin: TaskOrigin,
     signal: AbortSignal,
     target?: PageTarget,
+    reuseCurrent = false,
   ): Promise<void> {
     const commit = async (change: (draft: SearchTask) => void): Promise<void> => {
       await hooks.checkpoint(task, change)
@@ -111,11 +112,16 @@ export class TaskRunner {
     await commit((draft) => {
       let round = activeRoundOf(draft)
       if (!target) {
-        if (round?.status === 'draft') {
+        if (round && (reuseCurrent || round.status === 'draft')) {
           round.conditions = cloneConditions(draft.conditions)
           round.origin = origin
           round.startedAt = new Date().toISOString()
           round.stats = undefined
+          round.resultSnapshot = undefined
+          round.failedSources = undefined
+          round.skippedSources = undefined
+          round.failedSourceList = undefined
+          round.skippedSourceList = undefined
         } else {
           archiveRoundResults(draft)
           round = startRound(draft, origin, DEFAULT_TASK_MAX_ROUNDS)
