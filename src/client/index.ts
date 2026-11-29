@@ -19,6 +19,7 @@ import {
   createElement,
   useEffect,
   useLayoutEffect,
+  useState,
   type ComponentType,
   type ReactElement,
 } from 'react'
@@ -26,6 +27,7 @@ import {
 import {
   ApiFailure,
   activateTask,
+  fetchPaper,
   fetchTask,
   finishPanelCommand,
   recheckPaperPdf,
@@ -48,7 +50,7 @@ import { dicts, NS, tpl, type Translate } from './locales'
 import { showNotice } from './noticeStore'
 import { notifyTaskListChanged } from './taskListStore'
 import { queuePanelCommand, rememberPanelCommand } from './panelCommands'
-import { PAPER_ADDRESS_PREFIX, PaperPane } from './PaperPane'
+import { PAPER_ADDRESS_PREFIX, PaperPane, paperRefFromAddress } from './PaperPane'
 import { LitsearchSettingsController, ROW_ID } from './SettingsController'
 import { SettingsNavIcon } from './SettingsNavIcon'
 import { SettingsSection } from './SettingsSection'
@@ -491,11 +493,29 @@ export function apply(ctx: ClientContext): void {
     useTabInfo: PaperPaneProps['useTabInfo']
   }): ReactElement => {
     const info = props.useTabInfo()
+    const address = info.tab.navigation?.address || info.tab.contentId || ''
+    const ref = paperRefFromAddress(address)
     const params = info.tab.navigation?.params as { title?: unknown } | undefined
-    const title =
+    const openedTitle =
       typeof params?.title === 'string' && params.title !== ''
         ? params.title
-        : t('paperTab.title')
+        : undefined
+    const [restored, setRestored] = useState<{ address: string; title: string } | null>(null)
+
+    // 刷新后宿主只恢复资源地址，navigation.params 中的临时标题会丢失。
+    // 标题席位自行补取，未激活、正文尚未挂载的论文 tab 也能恢复标题。
+    useEffect(() => {
+      if (openedTitle !== undefined || ref === null) return
+      const controller = new AbortController()
+      void fetchPaper(ref.taskId, ref.paperId, controller.signal)
+        .then((detail) => {
+          if (!controller.signal.aborted) setRestored({ address, title: detail.paper.title })
+        })
+        .catch(() => undefined)
+      return () => controller.abort()
+    }, [address, openedTitle])
+
+    const title = openedTitle || (restored?.address === address && restored.title) || t('paperTab.title')
     return createElement(
       'span',
       { title, style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
