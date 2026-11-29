@@ -10,7 +10,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
-import type { Paper, TranslateResult } from '../search/types'
+import type { Paper } from '../search/types'
 import { savePaperTranslation, translateTexts } from './api'
 import type { Translate } from './locales'
 import { showNotice } from './noticeStore'
@@ -40,9 +40,9 @@ async function withSlot<T>(task: () => Promise<T>): Promise<T> {
  * 同一篇可能同时出现在结果卡片和单篇页（两个 tab 都挂着），
  * 共用一个在途请求，避免同一篇翻两遍、花两份额度。
  */
-const inflight = new Map<string, Promise<TranslateResult>>()
+const inflight = new Map<string, Promise<TranslationEntry | undefined>>()
 
-function startOnce(key: string, task: () => Promise<TranslateResult>): Promise<TranslateResult> {
+function startOnce(key: string, task: () => Promise<TranslationEntry | undefined>): Promise<TranslationEntry | undefined> {
   const existing = inflight.get(key)
   if (existing !== undefined) return existing
   const pending = withSlot(task)
@@ -109,6 +109,7 @@ export function useTranslation(paper: TranslationSource, t: Translate, taskId: s
   // 列表刷新可能把同一个组件实例换给另一篇：回包时按 id 判断还能不能落到状态上。
   const currentId = useRef(cacheKey)
   currentId.current = cacheKey
+  useEffect(() => setBusy(false), [cacheKey])
 
   /** 真正的请求：只在用户点按钮、且缓存未命中时调用。 */
   const load = useCallback(async (): Promise<void> => {
@@ -116,36 +117,37 @@ export function useTranslation(paper: TranslationSource, t: Translate, taskId: s
     const body =
       translateAbstract === '' ? { texts: [srcTitle] } : { texts: [srcTitle, translateAbstract] }
     try {
-      const result = await startOnce(`${cacheKey}\u0000${srcTitle}\u0000${translateAbstract}`, () =>
-        translateTexts(body),
-      )
-      if (result.sameLanguage) {
-        if (alive.current && currentId.current === cacheKey) {
-          showNotice(t('result.translateSameLanguage'), 'info')
+      const next = await startOnce(`${cacheKey}\u0000${srcTitle}\u0000${translateAbstract}`, async () => {
+        const result = await translateTexts(body)
+        if (result.sameLanguage) return undefined
+        const translated: TranslationEntry = {
+          srcTitle,
+          srcAbstract: translateAbstract,
+          title: result.texts[0] ?? srcTitle,
+          abstract: result.texts[1] ?? '',
+          provider: result.provider,
+          target: result.target,
+          on: true,
         }
-        return
-      }
-      const next: TranslationEntry = {
-        srcTitle,
-        srcAbstract: translateAbstract,
-        title: result.texts[0] ?? srcTitle,
-        abstract: result.texts[1] ?? '',
-        provider: result.provider,
-        target: result.target,
-        on: true,
-      }
-      await savePaperTranslation(taskId, paperId, {
-        roundId,
-        title: srcTitle, abstract: paper.abstract,
-        translatedTitle: next.title, translatedAbstract: next.abstract, showTranslation: true,
+        await savePaperTranslation(taskId, paperId, {
+          roundId,
+          title: srcTitle, abstract: paper.abstract,
+          translatedTitle: translated.title,
+          translatedAbstract: translated.abstract,
+          showTranslation: true,
+        })
+        writeEntry(cacheKey, translated)
+        return translated
       })
-      writeEntry(cacheKey, next)
+      if (next === undefined && alive.current && currentId.current === cacheKey) {
+        showNotice(t('result.translateSameLanguage'), 'info')
+      }
     } catch (error) {
       if (!alive.current || currentId.current !== cacheKey) return
       const detail = error instanceof Error ? error.message : String(error)
       showNotice(`${t('result.translateFailed')}：${detail}`, 'error')
     } finally {
-      if (alive.current) setBusy(false)
+      if (alive.current && currentId.current === cacheKey) setBusy(false)
     }
   }, [cacheKey, taskId, paperId, roundId, srcTitle, paper.abstract, translateAbstract, t])
 
@@ -162,7 +164,7 @@ export function useTranslation(paper: TranslationSource, t: Translate, taskId: s
       if (alive.current && currentId.current === cacheKey) {
         showNotice(`${t('result.translateSaveFailed')}：${error instanceof Error ? error.message : String(error)}`, 'error')
       }
-    }).finally(() => { if (alive.current) setBusy(false) })
+    }).finally(() => { if (alive.current && currentId.current === cacheKey) setBusy(false) })
   }, [busy, current, load, taskId, paperId, roundId, srcTitle, paper.abstract, cacheKey, t])
 
   if (current !== undefined && current.on) {

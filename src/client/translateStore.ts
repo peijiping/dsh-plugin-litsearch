@@ -49,17 +49,7 @@ export function writeEntry(paperId: string, entry: TranslationEntry): void {
   notify()
 }
 
-/** 只改开关态，保留译文。 */
-export function patchOn(paperId: string, on: boolean): TranslationEntry | undefined {
-  const hit = cache.get(paperId)
-  if (hit === undefined) return undefined
-  const next = { ...hit, on }
-  cache.set(paperId, next)
-  notify()
-  return next
-}
-
-/** 设置里换了引擎 / 目标语言时可整体清空；目前由组件按需重译。 */
+/** 清空界面缓存；持久化译文仍由任务题录恢复。 */
 export function clearTranslations(): void {
   cache.clear()
   notify()
