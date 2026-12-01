@@ -4,7 +4,7 @@ DeepSeek Harness 文献检索插件：模型主导检索，界面可视化呈现
 
 ![插件界面：左侧模型在对话里追加检索条件并分析本轮效果，右侧栏同步展示检索条件、轮次记录、全文覆盖筛选与逐篇操作](assets/overview.jpg)
 
-*左：模型接着上一轮改条件重搜，并对比两轮命中、说明「排除女性」为什么没生效；右：右侧栏同步显示当前条件、轮次与归档数、全文覆盖比例（339/514）和逐篇的「加入对话 / 论文页 / 下载 / 存 Zotero」操作。*
+*左：模型接着上一轮改条件重搜，并对比两轮命中、说明「排除女性」为什么没生效；右：右侧栏同步显示当前条件、轮次与归档数、全文覆盖比例（339/514）和逐篇的「加入对话 / 论文页 / 下载 / 存 Zotero」操作。截图为改版前布局；v0.8.0 起检索状态与详情收进顶部状态条和弹窗。*
 
 **让 AI 的对话和右侧栏面板一起查文献 —— 说一句话，界面就动；点一下，AI 就接上。**
 
@@ -24,10 +24,11 @@ DeepSeek Harness 文献检索插件：模型主导检索，界面可视化呈现
 
 | 动作 | 在对话里说一句 | 在右侧栏点一下 | 两边怎么合上 |
 | --- | --- | --- | --- |
-| **搜索** | 「查 GLP-1 与心血管结局，只看 2020 年后的」 | 填检索式、选来源 / 年份 / 排序 | 模型发起的检索落到同一个任务 tab，面板自动打开刷新；界面改条件重跑也记成新一轮，模型 `literature_task current` 读得到完整条件 |
-| **核对与续检** | 「看看第 2 轮为什么少了那几篇」 | 检索历史 → 执行明细 → 取下一页 / 重试 | `literature_task rounds` 给模型轮次与统计，模型和面板都能查看逐请求改写、页计数与过滤原因，按来源重试或续检；也能切回历史轮次、复制条件建草稿 |
+| **搜索** | 「查 GLP-1 与心血管结局，只看 2020 年后的」 | 填检索式、选来源 / 年份 / 排序，挑快速预览或连续收集并设篇数 / 页数预算 | 模型发起的检索落到同一个任务 tab，面板自动打开刷新；界面改条件重跑也记成新一轮，模型 `literature_task current` 读得到完整条件；顶部同步本轮完整性与保存数 / 上限 |
+| **核对与续检** | 「看看第 2 轮为什么少了那几篇」「继续把剩下的取回来」 | 状态条「暂停获取 / 继续获取剩余文献」；检索历史 → 执行明细 → 取下一页 / 重试 | `literature_task rounds` 给模型轮次与统计，`collect` 在同轮按预算续取、`searchReport` 读同一份检索日志；模型和面板都能查看逐请求改写、页计数与过滤原因；也能切回历史轮次、复制条件建草稿 |
 | **切换、补录与关联** | 「切到第 10 轮」「把这个 DOI 补到当前查询，再关联我上传的 PDF」 | 检索历史 → 切换轮次；结果 → 精确补录；论文页 → 关联 PDF | 使用同一轮次与题录，补录结果在对话和面板都能看到 |
-| **RIS 导入** | 「导入我上传的 RIS，来源是 Web of Science」 | 结果 → 导入 RIS → 预览 → 确认 | `literature_import` 共用解析、身份匹配与文件指纹去重；返回坏记录位置，完成后面板弹框并刷新 |
+| **RIS 导入** | 「导入我上传的 RIS，来源是 Web of Science」 | 结果 → 导入 RIS → 预览 → 确认 | `literature_import` 共用解析、身份匹配与文件指纹去重；记下平台、检索日期、检索式与限制条件、来源总命中 / 声明导出数（与文件题录数不符会提醒），返回坏记录位置；批次作为任务级导入另列，完成后面板弹框并刷新 |
+| **检索留痕** | 「这次到底取全了没有？」 | 顶部状态条 →「查看详情」→ 完整检索日志 | `literature_task searchReport` 与 Markdown 导出写同一份记录：逐源计数、停止原因、每页请求与适配提醒；导入批次另计，不冒充在线轮次 |
 | **论文材料与关系** | 「为这篇记录所读版本、排除理由，关联这个附录」 | 论文页 → 投稿材料与研究关系 | `literature_report` 读写同一份记录与附录/勘误，版本冲突阻止旧内容覆盖；正文 PDF 仍用已有入口 |
 | **任务对比** | 「把当前任务和上次的任务比较」 | 对比 → 任务对比 → 选择基准任务 | `literature_task compare` 计算后同步面板的基准和结果，页面上报当前对比基准供模型读取 |
 | **投稿与返修** | 「预览这两个任务的投稿清单」「和上次投稿清单比较」 | 投稿清单 → 预览/保存；对比 → 投稿清单 | `literature_submission` 共用跨任务轮次、附件选择、冻结与对比服务；保存后面板弹框，清单列表更新；模型发起对比会在面板选中同一基准、轮次与结果类别，页面所选对比也可由 `literature_panel view` 读取 |
@@ -36,7 +37,9 @@ DeepSeek Harness 文献检索插件：模型主导检索，界面可视化呈现
 
 反方向：面板点「加入对话」，论文或整个任务变成输入框里的胶囊，AI 拿到完整信息接着读。**决定权始终在你手上** —— 不自动发送、不自动再搜一轮；批量操作有独立取消按钮（关闭弹窗只隐藏，后台仍会跑完）；目录有歧义时模型一律先问，绝不猜。
 
-RIS 可以来自会话上传或用户提供的本地路径，先预览再携带文件指纹导入。投稿清单先预览，再使用返回的轮次版本和附件 token 保存；不选附件时明确传空列表。模型读取档案和对比明细支持分页，归档附件可导出到插件的 `out/submissions/` 目录。
+RIS 可以来自会话上传或用户提供的本地路径，先预览再携带文件指纹导入。导入时可填数据库、平台、检索日期、检索式与限制条件，以及来源报告总命中和声明导出数；声明数与文件题录数不一致会在预览里提醒，这些元数据写进检索日志的独立批次。投稿清单先预览，再使用返回的轮次版本和附件 token 保存；不选附件时明确传空列表。模型读取档案和对比明细支持分页，归档附件可导出到插件的 `out/submissions/` 目录。
+
+**取多深由你定**：默认「快速预览」每个「检索式 × 来源」只取首页，先看检索式和结果质量；要尽量取全就选「连续收集」，按本轮保存篇数上限（缺省 1500）与页数预算（缺省 100，所有来源合计）逐页推进，优先照顾页数较少的来源，到预算就存进度、可暂停后继续。执行结束不等于取全，完整性与数量口径见下文。
 
 当前筛读仍是单一的未读/已读/纳入/排除状态，配合原因和所读版本记录；引文扩检、题摘初筛与全文资格评估的独立决定历史尚未实现，不能通过这些工具执行。
 
@@ -52,14 +55,14 @@ RIS 可以来自会话上传或用户提供的本地路径，先预览再携带�
 
 | 方面 | 能力 |
 | --- | --- |
-| 检索 | 多条检索式自动去重；来源 / 年份 / 语言 / 类型 / 只看 OA / 排序当场可调；字段标签与 AND / OR 语法提示；单源限流排队、抖动重试；逐检索式 × 来源记录语法改写、实际请求、页计数与过滤原因，支持取回后续页与重试限流页 |
-| 任务 | 一主题一任务，改条件重跑并记下每轮时间、条件、发起方、命中数；可切回历史轮次恢复当轮结果，或复制条件建轮次 / 任务草稿；筛读状态跨轮保留；「加入对话」带任务进新会话续接 |
-| 结果 | 概览环形图 / 折线 / 双色条可点选筛选；多条件过滤、每页 20 条；独立论文页保留**完整摘要**并附全文链接，有 PMID 的可看 PubTator 实体；「全文」页列整批台账；可按 DOI / PMID / arXiv ID 精确补录 |
+| 检索 | 多条检索式自动去重；来源 / 年份 / 语言 / 类型 / 只看 OA / 排序当场可调；字段标签与 AND / OR 语法提示；单源限流排队、抖动重试；快速预览 / 连续收集两档，篇数上限与页数预算可控，逐源检索式适配预警；逐检索式 × 来源记录语法改写、实际请求、页计数与过滤原因，支持取回后续页与重试限流页 |
+| 任务 | 一主题一任务，改条件重跑并记下每轮时间、条件、发起方、取回（过滤后）数与完整性状态；可切回历史轮次恢复当轮结果，或复制条件建轮次 / 任务草稿；筛读状态跨轮保留；「加入对话」带任务进新会话续接 |
+| 结果 | 概览环形图 / 折线 / 双色条可点选筛选；多条件过滤、每页 20 条；独立论文页保留**完整摘要**并附全文链接，有 PMID 的可看 PubTator 实体；「全文」页列整批台账；可按 DOI / PMID / arXiv ID 精确补录；检索详情弹窗逐源给出总命中 / 已取回 / 过滤后与停止原因，完整检索日志随 Markdown 导出留档 |
 | 筛读与批量 | 没读 / 读过 / 纳入 / 排除、研究分组与分组阅读清单、与旧任务对比整批纳入「新增」、本页全选跨页累加、批量改状态 / 分组 / 下载 / 存 Zotero / 导出；下载与同步 5 并发、逐篇进度 |
 | 全文 | PDF 预览下载到工作目录 `dsh-litsearch/`；候选按「OA 直链 → 未确认直链 → 仓储渲染页」排序，缺直链时并发反查 OpenAlex / Europe PMC / OpenAIRE；抓取按域限并发、429 冷却、`%PDF-` + `%%EOF` 双校验、`.part` 原子落盘；网页全文依次走 Europe PMC JATS → PubMed Central JATS（缺 PMCID 时按 PMID 反查）→ arXiv HTML；论文页可关联本地 PDF 或解除关联；导出 CSV / RIS / BibTeX / Markdown |
 | 对话 | 加入对话胶囊、任务续接、一句话批量下载 / 存 Zotero（含按页取数与只读预演）、按标识补录 |
 | Zotero | 写前核对已有条目与目录可写性；父条目 / 分类 / 附件分阶段记检查点，中断后可「继续 Zotero 同步」，不重复建条目 |
-| 翻译 | 卡片与单篇页的「原 / 译」一键切换，只翻标题与摘要、自动中英互译；Bing 免密钥与宿主 DeepSeek 两个引擎，设置里可选 |
+| 翻译 | 卡片与单篇页的「原 / 译」一键切换，只翻标题与摘要、自动中英互译；Bing 免密钥与宿主 DeepSeek 两个引擎，设置里可选；译文随任务题录保存，刷新后仍在 |
 
 **能力边界**：PDF 由 Host 后台直连抓取，没有浏览器会话和机构授权，订阅 / 登录 / 人机验证页拿不到，403 / 限流 / HTML 页 / 无候选分别给原因，浏览器打开卡片上的 PDF / DOI 手动另存即可；填联系邮箱启用 Unpaywall 补 OA 候选，但补出的出版商直链仍可能被拒。
 
@@ -70,7 +73,7 @@ RIS 可以来自会话上传或用户提供的本地路径，先预览再携带�
 - **只翻标题与摘要**：作者、期刊、年份、来源徽章、DOI 与按钮文案保持原文。译文标题仍是可点的外链。
 - **自动判向**：中文原文译英文，其它语种译中文简体；设置里也能手动锁定 简中 / 繁中 / 英 / 日 / 韩 / 法 / 德 / 俄。中文摘要里夹 `PCR`、`VSC` 这类缩写不会被误判成英文。
 - **两个引擎**：默认 Bing（免密钥、通常 1s 内返回）；切到 DeepSeek 走宿主当前账号模型，学术长句更顺但占额度，取不到模型或调用失败时自动回落 Bing，悬停按钮能看到实际用的引擎。
-- **缓存在内存**：译文只存在浏览器里，刷新页面即失效；同一篇在卡片与单篇页之间共用，切换 tab 不会重新翻译。切换引擎后已翻过的卡片仍显示旧译文，刷新后才会按新引擎重译。
+- **译文跟着任务落盘**：点「译」后标题与摘要的译文写入任务题录（`translatedTitle` / `translatedAbstract` / `showTranslation`），刷新页面、重开任务仍显示上次译文与「原 / 译」状态；卡片与单篇页共用同一篇译文，不会重复请求翻译引擎。切换引擎只影响之后新翻的条目，已保存的译文不会自动重译。
 - 「加入对话」始终插入**原文**，翻译只作为阅读辅助，不影响模型看到的术语。
 
 > Bing 通道用的是微软网页翻译的免鉴权端点（`edge.microsoft.com/translate/translatetext`），不是正式 API，协议随时可能变；失效时会直接提示翻译失败，改切 DeepSeek 即可继续用。
@@ -100,16 +103,31 @@ RIS 可以来自会话上传或用户提供的本地路径，先预览再携带�
 - 可以说「基于第 10 轮新建任务，叫 XXXXX」，模型会复制该轮条件并打开待执行的草稿。
 - **每轮结束模型只给改进建议，不自行发起下一轮**；你重跑或明确要求才继续。
 
+## 检索完整性与连续收集
+
+**执行结束不等于取全。** 面板顶部与模型返回值用的是同一套口径，避免把「跑完了」说成「检索全了」。
+
+- **快速预览（默认）**：每个「检索式 × 数据源」只请求首页，用来检查检索式和结果质量。
+- **连续收集**：按「本轮最多保存篇数」（缺省同 `taskMaxPapers`，默认 1500）和「本次最多请求页数」（所有来源合计，缺省 100）逐页推进，优先推进页数较少的来源；达到页数预算就保存进度，回来点「继续获取剩余文献」在同轮接着取。因篇数上限停止时先调大上限再续取；运行中可「暂停获取」。模型侧对应 `collectionMode` / `collectionLimit` / `pageBudget`，`literature_task collect` 只在用户明确要求后调用，不会自动循环加搜。
+
+完整性分三档：**未知**（没有可核对的执行证据）、**尚未确认取全**、**所选来源分页已取完**。判为「取完」要求每个「检索式 × 来源」都翻到来源分页结束、没有警告或无效条目，且保存数不低于合并过滤后通过数。逐源详情列出来源报告总命中、接口返回、已观测、过滤后与停止原因（分页结束 / 页数预算 / 篇数上限 / 限流冷却 / 接口上限 / 超时或失败 / 游标失效 / 重复页 / 仅首页等）；分页期间来源总命中变化会标警告待核对。
+
+数量口径是**本轮在线检索**：已观测 → 过滤 / 无效 → 过滤后 → 合并去重 → 合并后过滤通过 → 保存。不同来源、不同检索块的总命中不能相加当成去重总量；外部 RIS 导入按任务批次另列，不冒充历史轮次结果。模型回包把本轮「命中」写作「已取回（过滤后）记录」；结果比较只覆盖已收集记录，不能据此断言原研究数量错误，更不能据此宣称复现成功。
+
+条件页的「查看逐源检索式与适配提醒」把每家实际收到的表达式摊开：字段限制被移除、通配符影响召回、布尔语义未验证、PubMed 字段标签不视作 Europe PMC 等价式、来源专用式需人工核对——先核对再跑，比事后猜更省事。
+
+点「查看详情」进检索详情弹窗：来源计数与停止原因、完整统计与口径说明、当前条件、执行进度，以及按需加载的**完整检索日志**（逐页请求、尝试、上游解析式、改写与过滤原因，外加 RIS 导入批次）；日志随 Markdown 导出写入报告，`literature_task searchReport` 读的是同一份记录。
+
 ## 检索明细与断点续检
 
-「检索历史」里每一轮都记下条件、发起方与命中统计；新轮次还带执行明细，点「查看执行明细」看的是**这一轮到底怎么跑的**：
+「检索历史」里每一轮都记下条件、发起方与取回统计（过滤后）；新轮次还带执行明细，点「查看执行明细」看的是**这一轮到底怎么跑的**：
 
 - **条件怎么被改写**：原检索式与来源实际收到的表达式并列，标出被去掉的字段标签、`NOT`、布尔运算符和通配符——「排除了女性却没生效」这类问题不用猜。
 - **每页请求与计数**：来源报告的 total / 返回 / 规范化 / 可观察 / 过滤后条数，以及已提交页数；命中位置逐条给出过滤原因（年份 / OA / 语言 / 类型）。
 - **身份复核**：多条来源记录合并成一篇时可查看成员，选择「采用 / 分别保留 / 标记为相关版本 / 拆分」，结果写回本轮。
 - **导出**：整份明细可导出 JSON（`<taskId>-<roundId>.json`），便于留档排查。
 
-检索按「检索式 × 来源」分步推进并记检查点：中断后重启宿主会把任务标成「上次检索中断，已保存的结果可以继续查看」，不会假装跑完；在明细里可**向来源取回下一页**，429 会给出可重试时间，到点后点「重试来源第 N 页」即可。**只有支持分页的来源能续取**，仅返回首页的来源要整轮重跑。新轮次才有完整明细；早期轮次只保留历史汇总，不能切换结果，但可以按它的条件新建轮次 / 任务。
+检索按「检索式 × 来源」分步推进并记检查点：中断后重启宿主会把任务标成「上次检索中断，已保存的结果可以继续查看」，不会假装跑完；在明细里可**向来源取回下一页**，429 会给出可重试时间，到点后点「重试来源第 N 页」即可。**只有支持分页的来源能续取**，仅返回首页的来源要整轮重跑。这些页证据同时是上一节完整性统计与检索日志的来源，续取或重试后状态随之重算。新轮次才有完整明细；早期轮次只保留历史汇总，不能切换结果，但可以按它的条件新建轮次 / 任务。
 
 ## 轮次切换、草稿与精确补录
 
@@ -138,7 +156,7 @@ dsh plugin --profile <profile> add dsh-plugin-litsearch
 | `defaultPageSize` / `requestTimeoutMs` | 每源条数 / 超时（Europe PMC 有 25s 下限；OpenAIRE 有 30s 下限、单次最多 25 条） | 20 / 20000 |
 | `defaultSources` / `defaultSort` / `defaultLanguage` | 新任务默认来源、排序、语言（至少留一个来源，谷歌学术不默认勾选） | 十源 / 相关度 / 不限 |
 | `autoOpenTaskTab` / `maxTaskTabs` | 模型发起后自动打开 tab；后者为兜底上限 | 开 / 5 |
-| `taskRetentionDays` / `taskRetentionCount` / `taskMaxPapers` | 未保留任务的天数、条数、单任务结果上限 | 90 / 120 / 1500 |
+| `taskRetentionDays` / `taskRetentionCount` / `taskMaxPapers` | 未保留任务的天数、条数、单任务结果上限（连续收集本轮篇数上限缺省取它） | 90 / 120 / 1500 |
 | `pdfRoot` / `pdfMaxMb` / `autoDownloadPdf` / `pdfCacheMaxMb` | PDF 目录、单文件上限、检索后自动下载、去重缓存上限（0 关闭清理） | 工作目录 / 30 / 关 / 512 |
 | `pdfTimeoutMs` / `pdfRetryCount` / `pdfPerHostConcurrency` | 单个 PDF 候选的抓取预算 / 5xx 与网络错误重试次数 / 同域名并发 | 60000 / 1 / 2 |
 | `enableOaLookup` / `enableArxivHtml` | 下载时反查 OA 位置（OpenAlex / Europe PMC / OpenAIRE / Unpaywall）/ arXiv HTML 全文兜底 | 开 / 开 |
@@ -154,13 +172,13 @@ dsh plugin --profile <profile> add dsh-plugin-litsearch
 
 ```
 $DSH_HOME/storages/dsh-plugin-litsearch/
-├── tasks/index.json + <taskId>.json   # v3 任务索引与全量元数据（条件、轮次明细、结果、补录、分组、筛读、Zotero 续传点）
+├── tasks/index.json + <taskId>.json   # v3 任务索引与全量元数据（条件、轮次明细、结果、补录、分组、筛读、译文、RIS 批次、Zotero 续传点）
 ├── current.json                       # 当前任务绑定
 ├── out/<taskId>/                      # CSV / RIS / BibTeX / Markdown 导出
 └── pdfs/<sha256>.pdf                  # PDF 去重缓存（受 pdfCacheMaxMb 约束）
 ```
 
-`DSH_HOME` 由宿主注入（未设置回落 `~/.dsh`）；旧版 `$DSH_HOME/dsh-litsearch/` 与 `~/.dsh/dsh-litsearch/` 在首次启动时一次性复制迁移，原目录留作备份，新目录已有任务时不会被覆盖，复制失败会暂时回退旧目录读取。任务文件为 v3，旧版自动补齐字段并保留题录 id、日期与人工状态。**可读 PDF 不在这里**，由 `pdfRoot` 决定（默认工作目录下的 `dsh-litsearch/`；旧默认值 `~/Downloads/dsh-litsearch/` 视为未配置）；视图快照与模型指令只存内存（30 / 10 分钟窗口），重启归零，Zotero 续传点与 PDF 状态则随任务落盘。
+`DSH_HOME` 由宿主注入（未设置回落 `~/.dsh`）；旧版 `$DSH_HOME/dsh-litsearch/` 与 `~/.dsh/dsh-litsearch/` 在首次启动时一次性复制迁移，原目录留作备份，新目录已有任务时不会被覆盖，复制失败会暂时回退旧目录读取。任务文件为 v3，旧版自动补齐字段并保留题录 id、日期与人工状态。**可读 PDF 不在这里**，由 `pdfRoot` 决定（默认工作目录下的 `dsh-litsearch/`；旧默认值 `~/Downloads/dsh-litsearch/` 视为未配置）；视图快照与模型指令只存内存（30 / 10 分钟窗口），重启归零，Zotero 续传点、PDF 状态与译文开关则随任务落盘。
 
 ## Zotero 同步
 
@@ -170,7 +188,7 @@ $DSH_HOME/storages/dsh-plugin-litsearch/
 
 - 检索词发给所选数据源的公开 API；精确补录把用户输入的 DOI / PMID / arXiv ID 发给 Crossref / PubMed / arXiv 核对；谷歌学术（默认关闭）经第三方 SerpAPI 转发；填了 `contactEmail` 才用 DOI + 邮箱查 Unpaywall。
 - PDF 下载与 Zotero connector / 本地 API 只在本机（仅回环）；视图快照与模型指令只在内存。API Key 存本机配置文件（明文），不回显、不写日志。
-- 点「译」翻译时，该篇的**标题与摘要**会发给所选引擎：Bing 走微软翻译端点，DeepSeek 走你当前账号的模型。不点翻译就不会发送。
+- 点「译」翻译时，该篇的**标题与摘要**会发给所选引擎：Bing 走微软翻译端点，DeepSeek 走你当前账号的模型；译文随任务题录存在本地。不点翻译就不会发送。
 
 ## 本地开发
 
@@ -181,16 +199,16 @@ pnpm typecheck:client
 pnpm test                         # node:test 单元测试
 ```
 
-专项单测覆盖范围解析与按页切分（`download-scope.test.ts`）、事件增量与指令幂等（`download-events.test.ts`、`download-store.test.ts`、`zotero-command.test.ts`）、检索明细与断点续检（`page-evidence.test.ts`）、轮次与补录（`rounds.test.ts`、`research-handoff.test.ts`、`task-abstract-storage.test.ts`）、Zotero 写入（`zotero-write.test.ts`、`zotero-duplicate.test.ts`）、存储路径迁移（`storage-paths.test.ts`）等。独立 profile 调试：`dsh --profile litsearch`。
+专项单测覆盖范围解析与按页切分（`download-scope.test.ts`）、事件增量与指令幂等（`download-events.test.ts`、`download-store.test.ts`、`zotero-command.test.ts`）、检索明细、断点续检与完整性口径（`page-evidence.test.ts`、`search-coverage.test.ts`）、轮次与补录（`rounds.test.ts`、`research-handoff.test.ts`、`task-abstract-storage.test.ts`）、Zotero 写入（`zotero-write.test.ts`、`zotero-duplicate.test.ts`）、存储路径迁移（`storage-paths.test.ts`）等。独立 profile 调试：`dsh --profile litsearch`。
 
 ## 架构
 
-- `src/search/`：检索层；`providers/` 每家 API 一个 provider，新增源实现 `Provider` 并注册；`evidence.ts` / `request-trace.ts` 定义逐页证据与请求记录。
-- `src/host/`：API 端点、任务执行 / 持久化 / 统计 / 导出，及模型工具。除检索、任务、范围预演、导出、下载和 Zotero 外，`literature_round` 操作历史轮次与执行明细，`literature_paper` 读取论文及关联 PDF，`literature_panel` 同步面板操作，`literature_transfer` 查询下载与同步结果，`literature_settings` 管理设置与诊断；`literature_import` 导入 RIS，`literature_report` 管理论文投稿材料，`literature_submission` 冻结与对比投稿清单。
+- `src/search/`：检索层；`providers/` 每家 API 一个 provider，新增源实现 `Provider` 并注册；`evidence.ts` / `request-trace.ts` 定义逐页证据与请求记录，`completeness.ts` 汇总完整性与检索日志，`research-options.ts` 校验收集参数，`query-adapter.ts` 提供逐源适配预警。
+- `src/host/`：API 端点、任务执行 / 持久化 / 统计 / 导出，及模型工具。除检索、任务、范围预演、导出、下载和 Zotero 外，`literature_round` 操作历史轮次与执行明细，`literature_paper` 读取论文及关联 PDF，`literature_panel` 同步面板操作，`literature_transfer` 查询下载与同步结果，`literature_settings` 管理设置与诊断；`literature_import` 导入 RIS，`literature_report` 管理论文投稿材料，`literature_submission` 冻结与对比投稿清单；`literature_task collect` / `searchReport` 在同轮续收与读检索记录，`GET /tasks/:id/search-report` 与 Markdown 导出共用同一份日志。
 - `src/host/tasks/download.ts` + `tools.ts`：8 种 `scope`（含 `pages`）解析成已校验的 `paperId` 清单，下载与 Zotero 共用 `resolveModelScope()`；`pdf/` 管候选链与失败归类，`zotero/match.ts` 做目录唯一匹配。
-- `src/host/tasks/page-evidence.ts` / `paper-groups.ts` / `round-results.ts`：按「检索式 × 来源」保存页证据与检查点、合并来源成员并做身份复核、为轮次切换存结果快照；`task-migration.ts` + `host/paths.ts` 负责 v3 任务兼容与旧目录迁移。
+- `src/host/tasks/page-evidence.ts` / `paper-groups.ts` / `round-results.ts`：按「检索式 × 来源」保存页证据与检查点、合并来源成员并做身份复核、为轮次切换存结果快照；`task-migration.ts` + `host/paths.ts` 负责 v3 任务兼容与旧目录迁移；检索日志把 RIS 导入批次记在在线轮次之外。
 - `src/host/zotero/resume.ts` / `write.ts`：父条目 / 分类 / 附件的分阶段检查点续传与本地 API 写入。
-- `src/client/`：任务 tab、论文页、设置页；`RoundEvidence.tsx` / `RoundsDialog.tsx` 展示执行明细与轮次历史；`DownloadDialog.tsx` / `ZoteroSyncDialog.tsx` 批量弹窗，两个 `*CommandStore.ts` 各自幂等排队。
+- `src/client/`：任务 tab、论文页、设置页；`RoundEvidence.tsx` / `RoundsDialog.tsx` 展示执行明细与轮次历史；`SearchCoverage.tsx` 把完整性状态放顶部、详情收进弹窗，`ResearchFields.tsx` 选收集模式 / 预算并预览逐源改写；`DownloadDialog.tsx` / `ZoteroSyncDialog.tsx` 批量弹窗，两个 `*CommandStore.ts` 各自幂等排队。
 
 两侧靠 `/events` 增量轮询联动（Host 无原生推送）：
 
