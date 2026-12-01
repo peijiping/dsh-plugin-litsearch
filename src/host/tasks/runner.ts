@@ -37,7 +37,7 @@ export function checkResume(task: SearchTask, target: PageTarget): void {
   const run = findRun(round, target)
   if (
     run.progress.lastCommittedPage + 1 !== target.pageNo ||
-    !['ready', 'rateLimited', 'canceled', 'error', 'timeout'].includes(run.progress.stopReason)
+    !['ready', 'pageBudget', 'rateLimited', 'canceled', 'error', 'timeout'].includes(run.progress.stopReason)
   ) {
     throw new SearchError('conflict', '该页进度已改变或来源不能继续，请刷新执行明细')
   }
@@ -83,12 +83,12 @@ export class TaskRunner {
     for (const controller of this.controllers.values()) controller.abort()
   }
 
-  start(task: SearchTask, hooks: RunnerHooks, origin: TaskOrigin, target?: PageTarget, reuseCurrent = false): Promise<void> {
+  start(task: SearchTask, hooks: RunnerHooks, origin: TaskOrigin, target?: PageTarget, reuseCurrent = false, resumeAll = false): Promise<void> {
     if (this.isRunning(task.id)) throw new SearchError('conflict', '任务正在运行')
     if (target) checkResume(task, target)
     const controller = new AbortController()
     this.controllers.set(task.id, controller)
-    const done = this.execute(task, hooks, origin, controller.signal, target, reuseCurrent).finally(() => {
+    const done = this.execute(task, hooks, origin, controller.signal, target, reuseCurrent, resumeAll).finally(() => {
       this.controllers.delete(task.id)
       this.running.delete(task.id)
     })
@@ -103,15 +103,16 @@ export class TaskRunner {
     signal: AbortSignal,
     target?: PageTarget,
     reuseCurrent = false,
+    resumeAll = false,
   ): Promise<void> {
     const commit = async (change: (draft: SearchTask) => void): Promise<void> => {
       await hooks.checkpoint(task, change)
       hooks.publish(task)
     }
-    const supplements = target ? resultSupplements(task) : undefined
+    const supplements = target || resumeAll ? resultSupplements(task) : undefined
     await commit((draft) => {
       let round = activeRoundOf(draft)
-      if (!target) {
+      if (!target && !resumeAll) {
         if (round && (reuseCurrent || round.status === 'draft')) {
           round.conditions = cloneConditions(draft.conditions)
           round.origin = origin
@@ -149,6 +150,15 @@ export class TaskRunner {
         rebuildRound(draft, round)
       }
       if (!round?.evidence) throw new SearchError('conflict', '缺少本轮执行明细')
+      if (resumeAll) {
+        round.evidence.taskMaxPapers = task.conditions.collectionLimit ?? round.evidence.taskMaxPapers
+        round.conditions.collectionLimit = task.conditions.collectionLimit
+        round.conditions.pageBudget = task.conditions.pageBudget
+        for (const run of round.evidence.runs) {
+          if (['pageBudget', 'taskLimit'].includes(run.progress.stopReason) && run.progress.next) run.progress.stopReason = 'ready'
+        }
+        rebuildRound(draft, round, supplements)
+      }
       round.finishedAt = undefined
       round.status = undefined
       round.error = undefined
@@ -158,115 +168,139 @@ export class TaskRunner {
     })
     const current = () => activeRoundOf(task)!
     const queryIds = [...new Set(current().evidence!.runs.map((r) => r.queryId))]
+    const continuous = !target && (resumeAll || task.conditions.collectionMode === 'continuous')
+    const budget = continuous ? task.conditions.pageBudget ?? 100 : Number.MAX_SAFE_INTEGER
+    let pagesStarted = 0
+    let pass = 0
+    const eligible = (run: SourceRun) => {
+      if (!continuous) return true
+      if (current().evidence!.counts.savedFromSearch >= current().evidence!.taskMaxPapers) return false
+      if (run.progress.retryAfter && Date.parse(run.progress.retryAfter) > Date.now()) return false
+      return run.progress.stopReason === 'ready' ||
+        (pass === 0 && ['error', 'timeout', 'canceled', 'rateLimited', 'pageBudget'].includes(run.progress.stopReason))
+    }
     try {
-      for (const [index, queryId] of queryIds.entries()) {
-        if (signal.aborted) break
-        if (target && target.queryId !== queryId) continue
-        const pending = current().evidence!.runs.filter(
-          (r) => r.queryId === queryId && (!target || r.source === target.source),
-        )
-        const queryStep = 'q' + (index + 1)
-        await commit((draft) => {
-          const round = activeRoundOf(draft)!
-          draft.progress = { queryIndex: index + 1, queryTotal: queryIds.length }
-          const group = draft.steps?.find((s) => s.id === queryStep)
-          if (group) group.status = 'running'
-          for (const source of pending) {
-            const run = findRun(round, source)
-            const pageNo = run.progress.lastCommittedPage + 1
-            const page = run.pages.find((p) => p.pageNo === pageNo) ?? {
-              pageNo,
-              input: run.progress.next,
-              attempts: [],
-            }
-            if (!run.pages.includes(page)) run.pages.push(page)
-            page.attempts.push({ startedAt: new Date().toISOString(), outcome: 'started', requests: [] })
-            const step = draft.steps?.find((s) => s.id === queryStep + ':' + source.source)
-            if (step)
-              Object.assign(step, { status: 'running', requestedLimit: run.pageSize, error: undefined })
-          }
-        })
-        const outcomes = await Promise.allSettled(
-          pending.map(async (descriptor) => {
-            const run = findRun(current(), descriptor)
-            const input = run.pages.at(-1)!.input
-            let result: ProviderPage | undefined
-            let failure: Attempt['outcome'] = 'error'
-            let detail: string | undefined
-            let retryAfter: string | undefined
-            try {
-              result = await requestTrace.run(
-                async (request) => {
-                  await commit((draft) => {
-                    findRun(activeRoundOf(draft)!, descriptor)
-                      .pages.at(-1)!
-                      .attempts.at(-1)!
-                      .requests.push(request)
-                  })
-                },
-                () => fetchPage(run, current().conditions, input, signal),
-              )
-            } catch (error) {
-              if (signal.aborted) failure = 'canceled'
-              else if (error instanceof SourceSkipped) {
-                failure = 'rateLimited'
-                const until = cooldownUntil(run.source)
-                if (until > 0) retryAfter = new Date(until).toISOString()
-              } else if (error instanceof SearchError && error.code === 'timeout') failure = 'timeout'
-              else if (input && error instanceof SearchError && [400, 410].includes(error.status ?? 0))
-                failure = 'cursorExpired'
-              detail =
-                error instanceof SearchError || error instanceof SourceSkipped
-                  ? error.message
-                  : '来源请求未成功'
-            }
-            await commit((draft) => {
-              const round = activeRoundOf(draft)!
-              const live = findRun(round, descriptor)
-              const page = live.pages.at(-1)!
-              const attempt = page.attempts.at(-1)!
-              attempt.endedAt = new Date().toISOString()
-              if (result) acceptPage(draft, round, live, page, attempt, result)
-              else {
-                Object.assign(attempt, { outcome: failure, detail, retryAfter })
-                Object.assign(live.progress, { stopReason: failure, retryAfter })
+      do {
+        // 每次先推进页数较少的来源/检索块；小预算续取也不会一直偏向第一个来源。
+        const scheduled = continuous ? current().evidence!.runs.filter(eligible)
+          .sort((a, b) => a.progress.lastCommittedPage - b.progress.lastCommittedPage ||
+            (a.pages.at(-1)?.attempts.at(-1)?.startedAt ?? '').localeCompare(b.pages.at(-1)?.attempts.at(-1)?.startedAt ?? ''))
+          .slice(0, Math.max(0, budget - pagesStarted)) : undefined
+        const orderedQueryIds = scheduled ? [...new Set(scheduled.map((r) => r.queryId))] : queryIds
+        for (const queryId of orderedQueryIds) {
+          const index = queryIds.indexOf(queryId)
+          if (signal.aborted) break
+          if (target && target.queryId !== queryId) continue
+          const pending = (scheduled ?? current().evidence!.runs).filter(
+            (r) => r.queryId === queryId && (!target || r.source === target.source) && eligible(r),
+          )
+          if (!pending.length) continue
+          pagesStarted += pending.length
+          const queryStep = 'q' + (index + 1)
+          await commit((draft) => {
+            const round = activeRoundOf(draft)!
+            draft.progress = { queryIndex: index + 1, queryTotal: queryIds.length }
+            const group = draft.steps?.find((s) => s.id === queryStep)
+            if (group) group.status = 'running'
+            for (const source of pending) {
+              const run = findRun(round, source)
+              const pageNo = run.progress.lastCommittedPage + 1
+              const page = run.pages.find((p) => p.pageNo === pageNo) ?? {
+                pageNo,
+                input: run.progress.next,
+                attempts: [],
               }
-              rebuildRound(draft, round, supplements)
-              if (page.committed) draft.result.fetchedAt = attempt.endedAt
-              const step = draft.steps?.find((s) => s.id === queryStep + ':' + descriptor.source)
-              const success = attempt.outcome === 'committed'
+              if (!run.pages.includes(page)) run.pages.push(page)
+              page.attempts.push({ startedAt: new Date().toISOString(), outcome: 'started', requests: [] })
+              const step = draft.steps?.find((s) => s.id === queryStep + ':' + source.source)
               if (step)
-                Object.assign(step, {
-                  status: success
-                    ? 'done'
-                    : ['rateLimited', 'canceled'].includes(attempt.outcome)
-                      ? 'skipped'
-                      : 'failed',
-                  error: success ? undefined : (detail ?? attempt.outcome),
-                  count: live.pages.reduce((n, p) => n + (p.committed?.kept ?? 0), 0),
-                  received: live.pages.reduce((n, p) => n + (p.committed?.observedEntries ?? 0), 0),
-                  hasMore: live.capability === 'pageable' && success ? !!live.progress.next : undefined,
-                })
-              const group = draft.steps?.find((s) => s.id === queryStep)
-              if (group) group.count = draft.stats.perQuery[queryId] ?? 0
-            })
-          }),
-        )
-        const failed = outcomes.find((outcome) => outcome.status === 'rejected')
-        if (failed?.status === 'rejected') throw failed.reason
-        await commit((draft) => {
-          const group = draft.steps?.find((s) => s.id === queryStep)
-          if (group) group.status = 'done'
-        })
-      }
+                Object.assign(step, { status: 'running', requestedLimit: run.pageSize, error: undefined })
+            }
+          })
+          const outcomes = await Promise.allSettled(
+            pending.map(async (descriptor) => {
+              const run = findRun(current(), descriptor)
+              const input = run.pages.at(-1)!.input
+              let result: ProviderPage | undefined
+              let failure: Attempt['outcome'] = 'error'
+              let detail: string | undefined
+              let retryAfter: string | undefined
+              try {
+                result = await requestTrace.run(
+                  async (request) => {
+                    await commit((draft) => {
+                      findRun(activeRoundOf(draft)!, descriptor)
+                        .pages.at(-1)!
+                        .attempts.at(-1)!
+                        .requests.push(request)
+                    })
+                  },
+                  () => fetchPage(run, current().conditions, input, signal),
+                )
+              } catch (error) {
+                if (signal.aborted) failure = 'canceled'
+                else if (error instanceof SourceSkipped) {
+                  failure = 'rateLimited'
+                  const until = cooldownUntil(run.source)
+                  if (until > 0) retryAfter = new Date(until).toISOString()
+                } else if (error instanceof SearchError && error.code === 'timeout') failure = 'timeout'
+                else if (input && error instanceof SearchError && [400, 410].includes(error.status ?? 0))
+                  failure = 'cursorExpired'
+                detail =
+                  error instanceof SearchError || error instanceof SourceSkipped
+                    ? error.message
+                    : '来源请求未成功'
+              }
+              await commit((draft) => {
+                const round = activeRoundOf(draft)!
+                const live = findRun(round, descriptor)
+                const page = live.pages.at(-1)!
+                const attempt = page.attempts.at(-1)!
+                attempt.endedAt = new Date().toISOString()
+                if (result) acceptPage(draft, round, live, page, attempt, result)
+                else {
+                  Object.assign(attempt, { outcome: failure, detail, retryAfter })
+                  Object.assign(live.progress, { stopReason: failure, retryAfter })
+                }
+                rebuildRound(draft, round, supplements)
+                if (page.committed) draft.result.fetchedAt = attempt.endedAt
+                const step = draft.steps?.find((s) => s.id === queryStep + ':' + descriptor.source)
+                const success = attempt.outcome === 'committed'
+                if (step)
+                  Object.assign(step, {
+                    status: success
+                      ? 'done'
+                      : ['rateLimited', 'canceled'].includes(attempt.outcome)
+                        ? 'skipped'
+                        : 'failed',
+                    error: success ? undefined : (detail ?? attempt.outcome),
+                    count: live.pages.reduce((n, p) => n + (p.committed?.kept ?? 0), 0),
+                    received: live.pages.reduce((n, p) => n + (p.committed?.observedEntries ?? 0), 0),
+                    hasMore: live.capability === 'pageable' && success ? !!live.progress.next : undefined,
+                  })
+                const group = draft.steps?.find((s) => s.id === queryStep)
+                if (group) group.count = draft.stats.perQuery[queryId] ?? 0
+              })
+            }),
+          )
+          const failed = outcomes.find((outcome) => outcome.status === 'rejected')
+          if (failed?.status === 'rejected') throw failed.reason
+          await commit((draft) => {
+            const group = draft.steps?.find((s) => s.id === queryStep)
+            if (group) group.status = 'done'
+          })
+        }
+        pass++
+      } while (continuous && !signal.aborted && pagesStarted < budget && current().evidence!.runs.some(eligible))
     } finally {
       await commit((draft) => {
         const round = activeRoundOf(draft)!
         const evidence = round.evidence!
         for (const run of evidence.runs) {
-          if (signal.aborted && !run.pages.length) run.progress.stopReason = 'canceled'
+          if (signal.aborted && (run.progress.stopReason === 'ready' || !run.pages.length)) run.progress.stopReason = 'canceled'
+          if (continuous && pagesStarted >= budget && run.progress.stopReason === 'ready') run.progress.stopReason = 'pageBudget'
           if (
-            run.progress.stopReason === 'ready' &&
+            ['ready', 'pageBudget'].includes(run.progress.stopReason) &&
             run.progress.next &&
             evidence.counts.savedFromSearch >= evidence.taskMaxPapers
           ) {

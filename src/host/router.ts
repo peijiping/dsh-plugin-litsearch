@@ -1,3 +1,4 @@
+import { readResearchOptions } from '../search/research-options.js'
 /**
  * Host HTTP 路由：`/dsh-litsearch/api/*`。
  *
@@ -559,7 +560,7 @@ function readCreateInput(body: Record<string, unknown>): Omit<CreateTaskInput, '
   if ((query === undefined || query === '') && queries === undefined) {
     throw new SearchError('bad_request', '缺少必填参数 query 或 queries')
   }
-  const input: Omit<CreateTaskInput, 'origin'> = {}
+  const input: Omit<CreateTaskInput, 'origin'> = { ...readResearchOptions(body) }
   if (query !== undefined && query !== '') input.query = query
   if (queries !== undefined) input.queries = queries
 
@@ -616,7 +617,7 @@ function readPatch(body: Record<string, unknown>): TaskPatch {
   const rawConditions = body['conditions']
   if (rawConditions !== undefined) {
     const record = asRecord(rawConditions)
-    const conditions: NonNullable<TaskPatch['conditions']> = {}
+    const conditions: NonNullable<TaskPatch['conditions']> = { ...readResearchOptions(record) }
     const queries = readQueriesValue(record['queries'])
     if (queries !== undefined) conditions.queries = queries
     const sources = readSourcesValue(record['sources'])
@@ -797,6 +798,11 @@ async function handleTasks(
     return
   }
 
+  if (action === 'search-report' && req.method === 'GET') {
+    ok(res, await service.searchReport(id, params.get('roundId') ?? undefined))
+    return
+  }
+
   if (action === 'stats') {
     if (req.method !== 'GET') {
       fail(res, 405, 'bad_request', 'stats 仅支持 GET')
@@ -909,6 +915,10 @@ async function handleTasks(
     }
     ok(res, await service.importRis(id, Buffer.from(encoded, 'base64'), {
       fileName, database, searchedAt, query: readString(body['query'], 'query', 5000) ?? '',
+      platform: readString(body['platform'], 'platform', 200),
+      filters: readString(body['filters'], 'filters', 2000),
+      reportedTotal: readInt(body['reportedTotal'], 'reportedTotal', 0, Number.MAX_SAFE_INTEGER),
+      exportedCount: readInt(body['exportedCount'], 'exportedCount', 0, Number.MAX_SAFE_INTEGER),
     }, fingerprint))
     return
   }
@@ -1109,7 +1119,8 @@ async function handleTasks(
       return
     }
     const body = await readJsonBody(req)
-    const mode = readEnum(body['mode'], 'mode', ['new', 'more', 'current'] as const) ?? 'new'
+    const mode = readEnum(body['mode'], 'mode', ['new', 'more', 'current', 'collect'] as const) ?? 'new'
+    await service.validateRun(id, mode)
     await service.get(id)
     if (service.isRunning(id)) throw new SearchError('conflict', '任务正在运行')
     // 面板里主动重跑 = 用户正在这个任务里工作，把它设为「当前任务」。

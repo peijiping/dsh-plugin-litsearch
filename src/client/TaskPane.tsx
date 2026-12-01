@@ -1,3 +1,4 @@
+import { SearchCoverage } from './SearchCoverage'
 /**
  * 任务 tab 正文：一个独立 tab 承载一次检索任务。
  *
@@ -1282,6 +1283,7 @@ export function TaskPane({
       </div>
 
       <div ref={bodyRef} style={SCROLL_BODY_STYLE}>
+        <SearchCoverage key={detail.id} t={t} detail={detail} active={active} onChange={() => view.reload()} />
         {tab === 'results' ? (
         <>
           {modelSupplement !== null && (

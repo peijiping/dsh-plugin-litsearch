@@ -14,6 +14,8 @@ import {
   throwIfUpstreamError,
 } from '../eutils.js'
 import { asArray, asNumber, asRecord, asString, normalizeDoi } from '../normalize.js'
+import type { ProviderPage, ResumePosition } from '../evidence.js'
+import { SearchError } from '../errors.js'
 import { limitedJson, limitedText } from '../rate-limit.js'
 import type { PaperRecord, Provider, ProviderSearchOptions } from '../types.js'
 import {
@@ -46,11 +48,79 @@ export const pubmed: Provider = {
   },
 
   async search(query, options): Promise<PaperRecord[]> {
-    const term = buildTerm(query, options)
-    const ids = await searchIds(term, options)
-    if (ids.length === 0) return []
-    return articles(await fetchArticles(ids, options))
+    const page = await searchPage(query, options, null)
+    return page.entries.flatMap((entry) => 'record' in entry ? [entry.record] : [])
   },
+  searchPage,
+}
+
+interface DateRange { from: string; to: string; offset: number }
+interface PartitionCursor { version: 1; total: number; ranges: DateRange[] }
+const DAY = 86_400_000
+function isoDay(time: number): string { return new Date(time).toISOString().slice(0, 10) }
+function readCursor(position: ResumePosition): PartitionCursor {
+  try {
+    if (position.kind !== 'cursor') throw new Error()
+    const c = JSON.parse(position.value) as PartitionCursor
+    if (c.version !== 1 || !Number.isSafeInteger(c.total) || c.total < 0 || !Array.isArray(c.ranges) || !c.ranges.length || c.ranges.length > 64 ||
+      c.ranges.some((r) => !/^\d{4}-\d{2}-\d{2}$/u.test(r.from) || !/^\d{4}-\d{2}-\d{2}$/u.test(r.to) || !Number.isFinite(Date.parse(r.from)) || !Number.isFinite(Date.parse(r.to)) || r.from > r.to || !Number.isInteger(r.offset) || r.offset < 0 || r.offset >= 10_000)) throw new Error()
+    return c
+  } catch { throw new SearchError('bad_request', 'PubMed 日期分段进度无效，请重新检索') }
+}
+
+async function searchPage(query: string, options: ProviderSearchOptions, position: ResumePosition | null): Promise<ProviderPage> {
+  const offset = position?.kind === 'offset' ? position.value : 0
+  if (!Number.isInteger(offset) || offset < 0 || offset >= 10_000) throw new SearchError('bad_request', 'PubMed 页位置超出接口访问范围')
+  const term = buildTerm(query, options)
+  let partition = position?.kind === 'cursor' ? readCursor(position) : undefined
+  let search: Awaited<ReturnType<typeof searchIds>> | undefined
+  if (!partition) {
+    search = await searchIds(term, options, offset)
+    if (search.total > 10_000) partition = {
+      version: 1, total: search.total,
+      ranges: [{ from: `${String(options.yearFrom ?? 1800).padStart(4, '0')}-01-01`, to: `${String(options.yearTo ?? 3000).padStart(4, '0')}-12-31`, offset: 0 }],
+    }
+  }
+  let next: ResumePosition | null = null
+  let apiLimit = false
+  if (partition) {
+    // ESearch 只允许访问前 10,000 个 ID；以不相交的发表日期区间二分，逐页保存剩余区间。
+    // 单日仍超过上限时明确报告接口限制，不伪称取尽。
+    let requests = 0
+    while (partition.ranges.length) {
+      if (++requests > 64) throw new SearchError('upstream_error', 'PubMed 本页日期分段次数过多，请缩小日期范围后重试')
+      const range = partition.ranges[0]
+      search = await searchIds(term, options, range.offset, range)
+      const from = Date.parse(range.from), to = Date.parse(range.to)
+      if (search.total > 10_000 && from < to) {
+        const mid = from + Math.floor((to - from) / DAY / 2) * DAY
+        partition.ranges.splice(0, 1, { from: range.from, to: isoDay(mid), offset: 0 }, { from: isoDay(mid + DAY), to: range.to, offset: 0 })
+        continue
+      }
+      const end = range.offset + search.ids.length
+      apiLimit = end >= 10_000 && search.total > end
+      if (end < search.total && search.ids.length && !apiLimit) range.offset = end
+      else partition.ranges.shift()
+      if (search.ids.length || !partition.ranges.length) break
+    }
+    next = !apiLimit && partition.ranges.length ? { kind: 'cursor', value: JSON.stringify(partition) } : null
+  } else {
+    const end = offset + search!.ids.length
+    next = search!.ids.length && end < search!.total ? { kind: 'offset', value: end } : null
+  }
+  const { ids, total, translation, warnings } = search!
+  const xml = ids.length ? await fetchArticles(ids, options) : ''
+  const byId = new Map(articles(xml).map((record) => [record.sourceId, record]))
+  return {
+    entries: ids.map((id) => {
+      const record = byId.get(id)
+      return record ? { record } : { sourceId: id, reason: 'missingDetails' }
+    }),
+    returned: ids.length, normalized: byId.size, reportedTotal: partition?.total ?? total, next,
+    ...(apiLimit ? { stopReason: 'apiLimit' as const } : {}),
+    ...(translation ? { queryTranslation: translation } : {}),
+    ...(warnings.length ? { warnings } : {}),
+  }
 }
 
 function buildTerm(query: string, options: ProviderSearchOptions): string {
@@ -64,15 +134,16 @@ function baseParams(options: ProviderSearchOptions): URLSearchParams {
   return params
 }
 
-async function searchIds(term: string, options: ProviderSearchOptions): Promise<string[]> {
+async function searchIds(term: string, options: ProviderSearchOptions, offset: number, range?: DateRange) {
   const params = baseParams(options)
   params.set('term', term)
-  params.set('retmax', String(Math.min(options.limit, MAX_PMIDS)))
+  params.set('retmax', String(Math.min(options.limit, MAX_PMIDS, 10_000 - offset)))
+  params.set('retstart', String(offset))
   params.set('retmode', 'json')
   params.set('sort', 'relevance')
   params.set('datetype', 'pdat')
-  params.set('mindate', String(options.yearFrom ?? 1800))
-  params.set('maxdate', String(options.yearTo ?? 3000))
+  params.set('mindate', range?.from ?? String(options.yearFrom ?? 1800))
+  params.set('maxdate', range?.to ?? String(options.yearTo ?? 3000))
 
   const payload = await limitedJson('pubmed', `${ESEARCH}?${params.toString()}`, {
     timeoutMs: options.timeoutMs,
@@ -80,9 +151,23 @@ async function searchIds(term: string, options: ProviderSearchOptions): Promise<
     bypassCooldown: options.bypassCooldown === true,
   })
   throwIfUpstreamError(payload)
-  return asArray(asRecord(asRecord(payload)['esearchresult'])['idlist'])
-    .map((value) => asString(value))
-    .filter((value) => value !== '')
+  const result = asRecord(asRecord(payload)['esearchresult'])
+  if (!Array.isArray(result.idlist) || !/^\d+$/u.test(String(result.count ?? ''))) {
+    throw new SearchError('upstream_error', 'PubMed 返回了无法识别的检索结果')
+  }
+  if (Number(result.count) > offset && result.idlist.length === 0) throw new SearchError('upstream_error', 'PubMed 报告仍有命中却未返回 ID，未确认取全，请重试')
+  const warnings = Object.values(asRecord(result.warninglist)).flatMap((value) =>
+    (Array.isArray(value) ? value : [value]).map(asString).filter(Boolean),
+  )
+  const errors = Object.values(asRecord(result.errorlist)).flatMap((value) =>
+    (Array.isArray(value) ? value : [value]).map(asString).filter(Boolean),
+  )
+  return {
+    ids: asArray(result.idlist).map(asString).filter(Boolean),
+    total: Number(result.count),
+    translation: asString(result.querytranslation),
+    warnings: [...warnings, ...errors],
+  }
 }
 
 async function fetchArticles(ids: string[], options: ProviderSearchOptions): Promise<string> {

@@ -49,6 +49,8 @@ export type Page = {
     contentFingerprint: string // 基于一页的来源记录标识，不含请求时间和游标
     hits: Hit[]
     next: ResumePosition | null
+    queryTranslation?: string
+    warnings?: string[]
   }
 }
 export type SourceRun = {
@@ -67,6 +69,8 @@ export type SourceRun = {
       | 'ready'
       | 'exhausted'
       | 'taskLimit'
+      | 'pageBudget'
+      | 'apiLimit'
       | 'firstPageOnly'
       | 'timeout'
       | 'rateLimited'
@@ -130,6 +134,9 @@ export interface ProviderPage {
   returned: number | null
   normalized: number | null
   next: ResumePosition | null
+  stopReason?: 'apiLimit'
+  queryTranslation?: string
+  warnings?: string[]
 }
 
 /** 只在明确请求执行明细时返回；所有 input/next 均已移除私有值。 */

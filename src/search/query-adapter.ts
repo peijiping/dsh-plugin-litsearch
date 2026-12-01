@@ -83,3 +83,23 @@ export function toPlainText(text: string): string {
     .replace(/\s+/gu, ' ')
     .trim()
 }
+
+export interface QueryCheck {
+  query: string
+  issues: ('fields' | 'boolean' | 'wildcard' | 'pubmedSyntax' | 'unverified')[]
+}
+/** 保守诊断：原样传递也不代表两家数据库语法等价。 */
+export function inspectQuery(source: SourceId, block: Pick<QueryBlock, 'text' | 'perSource'>): QueryCheck {
+  const query = adaptQuery(source, block)
+  const override = !!block.perSource?.[source]?.trim()
+  const issues: QueryCheck['issues'] = []
+  if (override) issues.push('unverified')
+  if (!['pubmed', 'europepmc'].includes(source) && /\[[^\]]+\]/u.test(query)) issues.push('fields')
+  if (source === 'europepmc' && /\[[^\]]+\]/u.test(query)) issues.push('pubmedSyntax')
+  if (!override && query !== block.text.trim()) {
+    if (/\[[^\]]+\]/u.test(block.text)) issues.push('fields')
+    if (block.text.includes('*')) issues.push('wildcard')
+  }
+  if (['openalex', 'crossref', 'semanticscholar', 'doaj', 'openaire', 'pubtator', 'openreview', 'googlescholar'].includes(source) && /\b(?:AND|OR|NOT)\b/iu.test(override ? query : block.text)) issues.push('boolean')
+  return { query, issues: [...new Set(issues)] }
+}

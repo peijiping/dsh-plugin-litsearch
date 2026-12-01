@@ -5,7 +5,7 @@ import type { SourceId } from './types.js'
 /** 在限流队列实际发送请求时采集，包括重试以及 PubMed 的第二个请求。 */
 export const requestTrace = new AsyncLocalStorage<(request: SafeRequest) => Promise<void>>()
 const allowed: Record<SourceId, string> = {
-  pubmed: 'db term retmax retmode sort datetype mindate maxdate id',
+  pubmed: 'db term retmax retstart retmode sort datetype mindate maxdate id',
   europepmc: 'query pageSize resultType format',
   openalex: 'search per-page sort filter',
   crossref: 'query rows select filter',

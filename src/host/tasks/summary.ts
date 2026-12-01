@@ -1,3 +1,4 @@
+import { summarizeSearch } from '../../search/completeness.js'
 /**
  * 任务序列化投影：历史列表与事件只传摘要，详情不含结果正文。
  */
@@ -37,6 +38,7 @@ export function toDetail(task: SearchTask): TaskDetail {
   }
   return {
     ...toSummary(task),
+    completeness: summarizeSearch(activeRoundOf(task)?.evidence),
     conditions: cloneConditions(task.conditions),
     ...(task.steps === undefined ? {} : { steps: task.steps.map((step) => ({ ...step })) }),
     notes: task.notes,

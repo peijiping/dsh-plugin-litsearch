@@ -185,6 +185,10 @@ export interface RisImportMetadata {
   database: string
   searchedAt: string
   query: string
+  platform?: string
+  reportedTotal?: number
+  exportedCount?: number
+  filters?: string
 }
 
 export interface RisImportIssue {
@@ -195,6 +199,7 @@ export interface RisImportIssue {
 
 export interface RisImportBatchSummary extends RisImportMetadata {
   id: string
+  contentFingerprint?: string
   importedAt: string
   total: number
   added: number
@@ -323,7 +328,26 @@ export interface QueryBlock {
   enabled: boolean
 }
 
+export interface ReproductionPlan {
+  reference: string
+  databases: string[]
+  platform: string
+  searchDate: string
+  dateFrom: string
+  dateTo: string
+  language: string
+  types: string
+  query: string
+  expectedDeduped?: number
+}
+
 export interface TaskConditions {
+  /** 缺省保留快速预览；连续收集受总篇数及单次页数预算限制。 */
+  collectionMode?: 'preview' | 'continuous'
+  collectionLimit?: number
+  pageBudget?: number
+  reproduction?: ReproductionPlan | null
+
   queries: QueryBlock[]
   sources: SourceId[]
   yearFrom?: number | undefined
@@ -571,6 +595,7 @@ export interface TaskSummary {
 
 /** 任务详情（不含结果正文，结果走分页端点）。 */
 export interface TaskDetail extends TaskSummary {
+  completeness?: import('./completeness.js').SearchCompleteness
   conditions: TaskConditions
   /** 当前轮步骤进度（详情轮询透传，摘要/事件不带）。 */
   steps?: TaskStep[]

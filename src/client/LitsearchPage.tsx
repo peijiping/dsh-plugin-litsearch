@@ -1,3 +1,5 @@
+import { ResearchFields, QueryPreflight } from './ResearchFields'
+import type { ResearchOptions } from '../search/research-options'
 /**
  * 右侧栏「文献检索」主页：新建检索 + 历史任务 + 待打开任务。
  *
@@ -109,6 +111,7 @@ export function LitsearchPage({ t, onOpenTask }: Props): ReactElement {
     })
   }
 
+  const [research, setResearch] = useState<ResearchOptions>({})
   const bodies = toQueryBodies(queryInputs)
   const runnable = bodies.filter((body) => body.enabled !== false).length
 
@@ -118,6 +121,7 @@ export function LitsearchPage({ t, onOpenTask }: Props): ReactElement {
     setError(null)
     try {
       const detail = await createTask({
+        ...research,
         queries: bodies,
         sources: selected.length === 0 ? undefined : selected,
       })
@@ -216,6 +220,8 @@ export function LitsearchPage({ t, onOpenTask }: Props): ReactElement {
             </button>
           </div>
         </div>
+        <ResearchFields t={t} value={research} onChange={(patch) => setResearch((old) => ({ ...old, ...patch }))} />
+        <QueryPreflight t={t} drafts={queryInputs} sources={selected} />
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
           <Button
             type="submit"

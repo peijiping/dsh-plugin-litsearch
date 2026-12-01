@@ -1,3 +1,4 @@
+import type { ResearchOptions } from '../search/research-options'
 /**
  * Client 侧调 Host 端点（同源 fetch，前缀与 Host 的 ROUTE_PREFIX 对应）。
  *
@@ -130,7 +131,7 @@ export interface QueryBody {
   perSource?: Partial<Record<SourceId, string>>
 }
 
-export interface CreateTaskBody {
+export interface CreateTaskBody extends ResearchOptions {
   query?: string
   queries?: QueryBody[]
   title?: string
@@ -145,7 +146,7 @@ export interface CreateTaskBody {
   runNow?: boolean
 }
 
-export interface TaskConditionsPatch {
+export interface TaskConditionsPatch extends ResearchOptions {
   queries?: QueryBody[]
   sources?: SourceId[]
   pageSize?: number
@@ -271,6 +272,14 @@ export function activateTask(id: string): Promise<TaskDetail> {
 
 export function runTask(id: string): Promise<TaskDetail> {
   return request<TaskDetail>(taskPath(id, '/run'), writeInit('POST', { mode: 'current' }))
+}
+
+export function collectTask(id: string): Promise<TaskDetail> {
+  return request<TaskDetail>(taskPath(id, '/run'), writeInit('POST', { mode: 'collect' }))
+}
+
+export function fetchSearchReport(id: string, roundId?: string): Promise<string> {
+  return request<string>(taskPath(id, '/search-report') + (roundId ? '?roundId=' + encodeURIComponent(roundId) : ''))
 }
 
 export function cancelTask(id: string): Promise<TaskDetail> {

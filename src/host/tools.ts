@@ -1,3 +1,5 @@
+import { readResearchOptions, type ResearchOptions } from '../search/research-options.js'
+import { completenessLines, summarizeSearch } from '../search/completeness.js'
 /**
  * 模型侧工具：直接注册进 dsh 工具表（不经过外部 MCP）。
  *
@@ -107,6 +109,8 @@ const TASK_ACTIONS = [
   'get',
   'update',
   'run',
+  'collect',
+  'searchReport',
   'rounds',
   'annotate',
   'supplement',
@@ -122,7 +126,7 @@ const TASK_ACTIONS = [
  * 这条可能的旁路。
  */
 const NO_AUTO_NEXT_ROUND =
-  '本轮到此结束：请基于上面的结果给用户一份「如何完善检索」的建议（例如收窄或扩展检索式、调整年份/类型/数据源），但【禁止】自行发起下一次检索，不要再次调用 literature_search，也不要用 literature_task run 绕过。只有当用户查看结果后明确要求调整（在对话框里说明，或在右侧栏改条件）时，才可在同一任务内发起下一轮，并保持 taskId 不变或省略以复用当前任务。'
+  '本轮到此结束：请基于上面的结果给用户一份「如何完善检索」的建议（例如收窄或扩展检索式、调整年份/类型/数据源），但【禁止】自行发起下一次检索，不要再次调用 literature_search，也不要用 literature_task run 或 collect 绕过。只有当用户查看结果后明确要求调整（在对话框里说明，或在右侧栏改条件）时，才可在同一任务内发起下一轮，并保持 taskId 不变或省略以复用当前任务。'
 
 /** `ctx.tools` 的最小结构接口（真实类型由 dsh 装配，不在本包类型面内）。 */
 export interface ToolsService {
@@ -159,9 +163,25 @@ const TEXT_OUTPUT = {
   ],
 }
 
+const RESEARCH_PROPERTIES = {
+  collectionMode: { type: 'string', enum: ['preview', 'continuous'], description: 'preview 快速预览（默认）；continuous 按预算连续收集。仅在用户明确要求连续收集/尽量取全时选择 continuous。' },
+  collectionLimit: { type: 'integer', minimum: 1, maximum: 50000, description: '本轮在线检索最多保存篇数，缺省用插件设置。' },
+  pageBudget: { type: 'integer', minimum: 1, maximum: 1000, description: '一次连续收集最多请求的逻辑页数（所有来源合计），缺省 100，可暂停后续取。' },
+  reproduction: {
+    type: ['object', 'null'], description: '可选原研究条件。未知留空，不得编造；null 关闭复现对照。',
+    properties: {
+      reference: { type: 'string' }, databases: { type: 'array', items: { type: 'string' }, maxItems: 30 },
+      platform: { type: 'string' }, searchDate: { type: 'string', description: '原研究检索日期 YYYY-MM-DD' },
+      dateFrom: { type: 'string' }, dateTo: { type: 'string' }, language: { type: 'string' },
+      types: { type: 'string' }, query: { type: 'string' }, expectedDeduped: { type: 'integer', minimum: 0 },
+    }, additionalProperties: false,
+  },
+} as const
+
 const SEARCH_PARAMETERS = {
   type: 'object',
   properties: {
+    ...RESEARCH_PROPERTIES,
     title: {
       type: 'string',
       description:
@@ -246,7 +266,7 @@ const TASK_PARAMETERS = {
       type: 'string',
       enum: [...TASK_ACTIONS],
       description:
-        'current 读「当前任务」（推荐在执行检索/任务操作前先调用，确认这个对话正在用哪个任务，无需 id）；list 列任务；activate 切换「当前任务」并在右侧栏打开/聚焦该任务 tab（只切换、不检索，id 必填）；get 读条件与结果；update 改条件/标题/笔记/分组；run 重跑（仅在用户明确要求进入下一轮时使用）；rounds 读该任务的检索轮次历史；annotate 写筛读/分组；supplement 按用户提供的 DOI、PMID 或 arXiv ID 逐项核对后补录；compare 与旧任务对比；stats 读语料统计。',
+        'current 读「当前任务」（推荐在执行检索/任务操作前先调用，确认这个对话正在用哪个任务，无需 id）；list 列任务；activate 切换「当前任务」并在右侧栏打开/聚焦该任务 tab（只切换、不检索，id 必填）；get 读条件与结果；update 改条件/标题/笔记/分组；run 重跑（仅在用户明确要求进入下一轮时使用）；collect 在当前轮按预算继续收集（用户明确要求时）；searchReport 读检索记录与原条件对照；rounds 读该任务的检索轮次历史；annotate 写筛读/分组；supplement 按用户提供的 DOI、PMID 或 arXiv ID 逐项核对后补录；compare 与旧任务对比；stats 读语料统计。',
     },
     id: { type: 'string', description: '任务 id。省略时使用本会话任务；activate 必填。' },
     withTaskId: { type: 'string', description: 'compare 时的基准任务 id。' },
@@ -317,6 +337,7 @@ const TASK_PARAMETERS = {
         conditions: {
           type: 'object',
           properties: {
+            ...RESEARCH_PROPERTIES,
             queries: SEARCH_PARAMETERS.properties.queries,
             sources: SEARCH_PARAMETERS.properties.sources,
             pageSize: SEARCH_PARAMETERS.properties.limit,
@@ -604,7 +625,7 @@ interface ZoteroArgs extends DownloadArgs {
   collection?: string
 }
 
-interface SearchArgs {
+interface SearchArgs extends ResearchOptions {
   query: string
   /** 新建任务时的名称；复用时可选（传了会顺手改名）。 */
   title?: string
@@ -633,6 +654,7 @@ export function literatureTools(service: TaskService, deps: ModelOperationDeps =
         '【任务模型】一个研究主题 = 一个任务 = 一个右侧栏 tab；一个对话只保留一个任务 tab。若不确定这个对话当前用哪个任务，先调用 literature_task（action=current）查清再执行。默认复用「当前任务」并在同一任务内开新一轮：任务 id 不变、tab 不变，结果替换为最新一轮，已有的已读/纳入/排除/备注按文献身份保留；绝不会新建任务或新开 tab。当前任务优先取当前会话右侧栏打开的任务；没有会话记录时使用宿主持久化的最近任务；用户从右侧栏点开别的任务会切换当前任务，用户要求切换时也可用 literature_task action=activate 切换（不要靠再检索一次来切换）。只有用户明确要求新建查询任务，或研究主题与当前任务明显不同时，才传 newTask=true 并用 title 给新任务起一个概括主题的名称；也可用 taskId 显式指定要复用的任务（先用 literature_task current/list 查 id，或让用户点右侧栏的「加入对话」把任务 id 带进对话）。每次调用请提交【完整】的新检索条件，缺省项回落到插件默认设置而非沿用旧条件。' +
         '已有草稿并只要求开始执行时，调用 literature_task run 保留草稿条件。' +
         '【轮次约束】本轮检索结束后，只给用户一份「如何完善检索」的建议，禁止自行发起下一轮、禁止重复调用本工具；必须等用户查看结果后，在右侧栏调整条件、或在对话里明确要求调整，才可在同一任务里再搜一次。' +
+        '【完整性】已取回数量不等于来源总命中；执行结束不等于取全。缺源、失败、截断或检索条件差异时，不得宣称复现成功或否定原文数量。可用 literature_task searchReport 查看记录，collect 在同轮按预算继续取回（必须用户明确要求，禁止自动循环调用）。' +
         '超过 25 秒仍在进行时会先返回当前进度，任务会继续在右侧栏完成。适合找论文、查某主题的代表作、补充参考文献。',
       parameters: SEARCH_PARAMETERS,
       output: TEXT_OUTPUT,
@@ -720,7 +742,7 @@ export function literatureTools(service: TaskService, deps: ModelOperationDeps =
     {
       name: 'literature_task',
       description:
-        '读取与推进已保存的检索任务。supplement 按 DOI、PMID 或 arXiv ID 补录到本会话当前轮并显示面板反馈，可用 get + supplementedOnly 核对。轮次切换和草稿用 literature_round。current 读「当前任务」（推荐在执行任何检索/任务操作前先调用，确认这个对话正在用哪个任务；无需 id）；list 列出任务；activate 切换「当前任务」并在右侧栏打开/聚焦该任务 tab（只切换、不检索，id 必填）；get 读条件、分组、笔记与结果（可按筛读/分组/检索式/关键词/年份/来源/类型/语言/全文状态/是否有 PDF 过滤；fields=ids 时每条只回「paperId｜标题｜有无 PDF」，一次最多 200 条，适合列清单或核对范围）；update 改标题、条件、任务笔记与分组；rounds 读该任务的检索轮次历史（每轮时间、条件、发起方、命中数与状态）；annotate 批量写入筛读状态与分组；compare 与旧任务按论文身份对比新增/缺失；stats 读语料统计（年份、来源、期刊、作者、类型、语言）。' +
+        '读取与推进已保存的检索任务。supplement 按 DOI、PMID 或 arXiv ID 补录到本会话当前轮并显示面板反馈，可用 get + supplementedOnly 核对。轮次切换和草稿用 literature_round。current 读「当前任务」（推荐在执行任何检索/任务操作前先调用，确认这个对话正在用哪个任务；无需 id）；list 列出任务；activate 切换「当前任务」并在右侧栏打开/聚焦该任务 tab（只切换、不检索，id 必填）；get 读条件、分组、笔记与结果（可按筛读/分组/检索式/关键词/年份/来源/类型/语言/全文状态/是否有 PDF 过滤；fields=ids 时每条只回「paperId｜标题｜有无 PDF」，一次最多 200 条，适合列清单或核对范围）；update 改标题、条件、任务笔记与分组；collect 在当前轮继续收集（须用户明确要求）；searchReport 读逐源检索记录、完整性与原条件对照；rounds 读该任务的检索轮次历史（每轮时间、条件、发起方、命中数与状态）；annotate 批量写入筛读状态与分组；compare 与旧任务按论文身份对比新增/缺失；stats 读语料统计（年份、来源、期刊、作者、类型、语言）。' +
         'current / get 会回显「面板视图：第 x/y 页｜每页 20 条｜筛选…」，这是判断用户所说「第几页」的唯一依据；含页码的下载/同步请直接用 literature_download 的 scope=pages，不要靠 get 的 offset 自己拼页码。' +
         '注意：一个对话只保留一个任务 tab；用户要求切换任务（如「切到口臭那个任务」）时，先用 list / current 找到任务 id，再调用 activate——它会原位替换右侧 tab、把该任务设为「当前任务」，不发起检索；不要通过再检索一次来切换。run 会在指定任务内开新一轮检索（并把它设为当前任务），与 literature_search 一样受「用户查看结果并明确要求后才能进入下一轮」约束，不能用它绕过该约束自行加搜；也不要用 update 改完条件就立刻 run。适合在检索之后做筛选、整理与汇报。用户要求批量下载 PDF 时改用 literature_download，要求批量存入 Zotero 时改用 literature_zotero。',
       parameters: TASK_PARAMETERS,
@@ -807,7 +829,7 @@ function readSearchArgs(args: unknown): SearchArgs {
     throw new Error('query 与 queries 至少提供一项')
   }
 
-  const input: SearchArgs = { query }
+  const input: SearchArgs = { query, ...readResearchOptions(record) }
   if (queries !== undefined) input.queries = queries
 
   const title = readText(record['title'], 'title')
@@ -1067,7 +1089,7 @@ function readPatchArgs(value: unknown): TaskPatch {
 
   if (record['conditions'] !== undefined) {
     const conditions = asRecord(record['conditions'])
-    const next: NonNullable<TaskPatch['conditions']> = {}
+    const next: NonNullable<TaskPatch['conditions']> = { ...readResearchOptions(conditions) }
     const queries = readQueries(conditions['queries'])
     if (queries !== undefined) next.queries = queries
     if (conditions['sources'] !== undefined) {
@@ -1397,6 +1419,10 @@ async function runTaskAction(
         task.groups.length
       } 个，任务笔记 ${task.notes === '' ? '为空' : `${task.notes.length} 字`}。`
     }
+    case 'searchReport': {
+      return service.searchReport(requireId(args))
+    }
+    case 'collect':
     case 'run': {
       const id = requireId(args)
       const task = await service.get(id)
@@ -1408,7 +1434,7 @@ async function runTaskAction(
         service,
         id,
         signal,
-        service.run(id, 'new', 'model', workspace),
+        service.run(id, args.action === 'collect' ? 'collect' : 'new', 'model', workspace),
       )
       const latest = await service.get(id)
       const detail = await service.getDetail(id)
@@ -1977,12 +2003,13 @@ function formatCurrentTask(task: SearchTask | undefined, view: readonly string[]
           }）`
     }`,
     `检索式：${queries === '' ? '（无）' : queries}`,
-    `条件：数据源 ${conditions.sources.join('/')}｜每源 ${conditions.pageSize} 条｜年份 ${
+    `条件：数据源 ${conditions.sources.join('/')}｜每源批量设置 ${conditions.pageSize} 条｜年份 ${
       conditions.yearFrom ?? '不限'
     }-${conditions.yearTo ?? '不限'}｜${conditions.openAccessOnly ? '仅开放获取' : '不限获取方式'}｜语言 ${
       conditions.language
     }｜排序 ${conditions.sort}`,
-    `漏斗：原始 ${task.stats.rawHits}｜去重 ${task.stats.deduped}｜已加载 ${task.result.papers.length}｜纳入 ${screening.included}、排除 ${screening.excluded}、待读 ${screening.unread}、已读 ${screening.read}`,
+    ...completenessLines(summarizeSearch(activeRoundOf(task)?.evidence)),
+    `漏斗：过滤后取回记录 ${task.stats.rawHits}｜去重 ${task.stats.deduped}｜已加载 ${task.result.papers.length}｜纳入 ${screening.included}、排除 ${screening.excluded}、待读 ${screening.unread}、已读 ${screening.read}`,
     '',
     '用法：同一主题继续检索时省略 taskId 即复用该任务；需要调整条件时直接在 literature_search 里提交【完整】的新条件；只有用户明确要求新建查询任务时才传 newTask=true。',
   ]
@@ -2010,7 +2037,7 @@ function formatTaskDetail(
   outcome?: 'done' | 'timeout',
   view: readonly string[] = [],
 ): string {
-  const lines = [`任务：${detail.title}（id: ${detail.id}，rev=${detail.rev}）`]
+  const lines = [...completenessLines(detail.completeness ?? summarizeSearch()), `任务：${detail.title}（id: ${detail.id}，rev=${detail.rev}）`]
   lines.push(
     outcome === 'timeout'
       ? '状态：仍在检索中，已先返回当前结果；任务会继续在右侧栏完成。'
@@ -2018,11 +2045,11 @@ function formatTaskDetail(
   )
 
   lines.push(`检索轮次：共 ${detail.roundCount ?? 0} 轮（用 rounds 查看每轮条件与命中）`)
-  const conditions = detail.conditions
+  const conditions = detail.rounds.find((r) => r.id === detail.activeRoundId)?.conditions ?? detail.conditions
   const queries = conditions.queries.map((query) => `${query.name}=「${query.text}」`).join('；')
   lines.push(`检索式：${queries}`)
   lines.push(
-    `条件：数据源 ${conditions.sources.join('/')}｜每源 ${conditions.pageSize} 条｜年份 ${
+    `条件：数据源 ${conditions.sources.join('/')}｜每源批量设置 ${conditions.pageSize} 条｜年份 ${
       conditions.yearFrom ?? '不限'
     }-${conditions.yearTo ?? '不限'}｜${conditions.openAccessOnly ? '仅开放获取' : '不限获取方式'}｜语言 ${
       conditions.language
@@ -2034,7 +2061,7 @@ function formatTaskDetail(
 
   const screening = detail.stats.screening
   lines.push(
-    `漏斗：原始 ${detail.stats.rawHits}｜去重 ${detail.stats.deduped}｜已加载 ${detail.result.totalLoaded}｜纳入 ${screening.included}、排除 ${screening.excluded}、待读 ${screening.unread}、已读 ${screening.read}`,
+    `漏斗：过滤后取回记录 ${detail.stats.rawHits}｜去重 ${detail.stats.deduped}｜已加载 ${detail.result.totalLoaded}｜纳入 ${screening.included}、排除 ${screening.excluded}、待读 ${screening.unread}、已读 ${screening.read}`,
   )
   if (view.length > 0) lines.push(...view)
 
@@ -2209,6 +2236,7 @@ function formatTaskResult(
   reused: boolean,
 ): string {
   const lines = [
+    ...completenessLines(detail.completeness ?? summarizeSearch()),
     `任务：${detail.title}（id: ${detail.id}）`,
     `轮次：第 ${detail.rounds.find((round) => round.id === detail.activeRoundId)?.index ?? detail.roundCount ?? 0} 轮｜${
       reused ? '复用已有任务，未新建任务、未新开 tab' : '新建任务'
@@ -2231,7 +2259,7 @@ function formatTaskResult(
     .join('，')
   const failed = detail.result.sources.filter((source) => !source.ok)
   lines.push(
-    `命中：原始 ${detail.stats.rawHits} 条，去重后 ${detail.stats.deduped} 条，已加载 ${detail.result.totalLoaded} 篇${
+    `已取回（过滤后）：${detail.stats.rawHits} 条，去重后 ${detail.stats.deduped} 条，已加载 ${detail.result.totalLoaded} 篇${
       okSources === '' ? '' : `（${okSources}）`
     }`,
   )
@@ -2239,7 +2267,7 @@ function formatTaskResult(
     const contributions = detail.conditions.queries
       .map((query) => `${query.name} ${detail.stats.perQuery[query.id] ?? 0} 条`)
       .join('；')
-    lines.push(`检索式原始命中：${contributions}`)
+    lines.push(`检索式已取回（过滤后）：${contributions}`)
   }
   if (failed.length > 0) {
     lines.push(
@@ -2253,7 +2281,7 @@ function formatTaskResult(
     if (outcome === 'timeout') {
       lines.push('当前还没有拿到结果；可在右侧栏查看任务进度，或稍后重跑。')
     } else {
-      lines.push('没有检索到匹配文献。可尝试更短的关键词、英文主题词，或放宽年份与开放获取限制。')
+      lines.push('当前未保存匹配文献；如有失败、过滤或截断，不能据此断言来源零命中。可尝试更短的关键词、英文主题词，或放宽年份与开放获取限制。')
     }
     lines.push('', NO_AUTO_NEXT_ROUND)
     return lines.join('\n')

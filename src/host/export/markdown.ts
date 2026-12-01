@@ -1,3 +1,5 @@
+import { renderSearchReport } from '../../search/completeness.js'
+import { activeRoundOf } from '../tasks/rounds.js'
 /**
  * Markdown 检索报告：检索式组（可复现）、规模漏斗、分组阅读清单、
  * 对比差异与研究笔记。结构对齐两份真实产出。
@@ -13,15 +15,16 @@ const TOP_COMPARE = 30
 
 export function renderMarkdown(context: ExportContext): string {
   const { task, papers, base, generatedAt } = context
+  const conditions = activeRoundOf(task)?.conditions ?? task.conditions
   const lines: string[] = []
 
   lines.push(`# ${task.title}`, '')
   lines.push(`- 任务 id：${task.id}`)
   lines.push(`- 检索日期：${isoDate(new Date(task.result.fetchedAt ?? task.createdAt))}`)
   lines.push(`- 报告生成：${isoDate(generatedAt)}`)
-  lines.push(`- 数据源：${task.conditions.sources.join('、')}`)
+  lines.push(`- 数据源：${conditions.sources.join('、')}`)
   lines.push(
-    `- 规模：原始命中 ${task.stats.rawHits} 条，去重 ${task.stats.deduped} 篇，已加载 ${
+    `- 规模：过滤后取回记录 ${task.stats.rawHits} 条，去重 ${task.stats.deduped} 篇，已加载 ${
       task.result.papers.length
     } 篇`,
   )
@@ -36,10 +39,12 @@ export function renderMarkdown(context: ExportContext): string {
     )
   }
   lines.push('')
+  if (JSON.stringify(conditions) !== JSON.stringify(task.conditions)) lines.push('注意：任务编辑条件与已执行轮次不同；本报告按当前结果所属轮次记录检索条件。', '')
 
-  lines.push('## 检索式组（可复现）', '')
-  task.conditions.queries.forEach((query, index) => {
-    lines.push(`${index + 1}. **${query.name}**：\`${query.text}\` — 原始命中 ${task.stats.perQuery[query.id] ?? 0} 条`)
+  lines.push(renderSearchReport(task, activeRoundOf(task)), '')
+  lines.push('## 检索式组', '')
+  conditions.queries.forEach((query, index) => {
+    lines.push(`${index + 1}. **${query.name}**：\`${query.text}\` — 过滤后取回记录 ${task.stats.perQuery[query.id] ?? 0} 条`)
     const overrides = Object.entries(query.perSource ?? {})
     if (overrides.length > 0) {
       lines.push(`   - 单源覆写：${overrides.map(([source, text]) => `${source}=\`${text}\``).join('；')}`)

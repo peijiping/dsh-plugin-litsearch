@@ -98,7 +98,7 @@ export function RoundEvidence({ taskId, roundId, t, rev, active, onChange }: Pro
               {evidence.runs.map((run) => {
                 const query = report.round.conditions.queries.find((q) => q.id === run.queryId)
                 const next = run.progress.lastCommittedPage + 1
-                const resumable = ['ready', 'error', 'timeout', 'canceled', 'rateLimited'].includes(
+                const resumable = ['ready', 'pageBudget', 'error', 'timeout', 'canceled', 'rateLimited'].includes(
                   run.progress.stopReason,
                 )
                 return (
@@ -156,6 +156,8 @@ export function RoundEvidence({ taskId, roundId, t, rev, active, onChange }: Pro
                                 })}
                               </div>
                             )}
+                            {c?.queryTranslation && <div>{t('research.upstreamQuery')} <code>{c.queryTranslation}</code></div>}
+                            {c?.warnings?.map((warning, i) => <div key={i} style={{ color: 'var(--ls-warn)' }}>{warning}</div>)}
                             {page.attempts.map((a, i) => (
                               <div key={i}>
                                 {new Date(a.startedAt).toLocaleString()} ·{' '}

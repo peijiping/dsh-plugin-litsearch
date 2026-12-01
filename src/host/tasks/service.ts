@@ -1,3 +1,6 @@
+import { readResearchOptions, type ResearchOptions } from '../../search/research-options.js'
+import { inspectQuery } from '../../search/query-adapter.js'
+import { renderSearchReport } from '../../search/completeness.js'
 /**
  * TaskService：任务工作台的唯一事实源。
  *
@@ -177,7 +180,7 @@ export interface QueryInput {
   enabled?: boolean
 }
 
-export interface CreateTaskInput {
+export interface CreateTaskInput extends ResearchOptions {
   title?: string
   query?: string
   queries?: QueryInput[]
@@ -201,7 +204,7 @@ export interface TaskPatch {
   notes?: string
   pinned?: boolean
   groups?: TaskGroup[]
-  conditions?: {
+  conditions?: ResearchOptions & {
     queries?: QueryInput[]
     sources?: SourceId[]
     pageSize?: number
@@ -758,6 +761,7 @@ export class TaskService {
     await this.ready
     const settings = getSettings()
     const conditions = this.readConditions(input, settings)
+    if (input.runNow !== false) validateExecutionConditions(conditions)
     const title = readTitle(input.title, conditions)
     const inherited =
       input.fromTaskId === undefined ? undefined : await this.get(input.fromTaskId)
@@ -864,7 +868,7 @@ export class TaskService {
    */
   run(
     id: string,
-    mode: 'new' | 'more' | 'current' = 'new',
+    mode: 'new' | 'more' | 'current' | 'collect' = 'new',
     origin: TaskOrigin = 'panel',
     workspace?: string,
   ): Promise<SearchTask> {
@@ -892,7 +896,9 @@ export class TaskService {
     }
     const nextTitle = input.title?.trim() ?? ''
     if (nextTitle !== '') task.title = nextTitle.slice(0, MAX_TITLE)
-    task.conditions = this.readConditions(input, getSettings())
+    const conditions = this.readConditions(input, getSettings())
+    validateExecutionConditions(conditions)
+    task.conditions = conditions
     const workspace = normalizeWorkspace(input.workspace)
     if (workspace !== undefined) task.workspace = workspace
     task.rev += 1
@@ -901,6 +907,16 @@ export class TaskService {
     this.events.publish(toSummary(task))
     this.setCurrentTask(task.id)
     return this.begin(task, 'new', origin)
+  }
+
+  async validateRun(id: string, mode: 'new' | 'more' | 'current' | 'collect'): Promise<void> {
+    const task = await this.get(id)
+    if (this.isRunning(id)) throw new SearchError('conflict', '任务正在运行')
+    validateExecutionConditions(task.conditions)
+    if (mode === 'collect') {
+      const round = activeRoundOf(task)
+      if (!round?.evidence || !sameConditions(round, task)) throw new SearchError('conflict', '检索条件已变更，请先执行当前条件再续取')
+    }
   }
 
   async cancel(id: string): Promise<SearchTask> {
@@ -1021,6 +1037,13 @@ export class TaskService {
       papers = papers.filter((paper) => wanted.has(paper.paperId))
     }
     return { path, file, count: papers.length }
+  }
+
+  async searchReport(id: string, roundId?: string): Promise<string> {
+    const task = await this.get(id)
+    const round = roundId ? task.rounds.find((r) => r.id === roundId) : activeRoundOf(task)
+    if (roundId && !round) throw new SearchError('not_found', '轮次不存在')
+    return renderSearchReport(task, round)
   }
 
   async exportRoundReport(id: string, roundId: string): Promise<string> {
@@ -1298,16 +1321,22 @@ export class TaskService {
   async importRis(id: string, bytes: Buffer, metadata: RisImportMetadata, fingerprint?: string): Promise<RisImportReport> {
     const task = await this.get(id)
     const parsed = parseRis(bytes)
-    if (fingerprint !== undefined && parsed.fingerprint !== fingerprint) {
-      throw new SearchError('conflict', 'RIS 文件已更换，请重新预览')
+    const provenance = (m: RisImportMetadata) => [m.database.trim().toLowerCase(), m.searchedAt, m.query.trim(), m.platform?.trim() ?? '', m.filters?.trim() ?? '', m.reportedTotal ?? null, m.exportedCount ?? null]
+    const batchId = digest([parsed.fingerprint, provenance(metadata)])
+    const isSameBatch = (batch: NonNullable<SearchTask['risImports']>[number]) =>
+      batch.id === batchId || (batch.id === parsed.fingerprint && digest(provenance(batch)) === digest(provenance(metadata)))
+    const previous = () => task.risImports?.find(isSameBatch)
+    if (fingerprint !== undefined && fingerprint !== batchId && fingerprint !== previous()?.id) {
+      throw new SearchError('conflict', 'RIS 文件或来源条件已更换，请重新预览')
     }
     const importedAt = new Date().toISOString()
-    const previous = () => task.risImports?.find((batch) => batch.id === parsed.fingerprint)
-    const plan = (current: SearchTask) => planRisImport(current, parsed, metadata, importedAt,
-      current.rounds.filter((round) => round.id !== activeRoundOf(current)?.id)
-        .flatMap((round) => savedRoundPapers(current, round)),
-    )
-    const report = (batch: ReturnType<typeof planRisImport>, alreadyImported: boolean): RisImportReport => ({
+    const plan = (current: SearchTask) => ({
+      ...planRisImport(current, parsed, metadata, importedAt,
+        current.rounds.filter((round) => round.id !== activeRoundOf(current)?.id)
+          .flatMap((round) => savedRoundPapers(current, round))),
+      id: batchId, contentFingerprint: parsed.fingerprint,
+    })
+    const report = (batch: NonNullable<SearchTask['risImports']>[number], alreadyImported: boolean): RisImportReport => ({
       fingerprint: batch.id,
       rev: task.rev,
       total: batch.total,
@@ -1323,7 +1352,7 @@ export class TaskService {
 
     let committed: ReturnType<typeof planRisImport> | undefined
     await this.store.checkpoint(task, (draft) => {
-      if (draft.risImports?.some((batch) => batch.id === parsed.fingerprint)) return false
+      if (draft.risImports?.some(isSameBatch)) return false
       committed = plan(draft)
       draft.risImports = [...(draft.risImports ?? []), committed]
       applyRisImports(draft)
@@ -1901,7 +1930,7 @@ export class TaskService {
 
   private begin(
     task: SearchTask,
-    mode: 'new' | 'more' | 'current',
+    mode: 'new' | 'more' | 'current' | 'collect',
     origin: TaskOrigin = task.origin,
     workspace?: string,
     target?: PageTarget,
@@ -1926,6 +1955,12 @@ export class TaskService {
     )
     if (queries.length === 0) throw new SearchError('bad_request', '没有启用的检索式')
 
+    if (mode === 'collect') {
+      const round = activeRoundOf(task)
+      if (!round?.evidence || !sameConditions(round, task)) throw new SearchError('conflict', '检索条件已变更，请先执行当前条件再续取')
+    }
+    validateExecutionConditions(task.conditions)
+
     const done = this.runner.start(
       task,
       {
@@ -1937,7 +1972,7 @@ export class TaskService {
           }
         },
       },
-      origin, target, mode === 'current',
+      origin, target, mode === 'current', mode === 'collect',
     )
     return done.then(() => {
       if (getSettings().autoDownloadPdf) {
@@ -1989,6 +2024,7 @@ export class TaskService {
     const queries = normalizeQueries(input.query, input.queries)
     const sources = normalizeSources(input.sources, settings.defaultSources)
     const condition: TaskConditions = {
+      ...readResearchOptions(input as unknown as Record<string, unknown>),
       queries,
       sources,
       openAccessOnly: input.openAccessOnly === true,
@@ -2013,6 +2049,7 @@ function mergeConditions(
 ): TaskConditions {
   const next: TaskConditions = {
     ...current,
+    ...readResearchOptions(patch as Record<string, unknown>),
     queries: patch.queries === undefined ? current.queries : normalizeQueries(undefined, patch.queries),
     sources: normalizeSources(patch.sources, current.sources),
     pageSize: clampInt(patch.pageSize ?? current.pageSize, 1, MAX_LIMIT),
@@ -2212,5 +2249,15 @@ async function fetchEpmcXml(url: string, timeoutMs: number): Promise<string> {
     )
   } finally {
     clearTimeout(timer)
+  }
+}
+
+function validateExecutionConditions(conditions: TaskConditions): void {
+  if (!conditions.reproduction) return
+  for (const q of conditions.queries.filter((q) => q.enabled && q.text.trim())) {
+    for (const source of conditions.sources) {
+      const issues = inspectQuery(source, q).issues.filter((issue) => issue !== 'unverified')
+      if (issues.length) throw new SearchError('bad_request', `${source} 检索式需核对：请填写该来源适用的专用表达式，避免字段或布尔语义改变`)
+    }
   }
 }

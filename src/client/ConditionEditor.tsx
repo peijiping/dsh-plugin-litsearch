@@ -1,3 +1,5 @@
+import { ResearchFields, QueryPreflight } from './ResearchFields'
+import type { ResearchOptions } from '../search/research-options'
 /**
  * 任务条件编辑器：在任务 tab 内改检索式、数据源、条数、年份与排序。
  *
@@ -58,6 +60,7 @@ function messageOf(error: unknown): string {
 
 export function ConditionEditor({ t, detail, onSaved, onCancel }: Props): ReactElement {
   const health = useHealth()
+  const [research, setResearch] = useState<ResearchOptions>(() => ({ collectionMode: detail.conditions.collectionMode, collectionLimit: detail.conditions.collectionLimit, pageBudget: detail.conditions.pageBudget, reproduction: detail.conditions.reproduction }))
   const [drafts, setDrafts] = useState<QueryDraft[]>(() =>
     draftsFromQueries(detail.conditions.queries),
   )
@@ -115,6 +118,7 @@ export function ConditionEditor({ t, detail, onSaved, onCancel }: Props): ReactE
     }
 
     const conditions: TaskConditionsPatch = {
+      ...research,
       queries: bodies,
       sources,
       pageSize: size,
@@ -189,6 +193,8 @@ export function ConditionEditor({ t, detail, onSaved, onCancel }: Props): ReactE
           ))}
         </div>
 
+        <ResearchFields t={t} value={research} onChange={(patch) => setResearch((old) => ({ ...old, ...patch }))} />
+        <QueryPreflight t={t} drafts={drafts} sources={sources} />
         <SyntaxHint
           t={t}
           sources={sources}

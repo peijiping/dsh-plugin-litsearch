@@ -59,7 +59,7 @@ function ImportDialog({ t, taskId, onClose, onCommitted }: {
   const pending = useRef<AbortController | null>(null)
   useEffect(() => () => pending.current?.abort(), [])
 
-  function changeField(field: keyof typeof meta, value: string): void {
+  function changeField(field: keyof typeof meta, value: string | number | undefined): void {
     setMeta((current) => ({ ...current, [field]: value }))
     setPreview(null)
     setError('')
@@ -133,12 +133,15 @@ function ImportDialog({ t, taskId, onClose, onCommitted }: {
               {t('ris.searchedAt')}
               <input disabled={busy} type="date" value={meta.searchedAt} onChange={(event) => changeField('searchedAt', event.target.value)} />
             </label>
+            {(['platform', 'filters'] as const).map((key) => <label key={key} style={FIELD_STYLE}>{t('ris.' + key)}<input disabled={busy} maxLength={key === 'filters' ? 2000 : 200} value={meta[key] ?? ''} onChange={(e) => changeField(key, e.target.value)} /></label>)}
+            {(['reportedTotal', 'exportedCount'] as const).map((key) => <label key={key} style={FIELD_STYLE}>{t('ris.' + key)}<input disabled={busy} type="number" min={0} value={meta[key] ?? ''} onChange={(e) => changeField(key, e.target.value === '' ? undefined : Number(e.target.value))} /></label>)}
             <label style={FIELD_STYLE}>
               {t('ris.query')}
               <textarea disabled={busy} rows={3} maxLength={5000} value={meta.query} onChange={(event) => changeField('query', event.target.value)} />
             </label>
           </>}
           {error && <p role="alert" style={{ ...statusStyle, color: 'var(--ls-error)', margin: 0 }}>{error}</p>}
+          {preview && meta.exportedCount !== undefined && meta.exportedCount !== preview.total && <p role="status">{t('ris.countMismatch')}</p>}
           {preview && <>
             <p role="status" style={{ margin: 0 }}>{tpl(t(done ? 'ris.counts' : 'ris.previewCounts'), {
               total: preview.total, added: preview.added, matched: preview.matched, failed: preview.issues.length,
@@ -216,6 +219,10 @@ function BatchDialog({ t, taskId, onClose }: { t: Translate; taskId: string; onC
 export function RisOriginMetadata({ t, batch }: { t: Translate; batch: RisImportBatchSummary }): ReactElement {
   return (
     <div style={{ overflowWrap: 'anywhere' }}>
+      <div>{t('ris.platform')} · {batch.platform || t('ris.unknown')}</div>
+      <div>{t('ris.reportedTotal')} · {batch.reportedTotal ?? t('ris.unknown')} · {t('ris.exportedCount')} · {batch.exportedCount ?? t('ris.unknown')}</div>
+      {batch.exportedCount !== undefined && batch.exportedCount !== batch.total && <div role="status">{t('ris.countMismatch')}</div>}
+      {batch.filters && <div>{t('ris.filters')} · {batch.filters}</div>}
       <div>{t('ris.searchedAt')} · {batch.searchedAt || t('ris.unknown')}</div>
       {batch.query && <div style={{ whiteSpace: 'pre-wrap' }}>{t('ris.query')} · {batch.query}</div>}
     </div>

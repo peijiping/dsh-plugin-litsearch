@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { SearchError } from '../../search/errors.js'
-import { adaptQuery } from '../../search/query-adapter.js'
+import { inspectQuery, adaptQuery } from '../../search/query-adapter.js'
 import { getSettings, MAX_LIMIT } from '../../search/config.js'
 import { PROVIDERS, resolveSources } from '../../search/providers/index.js'
 import type {
@@ -45,6 +45,10 @@ function makeRun(conditions: TaskConditions, query: QueryBlock, source: SourceId
       adaptation.push({ kind: 'other', detail: '通配符已移除' })
     if (!adaptation.length) adaptation.push({ kind: 'other', detail: '已转换为来源语法' })
   }
+  for (const issue of inspectQuery(source, query).issues) {
+    if (issue === 'pubmedSyntax') adaptation.push({ kind: 'other', detail: '包含 PubMed 字段标签，Europe PMC 语法未验证等价' })
+    if (issue === 'boolean') adaptation.push({ kind: 'other', detail: '该来源布尔语义未验证等价' })
+  }
   const pageSize = Math.min(Math.max(conditions.pageSize * 2, 10), MAX_LIMIT)
   const conditionFingerprint = digest([
     1,
@@ -77,7 +81,7 @@ function makeRun(conditions: TaskConditions, query: QueryBlock, source: SourceId
 export function newEvidence(conditions: TaskConditions): Evidence {
   const queries = conditions.queries.filter((q) => q.enabled && q.text.trim())
   return {
-    taskMaxPapers: getSettings().taskMaxPapers,
+    taskMaxPapers: conditions.collectionLimit ?? getSettings().taskMaxPapers,
     mergePolicyVersion: 1,
     runs: queries.flatMap((q) => resolveSources(conditions.sources).map((s) => makeRun(conditions, q, s))),
     groups: [],
@@ -190,17 +194,19 @@ export function acceptPage(
     normalized: result.normalized,
     contentFingerprint: fingerprint,
     next,
+    ...(result.queryTranslation ? { queryTranslation: result.queryTranslation } : {}),
+    ...(result.warnings?.length ? { warnings: result.warnings } : {}),
   }
   attempt.outcome = 'committed'
   run.progress = {
     lastCommittedPage: page.pageNo,
     next,
-    stopReason: stalled
+    stopReason: result.stopReason ?? (stalled
       ? 'duplicatePage'
       : run.capability === 'firstPageOnly'
         ? 'firstPageOnly'
         : next
           ? 'ready'
-          : 'exhausted',
+          : 'exhausted'),
   }
 }
