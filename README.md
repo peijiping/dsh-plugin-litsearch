@@ -10,7 +10,7 @@ DeepSeek Harness 文献检索插件：模型主导检索，界面可视化呈现
 
 不用注册账号、不用申请密钥、不用另起服务。**搜索、下载全文、存入 Zotero，对话里说和界面上点走的是同一套流程**：模型把范围算准，右侧栏弹出结果、清单和逐篇进度；面板的当前任务、当前页、筛选与勾选，模型也读得到。两边共用同一份任务现场，不用复制 id、不用猜对方看到哪一页。
 
-> 当前版本 **v0.6.5** · 十个免费来源（PubMed / Europe PMC / OpenAlex / Crossref / Semantic Scholar / arXiv / PubTator / DOAJ / OpenReview / OpenAIRE）+ 可选谷歌学术（需自备 SerpAPI Key，默认关闭）。
+> 当前版本 **v0.8.0** · 十个免费来源（PubMed / Europe PMC / OpenAlex / Crossref / Semantic Scholar / arXiv / PubTator / DOAJ / OpenReview / OpenAIRE）+ 可选谷歌学术（需自备 SerpAPI Key，默认关闭）。
 
 ## 为什么做这个
 
