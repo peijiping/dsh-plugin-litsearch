@@ -1,0 +1,203 @@
+<div id="lit-layouts">
+  <div class="viz-carousel" aria-label="文献检索布局方案" data-previous-label="上一方案" data-next-label="下一方案">
+    <section data-variant="精简顶部 · 详情抽屉" aria-label="精简顶部方案"><div class="ls-mock" data-layout="compact" aria-label="精简顶部设计"></div></section>
+    <section data-variant="工作区导航 · 独立记录页" aria-label="工作区导航方案" hidden><div class="ls-mock" data-layout="workspace" aria-label="工作区导航设计"></div></section>
+    <section data-variant="双栏工作台 · 常驻检查栏" aria-label="双栏工作台方案" hidden><div class="ls-mock" data-layout="inspector" aria-label="双栏工作台设计"></div></section>
+  </div>
+  <template id="lit-screen">
+    <div class="ls-shell">
+      <div class="ls-chrome"><span>文献检索</span><span class="ls-tasktab">halitosis AND drug <span class="ls-muted">×</span></span><button data-action="new">＋ 新建</button><span class="ls-proto">布局演示</span></div>
+      <header class="ls-header">
+        <div class="ls-titleline"><h2>halitosis AND drug</h2><button data-action="switch" aria-label="切换任务">⇄ 切换任务</button><button data-action="chat">加入对话</button></div>
+        <div class="ls-actions"><button class="ls-primary" data-action="run">▶ 执行查询</button><button data-panel="conditions">修改条件</button><button data-action="submission">保存投稿清单</button><button class="ls-push" data-panel="history">第 1 轮查询 ▾</button></div>
+        <div class="ls-query"><span class="ls-muted">条件</span><code>halitosis[tiab] AND drug*</code><span>PubMed / Europe PMC</span><span class="ls-muted">不限年份</span><button class="ls-link" data-panel="conditions">查看全部</button></div>
+      </header>
+      <div class="ls-status"><span class="ls-warning">⚠ 尚未确认取全</span><span>本轮保存 200 篇，已达上限</span><button class="ls-link" data-panel="coverage">查看原因与继续方式 →</button><span class="ls-muted ls-statusmeta">第 1 轮已完成</span></div>
+      <div class="ls-workarea">
+        <nav class="ls-nav" aria-label="任务工作区">
+          <button class="ls-selected" data-view="results">结果 <span>201</span></button><button data-view="overview">概览</button><button data-view="fulltext">全文台账</button><button data-view="groups">分组</button><button data-view="notes">笔记</button><button data-view="compare">对比</button><button class="ls-recordnav" data-view="records">检索记录 <span>!</span></button>
+        </nav>
+        <div class="ls-content">
+          <main class="ls-main">
+            <section class="ls-results">
+              <div class="ls-tools"><span>全文可用 <strong>101 / 201</strong></span><button data-panel="filters">筛选 ▾</button><button data-panel="import" class="ls-push">添加文献 ▾</button><button data-panel="export">导出 ▾</button></div>
+              <div class="ls-filterpanel" hidden><label>来源 <select><option>全部来源</option><option>PubMed</option><option>Europe PMC</option></select></label><label>全文 <select><option>全部文献</option><option>全文可用</option><option>待获取</option></select></label><label>阅读状态 <select><option>全部状态</option><option>未读</option><option>已纳入</option></select></label><button data-action="applyfilter">应用筛选</button></div>
+              <div class="ls-listhead"><label><input type="checkbox" class="ls-selectall"> 本页全选</label><label>排序 <select aria-label="排序"><option>相关度</option><option>发表时间</option></select></label><span class="ls-push ls-muted">第 1 / 11 页</span><button data-action="next">下一页</button></div>
+              <div class="ls-bulk" hidden><span>已选 <b class="ls-selectedcount">0</b> 篇</span><button data-action="bulk">加入对话</button><button data-action="bulk">存入 Zotero</button><button data-action="bulk">批量下载</button><button data-action="clear">取消选择</button></div>
+              <article class="ls-paper">
+                <div class="ls-paperhead"><input type="checkbox" aria-label="选择第一篇文献"><button class="ls-papertitle" data-panel="paper">Oral Health Considerations and Dental Management Guidelines for Semaglutide Medications.</button></div>
+                <div class="ls-meta">Karina Kofman, Aviv Ouanounou · 2026 · Canadian journal of diabetes</div>
+                <div class="ls-abstract">Semaglutide, a glucagon-like peptide-1 receptor agonist, has demonstrated clinically meaningful weight-loss effects in individuals with type 2 diabetes mellitus and obesity… <button class="ls-link" data-action="abstract">展开摘要</button></div>
+                <div class="ls-tags"><span>未读</span><span>PubMed</span><span>Europe PMC</span><span>被引 2</span><span>待获取全文</span></div>
+                <div class="ls-paperactions"><button class="ls-link" data-action="download">下载全文</button><button class="ls-link" data-action="zotero">存入 Zotero</button><button class="ls-link" data-action="translate">翻译</button><button class="ls-link" data-action="chat">加入对话</button><button class="ls-link" data-panel="paper">详情 →</button></div>
+              </article>
+              <article class="ls-paper">
+                <div class="ls-paperhead"><input type="checkbox" aria-label="选择第二篇文献"><button class="ls-papertitle" data-panel="paper">Drug-associated halitosis: a systematic review of oral adverse effects</button></div>
+                <div class="ls-meta">示例文献 · 2025 · Oral Diseases</div><div class="ls-abstract">This review examines reported associations between medication use and halitosis, including potential mechanisms and management strategies…</div><div class="ls-tags"><span>未读</span><span>Europe PMC</span><span>全文可用</span></div><div class="ls-paperactions"><button class="ls-link" data-action="download">下载全文</button><button class="ls-link" data-action="zotero">存入 Zotero</button><button class="ls-link" data-panel="paper">详情 →</button></div>
+              </article>
+              <article class="ls-paper">
+                <div class="ls-paperhead"><input type="checkbox" aria-label="选择第三篇文献"><button class="ls-papertitle" data-panel="paper">Oral microbiome and medication-related changes in breath odor</button></div><div class="ls-meta">示例文献 · 2024 · Journal of Oral Microbiology</div><div class="ls-abstract">Medication-related changes in the oral environment may influence volatile sulfur compound production…</div><div class="ls-tags"><span>未读</span><span>PubMed</span><span>全文可用</span></div><div class="ls-paperactions"><button class="ls-link" data-action="download">下载全文</button><button class="ls-link" data-action="zotero">存入 Zotero</button><button class="ls-link" data-panel="paper">详情 →</button></div>
+              </article>
+              <footer class="ls-footer"><span>任务结果 201 篇 · 含各轮累积与补录</span><span>本轮在线保存 200 篇</span></footer>
+            </section>
+            <section class="ls-other" hidden></section>
+          </main>
+          <aside class="ls-inspector"><div class="ls-asidehead"><strong>检索检查</strong><button data-panel="coverage" class="ls-link">全部详情</button></div><span class="ls-warning">尚未确认取全</span><dl><dt>本轮取回</dt><dd>240 条</dd><dt>合并去重</dt><dd>211 篇</dd><dt>本轮保存</dt><dd>200 篇</dd></dl><hr><p>两个来源均因任务保存上限停止。</p><button data-panel="conditions">调整上限</button><button data-panel="coverage">检索记录</button><hr><strong>当前条件</strong><p>PubMed / Europe PMC</p><code>halitosis[tiab] AND drug*</code><p class="ls-muted">不限年份 · 按相关度</p><button class="ls-link" data-panel="conditions">修改条件 →</button><hr><button class="ls-link" data-panel="import">导入 RIS / 标识符补录 →</button></aside>
+        </div>
+      </div>
+      <div class="ls-feedback" role="status" aria-live="polite" hidden></div>
+      <div class="ls-overlay" hidden><section class="ls-drawer" role="dialog" aria-modal="true" aria-label="任务详情"><div class="ls-drawerhead"><h3 class="ls-drawertitle">检索详情</h3><button class="ls-close" aria-label="关闭详情">✕ 关闭</button></div><div class="ls-drawerbody"></div></section></div>
+    </div>
+  </template>
+  <template id="lit-coverage">
+    <div class="ls-detailflow"><span class="ls-warning">尚未确认取全 · 已达任务保存上限</span><p class="ls-muted">第 1 轮 · 2026/12/1 14:49–14:53 · 面板发起</p><div class="ls-counts"><span>取回 <b>240</b></span><span>合并去重 <b>211</b></span><span>本轮保存 <b>200</b></span></div><p>过滤 0 · 无效/缺详情 0 · 过滤后 240 · 合并后过滤通过 211</p><div class="ls-source"><strong>PubMed</strong><span>总命中 353 · 取回 120 · 过滤后 120</span><span class="ls-warning">已达到任务保存上限</span></div><div class="ls-source"><strong>Europe PMC</strong><span>总命中 388 · 取回 120 · 过滤后 120</span><span class="ls-warning">已达到任务保存上限</span></div><p>本轮在线保存上限 200 篇。请先调大上限，再继续收集。</p><div class="ls-actions"><button class="ls-primary" data-panel="conditions">调整保存上限</button><button disabled>继续收集（需先调高上限）</button></div><details><summary>统计口径</summary><p>本轮在线检索与外部导入分别统计。来源总命中不能相加作为去重总数；执行结束不等于取全。任务结果 201 篇与本轮保存 200 篇口径不同。</p></details><details><summary>原研究条件对照</summary><p>参考文献、原文检索日期、数据库与检索式、原文去重数量在此逐项对照；未填写项显示“待核对”。</p></details><div class="ls-actions"><button data-action="report">查看检索报告</button><button data-panel="history">轮次历史</button><button data-panel="batches">RIS 导入批次</button></div></div>
+  </template>
+  <template id="lit-conditions"><div class="ls-detailflow"><label>检索式<textarea rows="3">halitosis[tiab] AND drug*</textarea></label><label>数据源<select><option>PubMed / Europe PMC</option></select></label><div class="ls-formrow"><label>起始年份<input placeholder="不限"></label><label>结束年份<input placeholder="不限"></label></div><label>任务保存上限<input type="number" value="200" min="1"></label><p class="ls-muted">本轮已达 200 篇上限；调高后才可继续收集。修改条件与执行查询分别操作。</p><details><summary>每源批量、研究条件与高级设置</summary><p>每源批量 120 · 相关度优先 · 不限语言 · 不限文献类型</p></details><button class="ls-primary" data-action="saveconditions">保存条件（演示）</button></div></template>
+  <template id="lit-import"><div class="ls-detailflow"><h4>导入 RIS</h4><label>选择文件<input type="file" accept=".ris"></label><label>来源数据库<input placeholder="例如：Scopus"></label><button data-action="previewris">预览导入</button><hr><h4>按标识符补录</h4><label>DOI / PMID / arXiv ID<input placeholder="输入标识符"></label><button data-action="supplement">查询并预览</button><hr><button class="ls-link" data-panel="batches">查看 RIS 导入批次 →</button></div></template>
+</div>
+<style>
+#lit-layouts .ls-mock{--ls-bg:light-dark(#fff,#191a21);--ls-soft:light-dark(#f4f5f8,#24262f);--ls-text:light-dark(#202735,#e3e5ed);--ls-muted:light-dark(#6c7588,#a3adc0);--ls-line:light-dark(#e1e5ef,#383d4b);--ls-accent:light-dark(#5950ec,#aaa3ff);--ls-tint:light-dark(#eeedff,#302c4f);--ls-warn:light-dark(#8b5c09,#f4c77b);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif;color:var(--ls-text);min-height:960px}
+#lit-layouts .ls-mock *{box-sizing:border-box}
+#lit-layouts .ls-shell{position:relative;background:var(--ls-bg);border:1px solid var(--ls-line);border-radius:10px;min-height:900px;overflow:clip}
+#lit-layouts .ls-mock button,#lit-layouts .ls-mock input,#lit-layouts .ls-mock select,#lit-layouts .ls-mock textarea{font:inherit;color:inherit}
+#lit-layouts .ls-mock button{background:var(--ls-bg);border:1px solid var(--ls-line);border-radius:7px;padding:6px 10px;cursor:pointer;white-space:normal;text-align:center}
+#lit-layouts .ls-mock button:hover{background:var(--ls-soft)}
+#lit-layouts .ls-mock button:focus-visible{outline:2px solid var(--ls-accent);outline-offset:2px}
+#lit-layouts .ls-mock button:disabled{opacity:.5;cursor:default}
+#lit-layouts .ls-mock .ls-primary{background:var(--ls-accent);color:light-dark(#fff,#19152c);border-color:var(--ls-accent)}
+#lit-layouts .ls-mock .ls-link{color:var(--ls-accent);border:0;background:transparent;padding:4px 0}
+#lit-layouts .ls-chrome{display:flex;align-items:center;gap:15px;padding:10px 105px 10px 16px;border-bottom:1px solid var(--ls-line);background:var(--ls-soft);font-size:12px;flex-wrap:wrap}
+#lit-layouts .ls-tasktab{background:var(--ls-bg);padding:5px 10px;border-radius:6px}
+#lit-layouts .ls-proto{margin-left:auto;color:var(--ls-muted)}
+#lit-layouts .ls-header{padding:18px 20px 10px;display:grid;gap:10px}
+#lit-layouts .ls-titleline,#lit-layouts .ls-actions,#lit-layouts .ls-tools,#lit-layouts .ls-listhead,#lit-layouts .ls-paperactions,#lit-layouts .ls-tags,#lit-layouts .ls-bulk{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#lit-layouts .ls-mock h2{font-size:21px;font-weight:600;margin:0 8px 0 0;overflow-wrap:anywhere}
+#lit-layouts .ls-mock h3{font-size:18px;margin:0;font-weight:600}
+#lit-layouts .ls-mock h4{font-size:15px;margin:0;font-weight:600}
+#lit-layouts .ls-push{margin-left:auto}
+#lit-layouts .ls-query{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12px}
+#lit-layouts .ls-mock code{font:12px/1.6 ui-monospace,monospace;overflow-wrap:anywhere}
+#lit-layouts .ls-muted,#lit-layouts .ls-meta{color:var(--ls-muted)}
+#lit-layouts .ls-status{margin:0 20px 12px;padding:9px 12px;background:var(--ls-tint);display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:12px;border-radius:7px}
+#lit-layouts .ls-warning{color:var(--ls-warn);font-weight:500}
+#lit-layouts .ls-statusmeta{margin-left:auto}
+#lit-layouts .ls-nav{display:flex;gap:5px;flex-wrap:wrap;padding:0 20px 10px;border-bottom:1px solid var(--ls-line)}
+#lit-layouts .ls-nav button{border:0;padding:7px 12px;background:transparent}
+#lit-layouts .ls-nav .ls-selected{background:var(--ls-text);color:var(--ls-bg)}
+#lit-layouts .ls-recordnav{display:none}
+#lit-layouts .ls-content{display:flex;min-width:0}
+#lit-layouts .ls-main{padding:0 20px 16px;min-width:0;flex:1}
+#lit-layouts .ls-tools{padding:12px 0;font-size:12px}
+#lit-layouts .ls-tools strong{font-weight:600}
+#lit-layouts .ls-listhead{padding:7px 0 12px;font-size:12px;border-bottom:1px solid var(--ls-line)}
+#lit-layouts .ls-listhead label{display:flex;gap:6px;align-items:center}
+#lit-layouts .ls-mock select{padding:4px 6px;border:1px solid var(--ls-line);background:var(--ls-bg);border-radius:5px;max-width:100%}
+#lit-layouts .ls-mock input:not([type=checkbox]),#lit-layouts .ls-mock textarea{padding:8px;border:1px solid var(--ls-line);background:var(--ls-bg);border-radius:6px;max-width:100%;min-width:0;width:100%}
+#lit-layouts .ls-paper{padding:15px 0;border-bottom:1px solid var(--ls-line);display:grid;gap:8px}
+#lit-layouts .ls-paperhead{display:flex;gap:10px;align-items:flex-start}
+#lit-layouts .ls-paperhead input{margin-top:6px;flex-shrink:0}
+#lit-layouts .ls-mock .ls-papertitle{text-align:left;white-space:normal;background:transparent;border:0;padding:0;font-size:15px;font-weight:600;line-height:1.5}
+#lit-layouts .ls-meta{font-size:12px;margin-left:25px}
+#lit-layouts .ls-abstract{font-size:13px;color:var(--ls-muted);margin-left:25px}
+#lit-layouts .ls-tags{gap:6px;margin-left:25px;font-size:11px}
+#lit-layouts .ls-tags span{padding:1px 6px;border-radius:4px;background:var(--ls-soft);color:var(--ls-muted)}
+#lit-layouts .ls-paperactions{gap:18px;margin-left:25px;font-size:12px}
+#lit-layouts .ls-footer{display:flex;gap:12px;justify-content:space-between;flex-wrap:wrap;padding-top:12px;font-size:11px;color:var(--ls-muted)}
+#lit-layouts .ls-inspector{display:none;width:250px;flex-shrink:0;background:var(--ls-soft);border-left:1px solid var(--ls-line);padding:16px;align-self:stretch;font-size:12px}
+#lit-layouts .ls-asidehead{display:flex;justify-content:space-between;gap:8px;margin-bottom:12px;align-items:center}
+#lit-layouts .ls-inspector dl{display:grid;grid-template-columns:1fr auto;gap:10px}
+#lit-layouts .ls-inspector dd{margin:0;font-weight:600}
+#lit-layouts .ls-inspector p{margin:10px 0}
+#lit-layouts .ls-mock hr{border:0;border-top:1px solid var(--ls-line);margin:16px 0}
+#lit-layouts .ls-overlay{position:absolute;inset:0;background:light-dark(#1a20384d,#0009);z-index:5;display:flex;justify-content:flex-end;align-items:flex-start}
+#lit-layouts .ls-drawer{width:min(520px,100%);padding:20px;background:var(--ls-bg);min-height:100%;box-shadow:-8px 0 32px #0002}
+#lit-layouts .ls-drawerhead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:20px}
+#lit-layouts .ls-detailflow{display:grid;gap:16px;min-width:0}
+#lit-layouts .ls-detailflow p{margin:0;font-size:13px}
+#lit-layouts .ls-detailflow label{display:grid;gap:6px;font-size:13px;min-width:0}
+#lit-layouts .ls-detailflow details{border-top:1px solid var(--ls-line);padding-top:10px}
+#lit-layouts .ls-detailflow summary{cursor:pointer;font-weight:500}
+#lit-layouts .ls-detailflow details p{padding-top:10px}
+#lit-layouts .ls-counts{display:flex;gap:20px;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--ls-line);border-bottom:1px solid var(--ls-line)}
+#lit-layouts .ls-counts b{display:block;font-size:22px;font-weight:500}
+#lit-layouts .ls-source{display:grid;gap:4px;font-size:13px;border-bottom:1px solid var(--ls-line);padding-bottom:12px}
+#lit-layouts .ls-formrow{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#lit-layouts .ls-filterpanel{display:flex;gap:12px;flex-wrap:wrap;padding-bottom:12px;font-size:12px}
+#lit-layouts .ls-filterpanel label{display:grid;gap:4px}
+#lit-layouts .ls-bulk{padding:10px;background:var(--ls-tint);font-size:12px}
+#lit-layouts .ls-feedback{position:relative;padding:14px 20px;background:var(--ls-tint);border-top:1px solid var(--ls-line);font-size:13px}
+#lit-layouts .ls-other{padding:18px 0}
+#lit-layouts [data-layout=workspace] .ls-query{display:none}
+#lit-layouts [data-layout=workspace] .ls-workarea{display:grid;grid-template-columns:142px minmax(0,1fr)}
+#lit-layouts [data-layout=workspace] .ls-nav{padding:14px 10px;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;border:0;border-right:1px solid var(--ls-line);background:var(--ls-soft)}
+#lit-layouts [data-layout=workspace] .ls-nav button{text-align:left;display:flex;justify-content:space-between}
+#lit-layouts [data-layout=workspace] .ls-recordnav{display:flex;margin-top:15px;border-top:1px solid var(--ls-line);border-radius:0;padding-top:18px}
+#lit-layouts [data-layout=inspector] .ls-inspector{display:block}
+#lit-layouts [data-layout=inspector] .ls-query{display:none}
+#lit-layouts [hidden]{display:none!important}
+@media(max-width:760px){#lit-layouts .ls-inspector{width:210px}#lit-layouts .ls-header{padding:14px 14px 10px}#lit-layouts .ls-status{margin-left:14px;margin-right:14px}#lit-layouts .ls-main{padding-left:14px;padding-right:14px}#lit-layouts .ls-mock{min-height:1130px}#lit-layouts .ls-statusmeta{display:none}#lit-layouts .ls-paperactions{gap:12px}}
+@media(max-width:560px){#lit-layouts .ls-mock{min-height:1620px}#lit-layouts .ls-shell{min-height:1540px}#lit-layouts .ls-titleline{gap:8px}#lit-layouts .ls-mock h2{font-size:18px;flex-basis:100%}#lit-layouts .ls-chrome{padding-right:16px}#lit-layouts .ls-proto{display:none}#lit-layouts .ls-push{margin-left:0}#lit-layouts .ls-query{gap:6px}#lit-layouts .ls-nav{padding-left:12px;padding-right:12px}#lit-layouts [data-layout=workspace] .ls-workarea{display:block}#lit-layouts [data-layout=workspace] .ls-nav{flex-direction:row;flex-wrap:wrap;gap:4px;padding:8px 12px;border-bottom:1px solid var(--ls-line)}#lit-layouts [data-layout=workspace] .ls-recordnav{margin:0;padding:7px 12px;border:0;border-radius:7px}#lit-layouts [data-layout=inspector] .ls-content{flex-direction:column}#lit-layouts [data-layout=inspector] .ls-inspector{width:auto;border:0;border-top:1px solid var(--ls-line)}#lit-layouts .ls-paperactions{gap:10px}#lit-layouts .ls-drawer{padding:16px}#lit-layouts .ls-tools{gap:8px}#lit-layouts .ls-formrow{grid-template-columns:1fr}}
+@media(pointer:coarse){#lit-layouts .ls-mock button{min-height:44px}#lit-layouts .ls-mock input,#lit-layouts .ls-mock select,#lit-layouts .ls-mock textarea{font-size:16px}}
+</style>
+<script>
+(()=>{
+  const root=document.getElementById('lit-layouts');
+  const clone=id=>root.querySelector('#'+id).content.cloneNode(true);
+  const titles={coverage:'本轮检索记录',conditions:'修改查询条件',import:'添加文献',history:'轮次历史',batches:'RIS 导入批次',export:'导出文献',paper:'文献详情'};
+  root.querySelectorAll('.ls-mock').forEach(app=>{
+    app.append(clone('lit-screen'));
+    const overlay=app.querySelector('.ls-overlay'),body=app.querySelector('.ls-drawerbody');
+    let previousFocus=null;
+    function feedback(message){const el=app.querySelector('.ls-feedback');el.textContent=message;el.hidden=false;}
+    function close(){overlay.hidden=true;if(previousFocus)previousFocus.focus();}
+    function open(panel,trigger){
+      if(panel==='filters'){const f=app.querySelector('.ls-filterpanel');f.hidden=!f.hidden;return;}
+      previousFocus=trigger||document.activeElement;
+      app.querySelector('.ls-drawertitle').textContent=titles[panel]||'任务详情';body.replaceChildren();
+      const templates={coverage:'lit-coverage',conditions:'lit-conditions',import:'lit-import'};
+      if(templates[panel])body.append(clone(templates[panel]));
+      else {
+        const div=document.createElement('div');div.className='ls-detailflow';
+        if(panel==='history'){div.innerHTML='<h4>第 1 轮 · 已完成</h4><p>2026/12/1 14:49–14:53</p><p>取回 240 条 · 去重 211 篇 · 保存 200 篇</p><span class="ls-warning">尚未确认取全</span><button data-panel="coverage">查看本轮检索记录</button><button data-panel="conditions">查看与修改条件</button>';}
+        if(panel==='batches'){div.innerHTML='<h4>当前任务暂无 RIS 导入批次</h4><p>外部导入与在线检索分别保留来源与数量。</p><button data-panel="import">导入 RIS</button>';}
+        if(panel==='export'){div.innerHTML='<label>范围<select><option>全部任务结果（201 篇）</option><option>当前筛选结果</option><option>已选文献</option></select></label><label>格式<select><option>RIS</option><option>CSV</option><option>BibTeX</option></select></label><button data-action="exportfile" class="ls-primary">导出（演示）</button>';}
+        if(panel==='paper'){div.innerHTML='<span class="ls-muted">当前选中文献</span><h4>Oral Health Considerations and Dental Management Guidelines for Semaglutide Medications.</h4><p>Karina Kofman, Aviv Ouanounou · 2026</p><label>筛读状态<select><option>未读</option><option>纳入</option><option>排除</option><option>存疑</option></select></label><label>分组<select><option>未分组</option></select></label><h4>摘要</h4><p>Semaglutide, a glucagon-like peptide-1 receptor agonist, has demonstrated clinically meaningful weight-loss effects in individuals with type 2 diabetes mellitus and obesity.</p><button data-action="download">下载全文</button><button data-action="zotero">存入 Zotero</button>';}
+        if(panel==='paper'&&trigger){const article=trigger.closest('.ls-paper');if(article){div.querySelector('h4').textContent=article.querySelector('.ls-papertitle').textContent;div.querySelector('p').textContent=article.querySelector('.ls-meta').textContent;const paragraphs=div.querySelectorAll('p');paragraphs[1].textContent=article.querySelector('.ls-abstract').textContent;}}
+        body.append(div);
+      }
+      overlay.hidden=false;app.querySelector('.ls-close').focus();
+    }
+    app.querySelector('.ls-close').onclick=close;
+    overlay.addEventListener('click',e=>{if(e.target===overlay)close();});
+    app.addEventListener('keydown',e=>{
+      if(overlay.hidden)return;
+      if(e.key==='Escape'){close();return;}
+      if(e.key==='Tab'){const focusable=Array.from(overlay.querySelectorAll('button:not(:disabled),input,select,textarea,summary')).filter(el=>el.getClientRects().length);const first=focusable[0],last=focusable[focusable.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}
+    });
+    const labels={overview:'概览',fulltext:'全文台账',groups:'分组',notes:'笔记',compare:'对比'};
+    app.addEventListener('click',e=>{
+      const button=e.target.closest('button');if(!button)return;
+      if(button.dataset.panel){open(button.dataset.panel,button);return;}
+      if(button.dataset.view){
+        const v=button.dataset.view;app.querySelectorAll('.ls-nav button').forEach(b=>{b.classList.toggle('ls-selected',b===button);b.setAttribute('aria-current',b===button?'page':'false');});
+        const results=app.querySelector('.ls-results'),other=app.querySelector('.ls-other');results.hidden=v!=='results';other.hidden=v==='results';other.replaceChildren();
+        if(v==='records')other.append(clone('lit-coverage'));
+        else if(v!=='results'){const h=document.createElement('h3');h.textContent=labels[v];const p=document.createElement('p');p.className='ls-muted';p.textContent='沿用现有'+labels[v]+'功能；检索报告从这里移出，完整内容区域留给当前工作。';other.append(h,p);if(v==='fulltext'){const p2=document.createElement('p');p2.textContent='全文可用 101 篇 · 待获取 100 篇';other.append(p2);}}
+        return;
+      }
+      const a=button.dataset.action;if(!a)return;
+      if(a==='clear'){app.querySelectorAll('.ls-paper input,.ls-selectall').forEach(i=>i.checked=false);updateSelection();return;}
+      if(a==='abstract'){button.parentElement.firstChild.textContent='Semaglutide, a glucagon-like peptide-1 receptor agonist, has demonstrated clinically meaningful weight-loss effects in individuals with type 2 diabetes mellitus and obesity. Dental practitioners should consider oral health changes when planning care. ';button.hidden=true;return;}
+      if(a==='applyfilter'){app.querySelector('.ls-filterpanel').hidden=true;feedback('演示：筛选条件已应用，真实检索结果未连接。');return;}
+      if(a==='saveconditions'){feedback('演示：条件保存后关闭编辑窗口；继续收集由用户单独发起。此原型未修改真实任务。');close();return;}
+      const messages={run:'演示：执行查询后，状态条显示各源进度，并提供暂停入口。',new:'演示：打开新建检索，填写条件后由用户执行。',switch:'演示：这里打开现有任务切换列表。',chat:'演示：将当前任务或所选文献插入会话草稿。',submission:'演示：打开现有投稿清单对话框。',next:'演示：翻页后保留任务级操作与筛选条件。',download:'演示：打开现有全文下载对话框，选择保存目录。',zotero:'演示：打开现有 Zotero 同步对话框，选择目标分类。',translate:'演示：在文献标题与摘要下显示译文。',bulk:'演示：对已选文献批量操作。',report:'演示：打开可下载的完整检索报告。',previewris:'演示：解析 RIS 后展示新增、匹配与异常条目，再确认导入。',supplement:'演示：查询标识符，预览后确认加入任务。',exportfile:'演示：按选定范围和格式导出，不在原型内生成文件。'};
+      feedback(messages[a]||'布局演示');
+    });
+    function updateSelection(){const boxes=Array.from(app.querySelectorAll('.ls-paper input'));const count=boxes.filter(i=>i.checked).length;app.querySelector('.ls-bulk').hidden=count===0;app.querySelector('.ls-selectedcount').textContent=count;const all=app.querySelector('.ls-selectall');all.checked=count===boxes.length;all.indeterminate=count>0&&count<boxes.length;}
+    app.addEventListener('change',e=>{if(e.target.matches('.ls-selectall'))app.querySelectorAll('.ls-paper input').forEach(i=>i.checked=e.target.checked);if(e.target.matches('input[type=checkbox]'))updateSelection();});
+    const state={abstract:true,density:15};
+    const render=()=>{app.querySelectorAll('.ls-abstract').forEach(el=>el.hidden=!state.abstract);app.querySelectorAll('.ls-paper').forEach(el=>el.style.padding=state.density+'px 0');};render();
+    if(globalThis.Tweak){const tweak=new Tweak({container:app,onChange:render});tweak.addToggle(state,'abstract',{label:'显示摘要'});tweak.addSlider(state,'density',{label:'文献行间距',min:8,max:24,unit:'px'});}
+  });
+})();
+</script>

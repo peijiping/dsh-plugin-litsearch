@@ -197,30 +197,30 @@ export const THEME_CSS = `
 /* ---- 文字层级 ---------------------------------------------------------- */
 
 .ls-eyebrow {
-  font-size: 11px;
-  font-weight: 500;
+  font-size: 12px;
+  font-weight: 700;
   letter-spacing: 0.06em;
   color: var(--ls-accent-ink);
 }
 
 .ls-page-title {
-  font-size: 17px;
-  font-weight: 500;
+  font-size: 19px;
+  font-weight: 700;
   line-height: 1.35;
   letter-spacing: -0.01em;
   color: var(--ls-ink-1);
 }
 
 .ls-section-title {
-  font-size: 13.5px;
-  font-weight: 500;
+  font-size: 15px;
+  font-weight: 700;
   line-height: 1.45;
   color: var(--ls-ink-1);
 }
 
 .ls-card-title {
-  font-size: 13px;
-  font-weight: 500;
+  font-size: 14px;
+  font-weight: 700;
   line-height: 1.45;
   color: var(--ls-ink-1);
 }
@@ -246,6 +246,30 @@ export const THEME_CSS = `
 .ls-num {
   font-variant-numeric: tabular-nums;
 }
+
+/* ---- 标题强化（全局）----------------------------------------------------
+ * 各类标题统一加大加粗：组件里大量标题用内联小字号，这里用 !important 兜底，
+ * 保证主面板与各弹窗里的语义标题（h1~h6、summary）都一致放大。字段/区块标签
+ * 等非语义标题在各自组件的内联样式里单独调整。
+ */
+.ls-root h1,
+.ls-root h2,
+.ls-root h3,
+.ls-root h4,
+.ls-root h5,
+.ls-root h6,
+.ls-root summary {
+  font-weight: 700 !important;
+  color: var(--ls-ink-1);
+}
+
+.ls-root h1 { font-size: 22px !important; }
+.ls-root h2 { font-size: 18px !important; }
+.ls-root h3 { font-size: 16px !important; }
+.ls-root h4 { font-size: 15px !important; }
+.ls-root h5 { font-size: 14.5px !important; }
+.ls-root h6 { font-size: 14px !important; }
+.ls-root summary { font-size: 14px !important; }
 
 /* ---- 卡片 -------------------------------------------------------------- */
 
@@ -491,35 +515,9 @@ export const THEME_CSS = `
 
 /* ---- 输入 -------------------------------------------------------------- */
 
-.ls-root.ls-source-details-modal {
-  width: min(760px, calc(100vw - 32px));
-  max-width: calc(100vw - 32px);
-  max-height: calc(100dvh - 32px);
-  box-sizing: border-box;
-  border: 1px solid var(--ls-line);
-  border-radius: 16px;
-  background: var(--ls-surface);
-  color: var(--ls-ink-1);
-  font-family: var(--ls-font);
-}
-
-.ls-source-details-body {
-  max-height: calc((100dvh - 210px) * 0.75);
-  overflow-y: auto;
-  min-width: 0;
-}
-
 .ls-source-details-panel span {
   white-space: normal !important;
   overflow-wrap: anywhere;
-}
-
-.ls-root .ls-result-import-tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 12px;
-  padding: 4px 8px;
 }
 
 .ls-root .ls-result-supplement {
@@ -530,8 +528,6 @@ export const THEME_CSS = `
   min-width: 0;
   max-width: 100%;
   margin: 0;
-  padding-left: 12px;
-  border-left: 1px solid var(--ls-line-strong);
 }
 
 .ls-root .ls-result-supplement .ls-input {
@@ -541,10 +537,73 @@ export const THEME_CSS = `
   border-color: var(--ls-line);
 }
 
-.ls-root .ls-result-import-tools .ls-btn:disabled {
-  opacity: 0.5;
-  cursor: default;
+/* 任务顶部仅保留条件摘要和状态；检索证据通过宿主居中弹窗查看。 */
+.ls-task-condition-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--ls-ink-2);
 }
+.ls-task-condition-line > span { overflow-wrap: anywhere; }
+.ls-search-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--ls-accent-soft);
+  min-width: 0;
+}
+.ls-search-status-copy {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  flex: 1 1 180px;
+  min-width: 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.ls-search-status-copy strong { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; }
+.ls-task-error { color: var(--ls-error); font-size: 12px; overflow-wrap: anywhere; }
+.ls-root.ls-search-details-modal {
+  width: min(760px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+  max-height: calc(100dvh - 32px);
+  box-sizing: border-box;
+  border: 1px solid var(--ls-line);
+  border-radius: 16px;
+  background: var(--ls-surface);
+  color: var(--ls-ink-1);
+  font-family: var(--ls-font);
+}
+.ls-search-details-body {
+  max-height: calc(100dvh - 210px);
+  overflow-y: auto;
+  min-width: 0;
+}
+.ls-search-detail-flow { display: grid; gap: 16px; font-size: 12px; min-width: 0; }
+.ls-search-detail-flow h3 { margin: 0; font-size: 13px; font-weight: 500; }
+.ls-search-detail-flow p { margin: 6px 0; overflow-wrap: anywhere; }
+.ls-search-detail-flow details { border-top: 1px solid var(--ls-line); padding-top: 10px; min-width: 0; }
+.ls-search-detail-flow summary { cursor: pointer; margin-bottom: 8px; font-weight: 500; }
+.ls-search-counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.ls-search-counts span { color: var(--ls-ink-2); }
+.ls-search-counts strong { display: block; font-size: 23px; font-weight: 500; margin-top: 4px; }
+.ls-search-source { display: grid; gap: 5px; padding: 12px 0; border-bottom: 1px solid var(--ls-line); overflow-wrap: anywhere; }
+.ls-search-source strong { font-weight: 500; }
+.ls-search-detail-actions, .ls-search-modal-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ls-search-modal-footer { justify-content: flex-end; }
+.ls-search-detail-meta { color: var(--ls-ink-2); font-size: 11px; }
+.ls-search-report { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; margin: 0 0 16px; }
+.ls-results-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-left: auto; min-width: 0; }
+.ls-draft-tools { display: flex; justify-content: flex-end; padding: 8px 0; }
+.ls-search-details-modal .ls-result-supplement { border-left: 0; padding: 0; }
+.ls-search-details-modal .ls-result-supplement .ls-input { flex: 1 1 220px; width: auto; }
 
 .ls-root .ls-input {
   width: 100%;

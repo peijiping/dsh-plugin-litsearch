@@ -294,9 +294,9 @@ export function DownloadDialog({
 }
 
 /** 批量下载弹窗的宽度约为默认弹窗的两倍（默认约 540px）。 */
-const WIDE_MODAL_CLASS = 'litsearch-download-modal'
+const WIDE_MODAL_CLASS = 'ls-root litsearch-download-modal'
 const WIDE_MODAL_CSS = `
-.${WIDE_MODAL_CLASS}{width:min(1080px,calc(100vw - 48px))}
+.litsearch-download-modal{width:min(1080px,calc(100vw - 48px))}
 `
 
 const FOOTER_STYLE: CSSProperties = {
@@ -315,8 +315,9 @@ const DIR_ROW_STYLE: CSSProperties = {
 
 const DIR_LABEL_STYLE: CSSProperties = {
   flexShrink: 0,
-  fontSize: 11.5,
-  color: 'var(--ls-ink-2)',
+  fontSize: 13.5,
+  fontWeight: 700,
+  color: 'var(--ls-ink-1)',
 }
 
 const DIR_INPUT_STYLE: CSSProperties = {
@@ -420,9 +421,9 @@ const ROW_MAIN_STYLE: CSSProperties = {
 }
 
 const ROW_TITLE_STYLE: CSSProperties = {
-  fontSize: 12.5,
+  fontSize: 14,
   lineHeight: 1.45,
-  fontWeight: 500,
+  fontWeight: 700,
   overflow: 'hidden',
   display: '-webkit-box',
   WebkitLineClamp: 2,

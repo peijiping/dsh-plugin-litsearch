@@ -1,5 +1,5 @@
 import type { Evidence, SourceRun } from './evidence.js'
-import type { TaskConditions, SearchRound, SearchTask, RisImportBatchSummary } from './types.js'
+import type { SearchRound, SearchTask } from './types.js'
 
 export interface RunCompleteness {
   queryId: string
@@ -81,36 +81,6 @@ export function completenessLines(summary: SearchCompleteness): string[] {
   ]
 }
 
-export interface ReproductionCheck { key: string; expected: string; actual: string; status: 'different' | 'unknown' | 'recorded' }
-export function reproductionChecks(conditions: TaskConditions, batches: readonly RisImportBatchSummary[], executedAt?: string): ReproductionCheck[] {
-  const p = conditions.reproduction
-  if (!p) return []
-  const online = conditions.sources.map((s) => s.toLowerCase().replace(/[^a-z0-9]/gu, ''))
-  const imported = batches.map((b) => b.database.toLowerCase().replace(/[^a-z0-9]/gu, ''))
-  const checks: ReproductionCheck[] = p.databases.map((db) => {
-    const key = db.toLowerCase().replace(/[^a-z0-9]/gu, '')
-    const isOnline = online.includes(key)
-    const isImported = imported.includes(key)
-    return { key: 'database', expected: db, actual: isOnline ? 'online' : isImported ? 'imported' : 'missing', status: isOnline || isImported ? 'recorded' : 'different' }
-  })
-  if (!p.databases.length) checks.push({ key: 'database', expected: '', actual: '', status: 'unknown' })
-  const dateFrom = conditions.yearFrom ? `${String(conditions.yearFrom).padStart(4, '0')}-01-01` : ''
-  const dateTo = conditions.yearTo ? `${String(conditions.yearTo).padStart(4, '0')}-12-31` : ''
-  const rangeDiffers = (p.dateFrom && p.dateFrom !== dateFrom) || (p.dateTo && p.dateTo !== dateTo)
-  const language = new Map([['english', 'eng'], ['英文', 'eng'], ['eng', 'eng'], ['chinese', 'chi'], ['中文', 'chi'], ['chi', 'chi'], ['any', 'any'], ['不限', 'any']]).get(p.language.toLowerCase())
-  const query = conditions.queries.filter((q) => q.enabled).map((q) => q.text).join('\n')
-  const types = conditions.types?.join(', ') ?? ''
-  checks.push(
-    { key: 'searchDate', expected: p.searchDate, actual: executedAt ?? '', status: p.searchDate && executedAt && p.searchDate.slice(0, 4) !== executedAt.slice(0, 4) ? 'different' : 'unknown' },
-    { key: 'platform', expected: p.platform, actual: conditions.sources.join(', '), status: 'unknown' },
-    { key: 'dateRange', expected: p.dateFrom || p.dateTo ? `${p.dateFrom || '?'} / ${p.dateTo || '?'}` : '', actual: `${dateFrom || '?'} / ${dateTo || '?'}`, status: rangeDiffers ? 'different' : p.dateFrom && p.dateTo ? 'recorded' : 'unknown' },
-    { key: 'language', expected: p.language, actual: conditions.language, status: language ? language === conditions.language ? 'recorded' : 'different' : 'unknown' },
-    { key: 'types', expected: p.types, actual: types, status: !p.types ? 'unknown' : p.types === types ? 'recorded' : 'different' },
-    { key: 'query', expected: p.query, actual: query, status: !p.query ? 'unknown' : p.query === query ? 'recorded' : 'different' },
-  )
-  return checks
-}
-
 /** 轮次证据为主；外部导入按任务批次另列，不把后来导入的批次冒充历史轮次结果。 */
 export function renderSearchReport(task: SearchTask, round: SearchRound | undefined): string {
   const c = round?.conditions ?? task.conditions
@@ -127,11 +97,6 @@ export function renderSearchReport(task: SearchTask, round: SearchRound | undefi
         for (const req of a.requests) lines.push(`请求：${req.endpoint} ${JSON.stringify(req.params)}`)
       }
     }
-  }
-  if (c.reproduction) {
-    lines.push('', '### 原研究条件对照', `参考文献：${c.reproduction.reference || '未记录'}`, `原文去重后数量：${c.reproduction.expectedDeduped ?? '未记录'}`)
-    for (const row of reproductionChecks(c, task.risImports ?? [], round?.startedAt ?? round?.createdAt)) lines.push(`${row.key}：原文 ${row.expected || '未知'}；本次 ${row.actual || '待核对'}；${row.status === 'different' ? row.key === 'database' ? '覆盖存在差异' : '条件存在差异，需核对'  : row.status === 'recorded' ? '已记录，等价性仍需核对' : '信息不足/需人工核对'}`)
-    lines.push('数据库随时间更新；本报告不宣称复现成功或否定原文数量。')
   }
   lines.push('', '### 外部数据库导入（任务级批次，另计）')
   for (const b of task.risImports ?? []) lines.push(`- ${b.database} / ${b.platform || '平台未记录'}；检索 ${b.searchedAt || '日期未知'}；导入 ${b.importedAt}；来源总命中 ${b.reportedTotal ?? '未知'}；声明导出 ${b.exportedCount ?? '未知'}；文件题录 ${b.total}；新增 ${b.added}；匹配 ${b.matched}；失败 ${b.failed}\n  检索式：${b.query || '未记录'}\n  限制条件：${b.filters || '未记录'}${b.exportedCount !== undefined && b.exportedCount !== b.total ? '\n  提醒：声明导出数量与文件题录数量不一致' : ''}`)

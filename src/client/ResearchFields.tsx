@@ -1,21 +1,48 @@
 import type { ReactElement } from 'react'
 import type { ResearchOptions } from '../search/research-options'
-import type { ReproductionPlan, SourceId } from '../search/types'
+import type { SourceId } from '../search/types'
 import { inspectQuery } from '../search/query-adapter'
 import type { QueryDraft } from './QueryEditor'
 import type { Translate } from './locales'
 
-const EMPTY: ReproductionPlan = { reference: '', databases: [], platform: '', searchDate: '', dateFrom: '', dateTo: '', language: '', types: '', query: '' }
 const fieldStyle = { display: 'grid', gap: 4, minWidth: 0 } as const
+const modeTitleStyle = { fontSize: 14, fontWeight: 700, color: 'var(--ls-ink-1)' } as const
+const optionTitleStyle = { display: 'block', fontSize: 13.5, fontWeight: 700 } as const
+const modeOptionStyle = (checked: boolean) => ({
+  display: 'grid',
+  gridTemplateColumns: 'auto minmax(0, 1fr)',
+  gap: 8,
+  alignItems: 'start',
+  padding: '8px 10px',
+  border: `1px solid ${checked ? 'var(--ls-accent-line)' : 'var(--ls-line)'}`,
+  borderRadius: 8,
+  background: checked ? 'var(--ls-accent-soft)' : 'var(--ls-surface)',
+  cursor: 'pointer',
+}) as const
+const modeHintStyle = { display: 'block', color: 'var(--ls-ink-2)', lineHeight: 1.5, marginTop: 2 } as const
+
 export function ResearchFields({ value, onChange, t }: { value: ResearchOptions; onChange(patch: ResearchOptions): void; t: Translate }): ReactElement {
-  const plan = value.reproduction
-  const change = (patch: Partial<ReproductionPlan>) => onChange({ reproduction: { ...(plan || EMPTY), ...patch } })
+  const mode = value.collectionMode ?? 'preview'
   return <div style={{ display: 'grid', gap: 8, fontSize: 12 }}>
-    <label style={fieldStyle}>{t('research.mode')}
-      <select value={value.collectionMode ?? 'preview'} onChange={(e) => onChange({ collectionMode: e.target.value as 'preview' | 'continuous' })}>
-        <option value="preview">{t('research.preview')}</option><option value="continuous">{t('research.continuous')}</option>
-      </select>
-    </label>
+    <div style={{ display: 'grid', gap: 6 }}>
+      <span style={modeTitleStyle}>{t('research.mode')}</span>
+      <div style={{ display: 'grid', gap: 6 }} role="radiogroup" aria-label={t('research.mode')}>
+        <label style={modeOptionStyle(mode === 'preview')}>
+          <input type="radio" name="dsh-litsearch-collection-mode" value="preview" checked={mode === 'preview'} onChange={() => onChange({ collectionMode: 'preview' })} />
+          <span style={{ minWidth: 0 }}>
+            <span style={optionTitleStyle}>{t('research.preview')}</span>
+            <span style={modeHintStyle}>{t('research.previewHint')}</span>
+          </span>
+        </label>
+        <label style={modeOptionStyle(mode === 'continuous')}>
+          <input type="radio" name="dsh-litsearch-collection-mode" value="continuous" checked={mode === 'continuous'} onChange={() => onChange({ collectionMode: 'continuous' })} />
+          <span style={{ minWidth: 0 }}>
+            <span style={optionTitleStyle}>{t('research.continuous')}</span>
+            <span style={modeHintStyle}>{t('research.continuousHint')}</span>
+          </span>
+        </label>
+      </div>
+    </div>
     <details open={value.collectionMode === 'continuous' ? true : undefined}>
       <summary>{t('research.budgets')}</summary>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
@@ -24,14 +51,7 @@ export function ResearchFields({ value, onChange, t }: { value: ResearchOptions;
       </div>
       <p>{t('research.budgetHelp')}</p>
     </details>
-    <label><input type="checkbox" checked={!!plan} onChange={(e) => onChange({ reproduction: e.target.checked ? { ...EMPTY, databases: [] } : null })} /> {t('research.reproduce')}</label>
-    {plan && <div style={{ display: 'grid', gap: 8, padding: 8, border: '1px solid var(--ls-line)', borderRadius: 6 }}>
-      <p style={{ margin: 0 }}>{t('research.planHelp')}</p>
-      {(['reference', 'platform', 'searchDate', 'dateFrom', 'dateTo', 'language', 'types'] as const).map((key) => <label key={key} style={fieldStyle}>{t('research.' + key)}<input type={['searchDate', 'dateFrom', 'dateTo'].includes(key) ? 'date' : 'text'} maxLength={1000} value={plan[key]} onChange={(e) => change({ [key]: e.target.value })} /></label>)}
-      <label style={fieldStyle}>{t('research.databases')}<input value={plan.databases.join(', ')} onChange={(e) => change({ databases: e.target.value.split(/[,，;；]/u).map((x) => x.trim()) })} onBlur={() => change({ databases: plan.databases.filter(Boolean) })} /></label>
-      <label style={fieldStyle}>{t('research.query')}<textarea rows={3} maxLength={10000} value={plan.query} onChange={(e) => change({ query: e.target.value })} /></label>
-      <label style={fieldStyle}>{t('research.expectedDeduped')}<input type="number" min={0} value={plan.expectedDeduped ?? ''} onChange={(e) => change({ expectedDeduped: e.target.value === '' ? undefined : Number(e.target.value) })} /></label>
-    </div>}
+
   </div>
 }
 

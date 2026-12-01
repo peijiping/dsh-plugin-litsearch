@@ -1,5 +1,4 @@
 import { readResearchOptions, type ResearchOptions } from '../../search/research-options.js'
-import { inspectQuery } from '../../search/query-adapter.js'
 import { renderSearchReport } from '../../search/completeness.js'
 /**
  * TaskService：任务工作台的唯一事实源。
@@ -761,7 +760,6 @@ export class TaskService {
     await this.ready
     const settings = getSettings()
     const conditions = this.readConditions(input, settings)
-    if (input.runNow !== false) validateExecutionConditions(conditions)
     const title = readTitle(input.title, conditions)
     const inherited =
       input.fromTaskId === undefined ? undefined : await this.get(input.fromTaskId)
@@ -897,7 +895,6 @@ export class TaskService {
     const nextTitle = input.title?.trim() ?? ''
     if (nextTitle !== '') task.title = nextTitle.slice(0, MAX_TITLE)
     const conditions = this.readConditions(input, getSettings())
-    validateExecutionConditions(conditions)
     task.conditions = conditions
     const workspace = normalizeWorkspace(input.workspace)
     if (workspace !== undefined) task.workspace = workspace
@@ -912,7 +909,6 @@ export class TaskService {
   async validateRun(id: string, mode: 'new' | 'more' | 'current' | 'collect'): Promise<void> {
     const task = await this.get(id)
     if (this.isRunning(id)) throw new SearchError('conflict', '任务正在运行')
-    validateExecutionConditions(task.conditions)
     if (mode === 'collect') {
       const round = activeRoundOf(task)
       if (!round?.evidence || !sameConditions(round, task)) throw new SearchError('conflict', '检索条件已变更，请先执行当前条件再续取')
@@ -1959,7 +1955,6 @@ export class TaskService {
       const round = activeRoundOf(task)
       if (!round?.evidence || !sameConditions(round, task)) throw new SearchError('conflict', '检索条件已变更，请先执行当前条件再续取')
     }
-    validateExecutionConditions(task.conditions)
 
     const done = this.runner.start(
       task,
@@ -2249,15 +2244,5 @@ async function fetchEpmcXml(url: string, timeoutMs: number): Promise<string> {
     )
   } finally {
     clearTimeout(timer)
-  }
-}
-
-function validateExecutionConditions(conditions: TaskConditions): void {
-  if (!conditions.reproduction) return
-  for (const q of conditions.queries.filter((q) => q.enabled && q.text.trim())) {
-    for (const source of conditions.sources) {
-      const issues = inspectQuery(source, q).issues.filter((issue) => issue !== 'unverified')
-      if (issues.length) throw new SearchError('bad_request', `${source} 检索式需核对：请填写该来源适用的专用表达式，避免字段或布尔语义改变`)
-    }
   }
 }

@@ -14,7 +14,7 @@ const hook = registerHooks({ resolve(specifier, context, next) {
   return next(specifier, context)
 } })
 const { pubmed } = await import('../src/search/providers/pubmed.ts')
-const { summarizeSearch, reproductionChecks } = await import('../src/search/completeness.ts')
+const { summarizeSearch } = await import('../src/search/completeness.ts')
 const { readResearchOptions } = await import('../src/search/research-options.ts')
 const { inspectQuery } = await import('../src/search/query-adapter.ts')
 const { TaskService } = await import('../src/host/tasks/service.ts')
@@ -86,7 +86,7 @@ test('PubMed refuses malformed and prematurely empty responses rather than repor
   await assert.rejects(pubmed.searchPage!('x', options, null), /未确认取全/u)
 })
 
-test('continuous collection, budgets, resume after reload, model tools and reproduction records', async (t) => {
+test('continuous collection, budgets, resume after reload, model tools and condition snapshots', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'litsearch-coverage-'))
   const oldHome = process.env.DSH_HOME
   process.env.DSH_HOME = dir
@@ -136,22 +136,21 @@ test('continuous collection, budgets, resume after reload, model tools and repro
   const result = await tool.execute({ action: 'get', id: task.id }, { agent: { id: 'coverage-test' } } as never)
   assert.match(result.text, /来源报告总命中 4/u)
   assert.match(result.text, /执行结束不等于全部取完/u)
-  const plan = { reference: 'Review DOI', databases: ['PubMed', 'Scopus'], platform: 'Ovid', searchDate: '2020-12-01', dateFrom: '', dateTo: '2020-12-01', language: 'English', types: '', query: 'Original expression', expectedDeduped: 2943 }
-  await service.update(task.id, { conditions: { reproduction: plan } })
+  await service.update(task.id, { conditions: { language: 'eng' } })
   const cloned = cloneConditions((await service.get(task.id)).conditions)
-  cloned.reproduction!.databases.push('Cochrane')
-  assert.equal((await service.get(task.id)).conditions.reproduction!.databases.length, 2)
+  cloned.sources.push('pubmed')
+  assert.deepEqual((await service.get(task.id)).conditions.sources, ['europepmc'])
   // Reports describe the executed round, not conditions edited after execution.
   let report = await service.searchReport(task.id)
-  assert.doesNotMatch(report, /Review DOI/u)
+  assert.match(report, /语言：any/u)
   await service.run(task.id, 'new')
   report = await service.searchReport(task.id)
-  assert.match(report, /2943/u)
-  assert.match(report, /覆盖存在差异/u)
-  assert.match(report, /不宣称复现成功/u)
+  assert.match(report, /语言：eng/u)
+  assert.doesNotMatch(report, /原研究条件对照/u)
   await service.update(task.id, { conditions: { queries: [{ text: 'sleep[tiab]' }] } })
   await assert.rejects(service.run(task.id, 'collect'), /检索条件已变更/u)
-  await assert.rejects(service.run(task.id, 'new'), /专用表达式/u)
+  await service.run(task.id, 'new')
+  await service.waitUntilIdle(task.id, 5000)
 })
 
 test('query review and research parameters are conservative and validate budgets', () => {
@@ -161,16 +160,9 @@ test('query review and research parameters are conservative and validate budgets
   assert.ok(!inspectQuery('crossref', { text: 'sleep NOT child', perSource: { crossref: 'sleep' } }).issues.includes('boolean'))
   assert.throws(() => readResearchOptions({ collectionLimit: 0 }))
   assert.throws(() => readResearchOptions({ pageBudget: Infinity }))
-  assert.throws(() => readResearchOptions({ reproduction: { searchDate: '2024-02-31' } }))
-  assert.deepEqual(readResearchOptions({ reproduction: null }), { reproduction: null })
+  assert.deepEqual(readResearchOptions({ reproduction: { searchDate: 'legacy value' } }), {})
+  assert.deepEqual(readResearchOptions({ reproduction: null }), {})
   assert.equal(summarizeSearch().state, 'unknown')
-  const dateConditions = { queries: [{ text: 'new query', enabled: true }], sources: ['pubmed'], pageSize: 20, openAccessOnly: false, language: 'any', sort: 'relevance', yearTo: 2024, reproduction: readResearchOptions({ reproduction: { dateTo: '2020-12-31', language: 'English', query: 'old query' } }).reproduction }
-  const differences = reproductionChecks(dateConditions as never, [], '2026-12-01T00:00:00Z')
-  assert.ok(differences.filter((r) => ['dateRange', 'language', 'query'].includes(r.key)).every((r) => r.status === 'different'))
-  const c = { queries: [], sources: ['pubmed'], pageSize: 20, openAccessOnly: false, language: 'any', sort: 'relevance', reproduction: readResearchOptions({ reproduction: { databases: ['PubMed', 'Scopus'] } }).reproduction } as const
-  const checks = reproductionChecks(c as never, [{ database: 'Scopus' } as never])
-  assert.deepEqual(checks.slice(0, 2).map((c) => c.actual), ['online', 'imported'])
-  assert.ok(checks.filter((c) => c.key !== 'database').every((c) => c.status === 'unknown'))
 })
 
 test('collection pauses without losing committed pages, retries failed page, and counts overlapping queries separately', async (t) => {
@@ -248,7 +240,7 @@ test('last-page over-limit papers stay incomplete and can be restored by raising
   assert.equal(calls, 1)
 })
 
-test('HTTP exposes budgets, async collection, reproduction validation, import provenance and downloadable report', async (t) => {
+test('HTTP exposes budgets, async collection, legacy parameter compatibility, import provenance and downloadable report', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'litsearch-coverage-http-'))
   const oldHome = process.env.DSH_HOME
   process.env.DSH_HOME = dir
@@ -278,7 +270,9 @@ test('HTTP exposes budgets, async collection, reproduction validation, import pr
     assert.equal(res.status, expected, JSON.stringify(result))
     return result.data
   }
-  const task = await request('tasks', { query: 'topic', sources: ['europepmc'], runNow: false, pageBudget: 1, collectionLimit: 10, reproduction: { databases: ['PubMed', 'Scopus'], expectedDeduped: 2943 } }, 'POST', 201)
+  // Older callers may still send the removed field; ignore it without losing the other conditions.
+  const task = await request('tasks', { query: 'topic', sources: ['europepmc'], runNow: false, pageBudget: 1, collectionLimit: 10, reproduction: { reference: 'Legacy reference', databases: ['PubMed', 'Scopus'], query: 'Legacy query', expectedDeduped: 17 } }, 'POST', 201)
+  assert.equal(Object.hasOwn(task.conditions, 'reproduction'), false)
   assert.equal(task.conditions.pageBudget, 1)
   await request(`tasks/${task.id}/run`, { mode: 'current' }, 'POST', 202)
   await service.waitUntilIdle(task.id, 5000)
@@ -304,7 +298,7 @@ test('HTTP exposes budgets, async collection, reproduction validation, import pr
   const importedPaper = (await service.results(task.id)).papers.find((p) => p.doi === '10.1234/external')!
   assert.equal((await service.paperDetail(task.id, importedPaper.paperId)).risOrigins?.length, 2)
   const report = await request(`tasks/${task.id}/search-report`)
-  assert.match(report, /2943/u)
+  assert.doesNotMatch(report, /原研究条件对照|Legacy reference|原文去重后数量/u)
   assert.match(report, /声明导出数量与文件题录数量不一致/u)
   assert.match(report, /TITLE-ABS-KEY/u)
   assert.match(report, /外部数据库导入（任务级批次，另计）/u)
@@ -312,10 +306,11 @@ test('HTTP exposes budgets, async collection, reproduction validation, import pr
   assert.match(md.content, /检索执行记录/u)
   await request(`tasks/${task.id}`, { conditions: { pageBudget: 0 } }, 'PATCH', 400)
   await request(`tasks/${task.id}`, { conditions: { queries: [{ text: 'sleep[tiab]' }] } }, 'PATCH')
-  await request(`tasks/${task.id}/run`, { mode: 'collect' }, 'POST', 400)
-  await request(`tasks/${task.id}/run`, { mode: 'current' }, 'POST', 400)
+  await request(`tasks/${task.id}/run`, { mode: 'collect' }, 'POST', 409)
+  await request(`tasks/${task.id}/run`, { mode: 'current' }, 'POST', 202)
+  await service.waitUntilIdle(task.id, 5000)
   await request(`tasks/${task.id}`, { conditions: { reproduction: null } }, 'PATCH')
-  assert.equal((await request(`tasks/${task.id}`)).conditions.reproduction, null)
+  assert.equal(Object.hasOwn((await request(`tasks/${task.id}`)).conditions, 'reproduction'), false)
 })
 
 test('PubMed marks an unsplittable single-day API limit without claiming exhaustion', async (t) => {

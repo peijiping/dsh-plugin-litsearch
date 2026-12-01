@@ -41,10 +41,11 @@ export const sourceRowStyle = {
   gap: 6,
 } as const
 
-/** 数据源行前的小标签。 */
+/** 数据源行前的小标签（字段标题，放大加粗）。 */
 export const sourceLabelStyle = {
-  fontSize: 11.5,
-  color: LS.ink3,
+  fontSize: 14,
+  fontWeight: 700,
+  color: LS.ink1,
   marginRight: 2,
 } as const
 
@@ -73,8 +74,8 @@ export const cardStyle = {
 /** 标题。 */
 export const titleStyle = {
   display: 'block',
-  fontSize: 13,
-  fontWeight: 500,
+  fontSize: 14.5,
+  fontWeight: 700,
   lineHeight: 1.45,
   color: LS.ink1,
   textDecoration: 'none',

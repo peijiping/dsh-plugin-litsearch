@@ -523,9 +523,9 @@ export function ZoteroSyncDialog({
   )
 }
 
-const WIDE_MODAL_CLASS = 'litsearch-zotero-modal'
+const WIDE_MODAL_CLASS = 'ls-root litsearch-zotero-modal'
 const WIDE_MODAL_CSS = `
-.${WIDE_MODAL_CLASS}{width:min(760px,calc(100vw - 48px))}
+.litsearch-zotero-modal{width:min(760px,calc(100vw - 48px))}
 `
 
 const FOOTER_STYLE: CSSProperties = {
@@ -553,9 +553,9 @@ const TARGET_BOX_STYLE: CSSProperties = {
 }
 
 const TARGET_LABEL_STYLE: CSSProperties = {
-  fontSize: 11,
-  fontWeight: 500,
-  color: 'var(--ls-ink-2)',
+  fontSize: 13.5,
+  fontWeight: 700,
+  color: 'var(--ls-ink-1)',
 }
 
 const SELECT_STYLE: CSSProperties = {
@@ -651,9 +651,9 @@ const ROW_MAIN_STYLE: CSSProperties = {
 }
 
 const ROW_TITLE_STYLE: CSSProperties = {
-  fontSize: 12.5,
+  fontSize: 14,
   lineHeight: 1.45,
-  fontWeight: 500,
+  fontWeight: 700,
   overflow: 'hidden',
   display: '-webkit-box',
   WebkitLineClamp: 2,

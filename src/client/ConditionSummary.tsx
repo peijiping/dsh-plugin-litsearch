@@ -145,10 +145,10 @@ const SECTION_CONTENT_STYLE: CSSProperties = {
 }
 
 const LABEL_STYLE: CSSProperties = {
-  fontSize: 10.5,
-  fontWeight: 500,
+  fontSize: 13,
+  fontWeight: 700,
   lineHeight: 1.3,
-  opacity: 0.55,
+  opacity: 0.8,
 }
 
 const VALUE_STYLE: CSSProperties = {

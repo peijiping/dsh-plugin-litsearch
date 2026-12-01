@@ -275,8 +275,8 @@ const HEAD_ROW_STYLE: CSSProperties = {
   gap: 8,
 }
 const HEAD_STYLE: CSSProperties = {
-  fontSize: 13,
-  fontWeight: 500,
+  fontSize: 15,
+  fontWeight: 700,
   color: 'var(--ls-ink-1)',
   margin: '8px 0 3px',
 }

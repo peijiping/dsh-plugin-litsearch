@@ -740,8 +740,8 @@ const SECTION_STYLE: CSSProperties = {
   gap: 8,
 }
 const SECTION_TITLE_STYLE: CSSProperties = {
-  fontSize: 12.5,
-  fontWeight: 500,
+  fontSize: 15,
+  fontWeight: 700,
   letterSpacing: '0.02em',
   color: 'var(--ls-ink-1)',
 }
@@ -751,8 +751,9 @@ const SUB_GROUP_STYLE: CSSProperties = {
   gap: 6,
 }
 const SUB_LABEL_STYLE: CSSProperties = {
-  fontSize: 11,
-  color: 'var(--ls-ink-3)',
+  fontSize: 13.5,
+  fontWeight: 700,
+  color: 'var(--ls-ink-1)',
 }
 const DIVIDER_STYLE: CSSProperties = {
   height: 1,

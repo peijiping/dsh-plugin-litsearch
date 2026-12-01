@@ -35,7 +35,6 @@ export function hasRoundResults(round: SearchRound): boolean {
 export function cloneConditions(conditions: TaskConditions): TaskConditions {
   return {
     ...conditions,
-    ...(conditions.reproduction ? { reproduction: { ...conditions.reproduction, databases: [...conditions.reproduction.databases] } } : {}),
     queries: conditions.queries.map((query) => ({
       ...query,
       ...(query.perSource === undefined ? {} : { perSource: { ...query.perSource } }),

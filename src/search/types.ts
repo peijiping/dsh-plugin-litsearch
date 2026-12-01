@@ -328,25 +328,11 @@ export interface QueryBlock {
   enabled: boolean
 }
 
-export interface ReproductionPlan {
-  reference: string
-  databases: string[]
-  platform: string
-  searchDate: string
-  dateFrom: string
-  dateTo: string
-  language: string
-  types: string
-  query: string
-  expectedDeduped?: number
-}
-
 export interface TaskConditions {
   /** 缺省保留快速预览；连续收集受总篇数及单次页数预算限制。 */
   collectionMode?: 'preview' | 'continuous'
   collectionLimit?: number
   pageBudget?: number
-  reproduction?: ReproductionPlan | null
 
   queries: QueryBlock[]
   sources: SourceId[]

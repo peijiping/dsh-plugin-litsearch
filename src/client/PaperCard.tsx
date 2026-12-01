@@ -533,9 +533,9 @@ const CARD_ROWS_STYLE: CSSProperties = {
 }
 const ROW_LABEL_STYLE: CSSProperties = {
   paddingTop: 1,
-  fontSize: 11.5,
-  lineHeight: '16px',
-  fontWeight: 500,
+  fontSize: 13.5,
+  lineHeight: '18px',
+  fontWeight: 700,
   whiteSpace: 'nowrap',
 }
 const INFO_LABEL_STYLE: CSSProperties = { ...ROW_LABEL_STYLE, color: INFO_COLOR }

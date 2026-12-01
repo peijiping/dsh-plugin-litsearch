@@ -60,7 +60,7 @@ function messageOf(error: unknown): string {
 
 export function ConditionEditor({ t, detail, onSaved, onCancel }: Props): ReactElement {
   const health = useHealth()
-  const [research, setResearch] = useState<ResearchOptions>(() => ({ collectionMode: detail.conditions.collectionMode, collectionLimit: detail.conditions.collectionLimit, pageBudget: detail.conditions.pageBudget, reproduction: detail.conditions.reproduction }))
+  const [research, setResearch] = useState<ResearchOptions>(() => ({ collectionMode: detail.conditions.collectionMode, collectionLimit: detail.conditions.collectionLimit, pageBudget: detail.conditions.pageBudget }))
   const [drafts, setDrafts] = useState<QueryDraft[]>(() =>
     draftsFromQueries(detail.conditions.queries),
   )
@@ -299,9 +299,9 @@ const BODY_STYLE: CSSProperties = {
 }
 
 /** 宿主 Modal 默认宽度 min(380px,100%)，条件编辑器字段较多，单独放宽。 */
-const WIDE_MODAL_CLASS = 'litsearch-condition-modal'
+const WIDE_MODAL_CLASS = 'ls-root litsearch-condition-modal'
 const WIDE_MODAL_CSS = `
-.${WIDE_MODAL_CLASS}{width:min(680px,calc(100vw - 48px))}
+.litsearch-condition-modal{width:min(680px,calc(100vw - 48px))}
 `
 
 const QUERY_LIST_STYLE: CSSProperties = {
@@ -324,8 +324,9 @@ const FIELD_STYLE: CSSProperties = {
 }
 
 const FIELD_LABEL_STYLE: CSSProperties = {
-  fontSize: 11,
-  color: 'var(--ls-ink-3)',
+  fontSize: 14,
+  fontWeight: 700,
+  color: 'var(--ls-ink-1)',
   whiteSpace: 'nowrap',
 }
 

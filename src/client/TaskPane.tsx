@@ -27,6 +27,7 @@ import {
   downloadPaperPdf,
   exportUrl,
   fetchPaper,
+  fetchSearchReport,
   fetchTask,
   finishPanelCommand,
   supplementPaper,
@@ -52,10 +53,7 @@ import {
   AlertIcon,
   ChatIcon,
   ChevronDownIcon,
-  ClockIcon,
   HistoryIcon,
-  ResultIcon,
-  RoundIcon,
   RunIcon,
   SpinnerIcon,
   SwitchIcon,
@@ -241,7 +239,8 @@ export function TaskPane({
     message: string
   } | null>(null)
   const [showRounds, setShowRounds] = useState(false)
-  const [showSourceDetails, setShowSourceDetails] = useState(false)
+  const [showSearchDetails, setShowSearchDetails] = useState(false)
+  const [showSupplement, setShowSupplement] = useState(false)
   const [researchResult, setResearchResult] = useState<string | null>(null)
   const [showSubmission, setShowSubmission] = useState(false)
   const [modelComparison, setModelComparison] = useState<Extract<PanelCommand, { action: 'comparison' }> | null>(null)
@@ -290,6 +289,8 @@ export function TaskPane({
 
   useEffect(() => {
     setEditingConditions(false)
+    setShowSearchDetails(false)
+    setShowSupplement(false)
     setRisFallback(null)
   }, [taskId, activeRoundId])
 
@@ -1092,110 +1093,53 @@ export function TaskPane({
             </Button>
           </div>
         </div>
-        <div style={HEADER_SPLIT_STYLE}>
-          <section style={CONDITION_BOX_STYLE}>
-            <div style={BOX_HEAD_STYLE}>
-              <button
-                type="button"
-                style={BOX_HEAD_TITLE_STYLE}
-                disabled={active}
-                title={active ? t('task.running') : t('condition.title')}
-                onClick={() => setEditingConditions(true)}
-              >
-                {t('condition.edit')}
-              </button>
-            </div>
-            <ConditionSummary
-              t={t}
-              conditions={detail.conditions}
-              {...(detail.fromTaskId === undefined ? {} : { fromTaskId: detail.fromTaskId })}
-            />
-          </section>
-
-          <section style={active ? ROUND_BOX_ACTIVE_STYLE : ROUND_BOX_STYLE}>
-            <div style={{ ...ROUND_LINE_STYLE, flexWrap: 'wrap' }}>
-              <span style={ROUND_ICON_STYLE} aria-hidden>
-                <ClockIcon />
-              </span>
-              <span style={{ ...ROUND_TEXT_STYLE, flex: 1 }}>
-                {tpl(t('task.meta'), {
-                  origin: t(`task.origin.${detail.origin}`),
-                  date: formatDate(detail.createdAt),
-                })}
-              </span>
-              {detail.steps?.some((step) => step.kind === 'source') && (
-                <Button className="ls-btn ls-btn-ghost ls-btn-compact" type="button" variant="outline" size="sm"
-                  aria-haspopup="dialog" onClick={() => setShowSourceDetails(true)}>
-                  {t('task.progress.fetchDetails')}
-                </Button>
-              )}
-            </div>
-            <div
-              style={active ? ROUND_RUNNING_ROW_STYLE : ROUND_LINE_STYLE}
-              role={active ? 'status' : undefined}
-              aria-live={active ? 'polite' : undefined}
-            >
-              <span style={active ? ROUND_RUNNING_ICON_STYLE : ROUND_ICON_STYLE} aria-hidden>
-                {active ? <SpinnerIcon /> : <RoundIcon />}
-              </span>
-              <span style={active ? ROUND_RUNNING_TEXT_STYLE : ROUND_TEXT_STYLE}>{roundLine}</span>
-            </div>
-            {!isEmptyDraft && (
-              <div style={ROUND_LINE_STYLE}>
-                <span style={ROUND_ICON_STYLE} aria-hidden>
-                  <ResultIcon />
-                </span>
-                <span style={ROUND_TEXT_STYLE}>{statsLine}</span>
-              </div>
-            )}
-            {failed.length > 0 && (
-              <div style={{ ...ROUND_LINE_STYLE, color: ERROR }}>
-                <span style={ROUND_ICON_STYLE} aria-hidden>
-                  <AlertIcon />
-                </span>
-                <span style={ROUND_TEXT_STYLE}>{failedLine}</span>
-              </div>
-            )}
-            {skipped.length > 0 && (
-              <div style={ROUND_LINE_STYLE}>
-                <span style={ROUND_ICON_STYLE} aria-hidden>
-                  <AlertIcon />
-                </span>
-                <span style={ROUND_TEXT_STYLE}>{skippedLine}</span>
-              </div>
-            )}
-            {detail.error !== undefined && (
-              <div style={{ ...ROUND_LINE_STYLE, color: ERROR }}>
-                <span style={ROUND_ICON_STYLE} aria-hidden>
-                  <AlertIcon />
-                </span>
-                <span style={ROUND_TEXT_STYLE}>{detail.error}</span>
-              </div>
-            )}
-            {active && (
-              <div style={ROUND_ACTION_STYLE}>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  type="button"
-                  disabled={view.busy}
-                  onClick={() => {
-                    void view.cancel()
-                  }}
-                >
-                  {t('task.cancel')}
-                </Button>
-              </div>
-            )}
-          </section>
+        <div className="ls-task-condition-line">
+          <span>{detail.conditions.sources.map((source) => t(`source.${source}`)).join(' / ')}</span>
+          <span>{detail.conditions.yearFrom === undefined && detail.conditions.yearTo === undefined
+            ? t('condition.year.any')
+            : detail.conditions.yearFrom === undefined
+              ? tpl(t('condition.year.to'), { n: detail.conditions.yearTo! })
+              : detail.conditions.yearTo === undefined
+                ? tpl(t('condition.year.from'), { n: detail.conditions.yearFrom })
+                : tpl(t('condition.year.range'), { from: detail.conditions.yearFrom, to: detail.conditions.yearTo })}</span>
+          <Button className="ls-btn ls-btn-ghost ls-btn-compact" type="button" variant="outline" size="sm"
+            disabled={active} onClick={() => setEditingConditions(true)}>{t('condition.edit')}</Button>
         </div>
+        <SearchCoverage key={detail.id} t={t} detail={detail} active={active}
+          open={showSearchDetails} onOpenChange={setShowSearchDetails}
+          statusLine={active ? roundLine : undefined}
+          onEditConditions={() => setEditingConditions(true)}
+          onChange={() => view.reload()}>
+          <div className="ls-search-detail-meta">
+            <p>{tpl(t('task.meta'), { origin: t(`task.origin.${detail.origin}`), date: formatDate(detail.createdAt) })}</p>
+            <p>{roundLine}</p>
+            {!isEmptyDraft && <p>{statsLine}</p>}
+            {failed.length > 0 && <p style={{ color: ERROR }}>{failedLine}</p>}
+            {skipped.length > 0 && <p>{skippedLine}</p>}
+            {detail.error !== undefined && <p style={{ color: ERROR }}>{detail.error}</p>}
+          </div>
+          <details>
+            <summary>{t('condition.details')}</summary>
+            <ConditionSummary t={t} conditions={currentRound?.conditions ?? detail.conditions}
+              {...(detail.fromTaskId === undefined ? {} : { fromTaskId: detail.fromTaskId })} />
+          </details>
+          {!!detail.steps?.length && <details>
+            <summary>{t('task.progress.fetchDetails')}</summary>
+            <RunProgressPanel t={t} steps={detail.steps} expanded />
+          </details>}
+        </SearchCoverage>
+        {!active && (detail.error !== undefined || failed.length > 0) && (
+          <div className="ls-task-error" role="alert">{detail.error ?? failedLine}</div>
+        )}
       </header>
 
       {editingConditions && (
         <ConditionEditor
           t={t}
           detail={detail}
-          onCancel={() => setEditingConditions(false)}
+          onCancel={() => {
+            setEditingConditions(false)
+          }}
           onSaved={() => {
             setEditingConditions(false)
             notify(t('condition.saved'))
@@ -1283,7 +1227,6 @@ export function TaskPane({
       </div>
 
       <div ref={bodyRef} style={SCROLL_BODY_STYLE}>
-        <SearchCoverage key={detail.id} t={t} detail={detail} active={active} onChange={() => view.reload()} />
         {tab === 'results' ? (
         <>
           {modelSupplement !== null && (
@@ -1297,25 +1240,12 @@ export function TaskPane({
               }}
             />
           )}
-          <div className="ls-result-import-tools">
-            <RisTools key={`ris:${taskId}`} t={t} taskId={taskId} onCommitted={() => {
-              view.goToPage(0)
-              view.reload()
-            }} />
-            <SupplementBox
-              key={taskId}
-              t={t}
-              taskId={taskId}
-              disabled={active}
-              onAdded={() => {
-                view.goToPage(0)
-                view.reload()
-              }}
-              onViewSupplements={() => setFilters({ supplementedOnly: true })}
-            />
-          </div>
           {isEmptyDraft ? (
-            <div style={statusStyle}>{t('task.draftEmpty')}</div>
+            <>
+              <div className="ls-draft-tools"><RisTools key={`ris:${taskId}`} t={t} taskId={taskId} onSupplement={() => setShowSupplement(true)}
+                onCommitted={() => { view.goToPage(0); view.reload() }} /></div>
+              <div style={statusStyle}>{t('task.draftEmpty')}</div>
+            </>
           ) : (
             <div style={COVERAGE_WRAP_STYLE}>
               <div style={COVERAGE_ROW_STYLE}>
@@ -1346,7 +1276,21 @@ export function TaskPane({
                   groups={detail.groups}
                   onChange={setFilters}
                 />
-                <ExportMenu t={t} taskId={taskId} filters={filters} />
+                <div className="ls-results-actions">
+                  <RisTools key={`ris:${taskId}`} t={t} taskId={taskId} onSupplement={() => setShowSupplement(true)}
+                    onCommitted={() => { view.goToPage(0); view.reload() }} />
+                  <ExportMenu t={t} taskId={taskId} filters={filters} onDownloadSearchLog={async () => {
+                    try {
+                      const report = await fetchSearchReport(detail.id, detail.activeRoundId)
+                      const url = URL.createObjectURL(new Blob([report], { type: 'text/markdown;charset=utf-8' }))
+                      const link = document.createElement('a')
+                      link.href = url
+                      link.download = `${detail.id}-${detail.activeRoundId ?? 'draft'}-search.md`
+                      link.click()
+                      setTimeout(() => URL.revokeObjectURL(url), 1000)
+                    } catch (error) { notify(messageOf(error), 'error', 6000) }
+                  }} />
+                </div>
               </div>
             </div>
           )}
@@ -1673,18 +1617,12 @@ export function TaskPane({
         }}
         onCreate={onOpenTask}
       />
-      {showSourceDetails && (
-        <Modal className="ls-root ls-source-details-modal" open title={t('task.progress.fetchDetails')}
-          closeLabel={t('rounds.close')} onClose={() => setShowSourceDetails(false)}
-          footer={<Button className="ls-btn ls-btn-ghost" type="button" variant="outline" size="sm"
-            onClick={() => setShowSourceDetails(false)}>{t('rounds.close')}</Button>}>
-          <div className="ls-source-details-body">
-            <RunProgressPanel t={t} steps={detail.steps ?? []} expanded />
-          </div>
-        </Modal>
-      )}
+      {showSupplement && <SupplementBox key={taskId} t={t} taskId={taskId} disabled={active}
+        onClose={() => setShowSupplement(false)}
+        onAdded={() => { view.goToPage(0); view.reload() }}
+        onViewSupplements={() => { setShowSupplement(false); setFilters({ supplementedOnly: true }) }} />}
       {researchResult !== null && (
-        <Modal open title={t('research.result')} onClose={() => setResearchResult(null)}>
+        <Modal open title={t('research.result')} contentClassName="ls-root" onClose={() => setResearchResult(null)}>
           <p role="status" style={{ whiteSpace: 'pre-wrap' }}>{researchResult}</p>
           <Button type="button" onClick={() => setResearchResult(null)}>{t('submission.ok')}</Button>
         </Modal>
@@ -1758,113 +1696,9 @@ const RUN_ICON_STYLE: CSSProperties = {
   color: 'var(--ls-success)',
 }
 
-/** 标题下方左右两栏：左=查询条件，右=本轮结果与提醒。窄面板下自动上下堆叠。 */
-const HEADER_SPLIT_STYLE: CSSProperties = {
-  display: 'grid',
-  gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-  gap: 8,
-}
-
-/** 两栏卡片统一的最高高度（含内边距与描边）：超出部分在卡片内部滚动。 */
-const HEADER_BOX_MAX_HEIGHT = 142
-
-const CONDITION_BOX_STYLE: CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 5,
-  minWidth: 0,
-  maxHeight: HEADER_BOX_MAX_HEIGHT,
-  boxSizing: 'border-box',
-  padding: '10px 12px',
-  borderRadius: 12,
-  border: '1px solid var(--ls-line)',
-  background: 'var(--ls-surface-2)',
-}
-
-const BOX_HEAD_STYLE: CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: 8,
-}
-
-/** 条件框标题「修改查询条件」：既要点得动，也要像小节标题。 */
-const BOX_HEAD_TITLE_STYLE: CSSProperties = {
-  ...linkButtonStyle,
-  fontSize: 12.5,
-  fontWeight: 500,
-}
-
-const ROUND_BOX_STYLE: CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 5,
-  minWidth: 0,
-  maxHeight: HEADER_BOX_MAX_HEIGHT,
-  boxSizing: 'border-box',
-  overflowY: 'auto',
-  padding: '10px 12px',
-  borderRadius: 12,
-  border: '1px solid var(--ls-accent-line)',
-  background: 'var(--ls-accent-soft)',
-}
-
-/** 检索进行中：整框加深蓝色底与描边，让「还在跑」一眼可见。 */
-const ROUND_BOX_ACTIVE_STYLE: CSSProperties = {
-  ...ROUND_BOX_STYLE,
-  border: '1px solid var(--ls-accent-line-strong)',
-  background: 'var(--ls-accent-soft-2)',
-  boxShadow: '0 0 0 3px var(--ls-accent-soft)',
-}
-
-const ROUND_LINE_STYLE: CSSProperties = {
-  display: 'flex',
-  alignItems: 'flex-start',
-  gap: 6,
-  minWidth: 0,
-  fontSize: 12,
-  lineHeight: 1.5,
-}
-
-const ROUND_ICON_STYLE: CSSProperties = {
-  display: 'inline-flex',
-  flexShrink: 0,
-  marginTop: 1,
-  color: 'var(--ls-ink-3)',
-}
-
 const ROUND_TEXT_STYLE: CSSProperties = {
   minWidth: 0,
   wordBreak: 'break-word',
-}
-
-/** 运行中的那一行：独立高亮带，配旋转图标。 */
-const ROUND_RUNNING_ROW_STYLE: CSSProperties = {
-  ...ROUND_LINE_STYLE,
-  alignItems: 'center',
-  margin: '0 -3px',
-  padding: '4px 6px',
-  borderRadius: 8,
-  border: '1px solid var(--ls-accent-line-strong)',
-  background: 'var(--ls-accent-soft-2)',
-  fontSize: 12.5,
-}
-
-const ROUND_RUNNING_ICON_STYLE: CSSProperties = {
-  ...ROUND_ICON_STYLE,
-  opacity: 1,
-  marginTop: 0,
-}
-
-const ROUND_RUNNING_TEXT_STYLE: CSSProperties = {
-  ...ROUND_TEXT_STYLE,
-  color: 'var(--ls-accent-ink)',
-  fontWeight: 500,
-}
-
-const ROUND_ACTION_STYLE: CSSProperties = {
-  display: 'flex',
-  justifyContent: 'flex-end',
 }
 
 const SCREENINGS: readonly Screening[] = ['unread', 'read', 'included', 'excluded']
@@ -1886,9 +1720,9 @@ function SupplementResultDialog({ t, feedback, onClose, onViewSupplements }: {
 }): ReactElement {
   const title = t(`supplement.${feedback.status}Title`)
   return (
-    <Modal open headless title={title} onClose={() => undefined}>
+    <Modal open headless title={title} contentClassName="ls-root" onClose={() => undefined}>
       <div style={{ padding: '20px 20px 0' }}>
-        <h2 style={{ margin: 0, fontSize: 17 }}>{title}</h2>
+        <h2 style={{ margin: 0 }}>{title}</h2>
         <p style={{ margin: '10px 0 20px', maxHeight: '50dvh', overflowY: 'auto', overflowWrap: 'anywhere' }}>
           {feedback.message}
         </p>
@@ -1904,10 +1738,11 @@ function SupplementResultDialog({ t, feedback, onClose, onViewSupplements }: {
 }
 
 /** 在结果页按标识补录，提交后等待用户确认结果。 */
-function SupplementBox({ t, taskId, disabled, onAdded, onViewSupplements }: {
+function SupplementBox({ t, taskId, disabled, onAdded, onViewSupplements, onClose }: {
   t: Translate
   taskId: string
   disabled: boolean
+  onClose(): void
   onAdded(): void
   onViewSupplements(): void
 }): ReactElement {
@@ -1946,6 +1781,8 @@ function SupplementBox({ t, taskId, disabled, onAdded, onViewSupplements }: {
 
   return (
     <>
+      {feedback === null && <Modal open className="ls-root ls-search-details-modal" title={t('supplement.add')}
+        closeLabel={t('rounds.close')} onClose={() => { if (!busy) onClose() }}>
       <form
         className="ls-result-supplement"
         onSubmit={(event) => {
@@ -1966,11 +1803,12 @@ function SupplementBox({ t, taskId, disabled, onAdded, onViewSupplements }: {
           {t(busy ? 'supplement.working' : 'supplement.add')}
         </Button>
       </form>
+      </Modal>}
       {feedback !== null && (
         <SupplementResultDialog
           t={t}
           feedback={feedback}
-          onClose={() => setFeedback(null)}
+          onClose={onClose}
           onViewSupplements={() => { setFeedback(null); onViewSupplements() }}
         />
       )}
@@ -2006,12 +1844,15 @@ function ExportMenu({
   t,
   taskId,
   filters,
+  onDownloadSearchLog,
 }: {
   t: Translate
   taskId: string
   filters: ResultsQuery
+  onDownloadSearchLog(): Promise<void>
 }): ReactElement {
   const [open, setOpen] = useState(false)
+  const [downloadingLog, setDownloadingLog] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -2059,6 +1900,14 @@ function ExportMenu({
               {t(`export.${format}`)}
             </a>
           ))}
+          <button type="button" role="menuitem" disabled={downloadingLog}
+            style={{ ...EXPORT_MENU_ITEM_STYLE, background: 'none', border: 0, textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit' }}
+            onClick={() => {
+              setDownloadingLog(true)
+              void onDownloadSearchLog().finally(() => { setDownloadingLog(false); setOpen(false) })
+            }}>
+            {downloadingLog ? t('coverage.reportLoading') : t('coverage.download')}
+          </button>
         </div>
       )}
     </div>
@@ -2431,8 +2280,8 @@ const MISSING_CARD_STYLE: CSSProperties = {
   background: 'var(--ls-surface-2)',
 }
 const MISSING_TITLE_STYLE: CSSProperties = {
-  fontSize: 13.5,
-  fontWeight: 600,
+  fontSize: 15,
+  fontWeight: 700,
   lineHeight: 1.45,
   color: ERROR,
 }

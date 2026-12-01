@@ -404,7 +404,7 @@ const infoTextStyle: CSSProperties = {
 }
 
 /** 轮次历史弹窗比默认弹窗宽，便于左右两栏并排（默认约 540px）。 */
-const WIDE_MODAL_CLASS = 'litsearch-rounds-modal'
+const WIDE_MODAL_CLASS = 'ls-root litsearch-rounds-modal'
 const WIDE_MODAL_CSS = `
-.${WIDE_MODAL_CLASS}{width:min(1080px,calc(100vw - 48px))}
+.litsearch-rounds-modal{width:min(1080px,calc(100vw - 48px))}
 `

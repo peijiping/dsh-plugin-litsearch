@@ -79,8 +79,8 @@ export function NotesTab({ t, taskId, detail, onSaved, onNotify }: Props): React
 
 const WRAP_STYLE: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 10 }
 const HEAD_STYLE: CSSProperties = {
-  fontSize: 13.5,
-  fontWeight: 500,
+  fontSize: 15,
+  fontWeight: 700,
   color: 'var(--ls-ink-1)',
   margin: '0 0 6px',
 }

@@ -1,0 +1,213 @@
+<div id="lit-responsive">
+  <div class="lr-scene" data-mode="modal" aria-label="精简顶部与居中详情弹窗"></div>
+  <template id="lr-host-template">
+    <div class="lr-host">
+      <div class="lr-hostbar"><strong>DSH</strong><span>研究工作区</span><span class="lr-demo">原型演示</span></div>
+      <div class="lr-desktop">
+        <section class="lr-chat" aria-label="宿主会话区域"><div class="lr-chatbar">会话 <span class="lr-muted">／ 口臭与药物研究</span></div><div class="lr-chatcontent"><div class="lr-message">帮我检索与口臭、药物有关的文献。</div><p>已创建检索任务，结果可在右侧「文献检索」查看。</p><p class="lr-muted">可以选择文献加入对话，继续整理研究线索。</p></div><div class="lr-composer">输入消息…</div></section>
+        <section class="lr-plugin" aria-label="文献检索插件">
+          <div class="lr-pluginbar"><span>文献检索</span><span class="lr-muted">halitosis AND drug</span></div>
+          <div class="lr-resultsview">
+            <header class="lr-header"><div class="lr-title"><h2>halitosis AND drug</h2><button data-open="tasks" aria-label="切换任务">⇄</button><button class="lr-textbutton" data-open="chat">加入对话</button></div><div class="lr-actions"><button class="lr-primary" data-open="run">▶ 执行查询</button><button data-open="conditions">改条件</button><button data-open="submission">投稿清单</button><button class="lr-textbutton" data-open="rounds">第 1 轮 ▾</button></div><div class="lr-query"><span>PubMed / Europe PMC · 不限年份</span><button class="lr-textbutton" data-open="conditions">条件详情</button></div></header>
+            <div class="lr-alert"><div><strong>⚠ 尚未确认取全</strong><span class="lr-alertcopy">本轮保存 200 篇，已达上限</span></div><button class="lr-textbutton" data-open="coverage">查看详情 →</button></div>
+            <nav class="lr-tabs" aria-label="任务页签"><button class="lr-active" data-tab="结果">结果 201</button><button data-tab="概览">概览</button><button data-tab="全文台账">全文台账</button><button data-tab="分组">分组</button><button data-tab="笔记">笔记</button><button data-tab="对比">对比</button></nav>
+            <div class="lr-results">
+              <div class="lr-toolbar"><span>全文 101/201</span><button data-open="filter">筛选</button><button data-open="add">添加文献 ▾</button><button data-open="export">导出 ▾</button></div>
+              <div class="lr-sort"><label><input type="checkbox" class="lr-all"> 本页全选</label><label>排序 <select aria-label="结果排序"><option>相关度</option><option>发表时间</option></select></label><span>1 / 11 页</span></div>
+              <div class="lr-bulk" hidden><span class="lr-selection"></span><button data-open="zotero">存入 Zotero</button><button data-open="chat">加入对话</button></div>
+              <article class="lr-paper"><div class="lr-paper-title"><input type="checkbox" aria-label="选择第一篇文献"><button data-open="paper">Oral Health Considerations and Dental Management Guidelines for Semaglutide Medications.</button></div><p class="lr-meta">Karina Kofman, Aviv Ouanounou · 2026</p><p class="lr-abstract">Semaglutide, a glucagon-like peptide-1 receptor agonist, has demonstrated clinically meaningful weight-loss effects…</p><div class="lr-tags"><span>未读</span><span>PubMed</span><span>Europe PMC</span><span>待获取全文</span></div><div class="lr-paperlinks"><button data-open="download">下载</button><button data-open="zotero">存入 Zotero</button><button data-open="paper">详情</button><button data-open="chat">加入对话</button></div></article>
+              <article class="lr-paper"><div class="lr-paper-title"><input type="checkbox" aria-label="选择第二篇文献"><button data-open="paper">Drug-associated halitosis: a systematic review of oral adverse effects</button></div><p class="lr-meta">示例文献 · 2025 · Oral Diseases</p><p class="lr-abstract">Associations between medication use and halitosis, including potential mechanisms and management strategies…</p><div class="lr-tags"><span>未读</span><span>Europe PMC</span><span>全文可用</span></div><div class="lr-paperlinks"><button data-open="download">下载</button><button data-open="zotero">存入 Zotero</button><button data-open="paper">详情</button></div></article>
+              <article class="lr-paper"><div class="lr-paper-title"><input type="checkbox" aria-label="选择第三篇文献"><button data-open="paper">Oral microbiome and medication-related changes in breath odor</button></div><p class="lr-meta">示例文献 · 2024 · Journal of Oral Microbiology</p><p class="lr-abstract">Medication-related changes in the oral environment and volatile sulfur compound production…</p><div class="lr-tags"><span>未读</span><span>PubMed</span><span>全文可用</span></div><div class="lr-paperlinks"><button data-open="download">下载</button><button data-open="zotero">存入 Zotero</button><button data-open="paper">详情</button></div></article>
+              <p class="lr-footnote">任务结果 201 篇 · 本轮在线保存 200 篇</p>
+            </div><div class="lr-tabcontent" hidden></div>
+          </div>
+          <div class="lr-page-slot" hidden></div>
+        </section>
+      </div>
+      <div class="lr-layer" hidden><section class="lr-detail" role="dialog" aria-modal="true" aria-label="本轮检索详情"><div class="lr-detailhead"><div><span class="lr-eyebrow">检索记录 / 第 1 轮</span><h3>本轮检索详情</h3></div><button class="lr-close" data-close>关闭 ✕</button></div><div class="lr-detailbody"></div><div class="lr-detailfooter"><span>检索结束不等于已取全</span><button data-close>返回结果</button></div></section></div>
+      <div class="lr-notice" role="status" aria-live="polite" hidden></div>
+    </div>
+  </template>
+  <template id="lr-coverage-template">
+    <div class="lr-flow">
+      <div class="lr-detailwarning"><strong>⚠ 尚未确认取全</strong><p>PubMed 与 Europe PMC 均因任务保存上限停止。</p></div>
+      <div class="lr-counts"><div><span>取回</span><strong>240 <small>条</small></strong></div><div><span>合并去重</span><strong>211 <small>篇</small></strong></div><div><span>本轮保存</span><strong>200 <small>篇</small></strong></div></div>
+      <section><div class="lr-sectionhead"><h4>来源与停止原因</h4><span class="lr-muted">共 2 个来源</span></div><div class="lr-source"><strong>PubMed</strong><span>总命中 353 · 取回 120 · 过滤后 120</span><span class="lr-warn">达到任务保存上限</span></div><div class="lr-source"><strong>Europe PMC</strong><span>总命中 388 · 取回 120 · 过滤后 120</span><span class="lr-warn">达到任务保存上限</span></div></section>
+      <section class="lr-next"><h4>接下来怎么做</h4><p>本轮保存上限为 <b class="lr-currentlimit">200</b> 篇。先调高上限，再继续收集。</p><div class="lr-actions"><button class="lr-primary" data-open="conditions">调整保存上限</button><button class="lr-continue" disabled data-continue>继续收集</button></div></section>
+      <details><summary>完整统计与口径说明</summary><div class="lr-disclosure"><p>过滤 0 · 无效/缺详情 0 · 过滤后 240 · 合并后过滤通过 211。</p><p>本轮在线检索、各轮累积和外部补录分别统计，所以任务结果 201 篇与本轮保存 200 篇不同。各源总命中不能相加作为去重总数。</p></div></details>
+      <details><summary>本轮条件与原研究对照</summary><div class="lr-disclosure"><code>halitosis[tiab] AND drug*</code><p>PubMed / Europe PMC · 不限年份 · 每源批量 120</p><p>原研究参考文献、检索日期、检索式与去重数量：待核对。</p></div></details>
+      <div class="lr-recordfoot"><span>2026/12/1 14:49–14:53 · 面板发起</span><button class="lr-textbutton" data-open="report">查看完整报告</button></div>
+    </div>
+  </template>
+  <template id="lr-conditions-template"><form class="lr-flow lr-conditionform"><button type="button" class="lr-textbutton lr-backdetail" data-open="coverage">← 返回检索详情</button><label>检索式<textarea rows="2">halitosis[tiab] AND drug*</textarea></label><div class="lr-formpair"><label><input type="checkbox" checked> PubMed</label><label><input type="checkbox" checked> Europe PMC</label></div><label>本轮保存上限（篇）<input name="limit" type="number" min="201" step="1" value="500" required></label><p class="lr-muted">当前上限 200 篇。保存后可继续收集；不会自动发起查询。</p><div class="lr-actions"><button class="lr-primary" type="submit">保存并返回详情</button><button type="button" data-open="coverage">取消</button></div><p class="lr-muted">此处仅模拟操作流程，不修改真实任务。</p></form></template>
+  <template id="lr-add-template"><div class="lr-flow"><h4>导入 RIS</h4><label>选择文件<input type="file" accept=".ris"></label><label>来源数据库<input placeholder="例如：Scopus"></label><button data-demo="解析后预览新增、匹配和异常条目，再确认导入。">预览导入</button><hr><h4>标识符补录</h4><label>DOI / PMID / arXiv ID<input placeholder="输入标识符"></label><button data-demo="查询标识符，预览后确认加入任务。">查询并预览</button><hr><button class="lr-textbutton" data-demo="此处展示文件名、导入时间、来源以及新增和匹配数量。">查看 RIS 导入批次 →</button></div></template>
+</div>
+<style>
+#lit-responsive .lr-scene{--lr-bg:light-dark(#fff,#191b23);--lr-soft:light-dark(#f5f6f9,#242732);--lr-text:light-dark(#202838,#e5e8f0);--lr-muted:light-dark(#727c8e,#aab2c4);--lr-line:light-dark(#e1e5ef,#3a4050);--lr-accent:light-dark(#5b50ed,#aaa3ff);--lr-accentink:light-dark(#fff,#211b42);--lr-tint:light-dark(#f0eeff,#302d48);--lr-warn:light-dark(#8a5c13,#efc177);--lr-warnbg:light-dark(#fff8e9,#362f23);color:var(--lr-text);font:13px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;min-height:1080px}
+#lit-responsive .lr-scene *{box-sizing:border-box}
+#lit-responsive .lr-host{background:var(--lr-bg);border:1px solid var(--lr-line);border-radius:10px;position:relative;min-height:1040px}
+#lit-responsive .lr-hostbar{display:flex;gap:18px;align-items:center;padding:14px 108px 14px 18px;background:var(--lr-soft);border-bottom:1px solid var(--lr-line);border-radius:10px 10px 0 0}
+#lit-responsive .lr-demo{margin-left:auto;color:var(--lr-muted);font-size:11px}
+#lit-responsive .lr-desktop{display:grid;grid-template-columns:minmax(0,1fr) minmax(310px,420px);min-height:985px}
+#lit-responsive .lr-chat{padding:16px 22px;display:flex;flex-direction:column;min-width:0}
+#lit-responsive .lr-chatbar{padding-bottom:18px;border-bottom:1px solid var(--lr-line)}
+#lit-responsive .lr-chatcontent{padding:30px 0;display:grid;gap:18px;align-content:start}
+#lit-responsive .lr-chatcontent p{margin:0;max-width:38em}
+#lit-responsive .lr-message{padding:14px;background:var(--lr-soft);border-radius:12px;margin-left:20px}
+#lit-responsive .lr-composer{margin-top:auto;padding:16px;border:1px solid var(--lr-line);border-radius:12px;color:var(--lr-muted)}
+#lit-responsive .lr-plugin{border-left:1px solid var(--lr-line);min-width:0}
+#lit-responsive .lr-pluginbar{display:flex;gap:12px;justify-content:space-between;padding:11px 14px;border-bottom:1px solid var(--lr-line);font-size:12px;flex-wrap:wrap}
+#lit-responsive .lr-header{padding:14px;display:grid;gap:10px}
+#lit-responsive .lr-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#lit-responsive .lr-scene h2{font-size:18px;line-height:1.4;margin:0;font-weight:600;overflow-wrap:anywhere}
+#lit-responsive .lr-scene h3{font-size:20px;line-height:1.4;margin:3px 0 0;font-weight:600}
+#lit-responsive .lr-scene h4{font-size:14px;margin:0;font-weight:600}
+#lit-responsive .lr-scene button,#lit-responsive .lr-scene input,#lit-responsive .lr-scene select,#lit-responsive .lr-scene textarea{font:inherit;color:inherit}
+#lit-responsive .lr-scene button{border:1px solid var(--lr-line);background:var(--lr-bg);border-radius:7px;padding:6px 10px;cursor:pointer}
+#lit-responsive .lr-scene button:hover{background:var(--lr-soft)}
+#lit-responsive .lr-scene button:focus-visible{outline:2px solid var(--lr-accent);outline-offset:2px}
+#lit-responsive .lr-scene button:disabled{opacity:.45;cursor:default}
+#lit-responsive .lr-scene .lr-primary{background:var(--lr-accent);border-color:var(--lr-accent);color:var(--lr-accentink)}
+#lit-responsive .lr-scene .lr-textbutton{border:0;padding:3px 0;color:var(--lr-accent);background:transparent}
+#lit-responsive .lr-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#lit-responsive .lr-query{display:flex;justify-content:space-between;gap:8px;font-size:11px;align-items:center;color:var(--lr-muted);flex-wrap:wrap}
+#lit-responsive .lr-alert{margin:0 14px 10px;padding:9px 10px;background:var(--lr-tint);border-radius:7px;display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:11px}
+#lit-responsive .lr-alert strong{font-weight:500;color:var(--lr-warn)}
+#lit-responsive .lr-alertcopy{display:block;margin-top:2px}
+#lit-responsive .lr-alert button{flex-shrink:0}
+#lit-responsive .lr-tabs{padding:0 10px 10px;display:flex;gap:2px;border-bottom:1px solid var(--lr-line);flex-wrap:wrap}
+#lit-responsive .lr-tabs button{background:transparent;border:0;padding:5px 7px;font-size:12px}
+#lit-responsive .lr-tabs .lr-active{background:var(--lr-text);color:var(--lr-bg)}
+#lit-responsive .lr-results{padding:0 14px 14px}
+#lit-responsive .lr-toolbar{display:flex;gap:7px;align-items:center;flex-wrap:wrap;padding:11px 0;font-size:11px}
+#lit-responsive .lr-toolbar>span{margin-right:auto}
+#lit-responsive .lr-toolbar button{padding:5px 7px}
+#lit-responsive .lr-sort{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:4px 0 12px;font-size:11px;border-bottom:1px solid var(--lr-line)}
+#lit-responsive .lr-sort label{display:flex;gap:4px;align-items:center}
+#lit-responsive .lr-sort>span{margin-left:auto;color:var(--lr-muted)}
+#lit-responsive .lr-scene select{background:var(--lr-bg);border:1px solid var(--lr-line);padding:4px;border-radius:4px;max-width:100%}
+#lit-responsive .lr-paper{padding:16px 0;border-bottom:1px solid var(--lr-line);display:grid;gap:8px}
+#lit-responsive .lr-paper-title{display:flex;align-items:flex-start;gap:7px}
+#lit-responsive .lr-paper-title input{margin-top:5px;flex-shrink:0}
+#lit-responsive .lr-paper-title button{text-align:left;border:0;background:transparent;padding:0;font-size:14px;font-weight:500}
+#lit-responsive .lr-paper p{margin:0 0 0 24px;color:var(--lr-muted)}
+#lit-responsive .lr-meta{font-size:11px}
+#lit-responsive .lr-abstract{font-size:12px;line-height:1.6}
+#lit-responsive .lr-tags{display:flex;gap:5px;flex-wrap:wrap;margin-left:24px;font-size:11px}
+#lit-responsive .lr-tags span{background:var(--lr-soft);color:var(--lr-muted);border-radius:4px;padding:1px 5px}
+#lit-responsive .lr-paperlinks{display:flex;gap:15px;flex-wrap:wrap;margin-left:24px}
+#lit-responsive .lr-paperlinks button{border:0;background:transparent;color:var(--lr-accent);padding:0;font-size:11px}
+#lit-responsive .lr-footnote{font-size:11px;color:var(--lr-muted);margin:14px 0 0}
+#lit-responsive .lr-muted,#lit-responsive .lr-eyebrow{color:var(--lr-muted)}
+#lit-responsive .lr-layer{position:absolute;inset:48px 0 0;background:light-dark(#222b4360,#0009);z-index:3;border-radius:0 0 10px 10px;display:flex;justify-content:center;align-items:flex-start;padding:34px 24px}
+#lit-responsive .lr-detail{width:min(730px,100%);background:var(--lr-bg);border:1px solid var(--lr-line);border-radius:12px;box-shadow:0 16px 64px #0003;min-width:0}
+#lit-responsive .lr-detailhead{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:18px 22px;border-bottom:1px solid var(--lr-line)}
+#lit-responsive .lr-eyebrow{font-size:11px}
+#lit-responsive .lr-detailbody{padding:20px 22px}
+#lit-responsive .lr-flow{display:grid;gap:18px;min-width:0}
+#lit-responsive .lr-flow p{margin:6px 0 0;font-size:12px}
+#lit-responsive .lr-detailwarning{padding:12px 14px;background:var(--lr-warnbg);border-radius:7px;color:var(--lr-warn)}
+#lit-responsive .lr-detailwarning strong{font-weight:500}
+#lit-responsive .lr-counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding-bottom:18px;border-bottom:1px solid var(--lr-line);gap:12px}
+#lit-responsive .lr-counts span{font-size:12px;color:var(--lr-muted)}
+#lit-responsive .lr-counts strong{display:block;font-size:27px;font-weight:500;margin-top:4px}
+#lit-responsive .lr-counts small{font-size:12px;font-weight:400;color:var(--lr-muted)}
+#lit-responsive .lr-sectionhead{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px}
+#lit-responsive .lr-source{display:grid;grid-template-columns:125px minmax(0,1fr);gap:4px 14px;padding:12px 0;border-bottom:1px solid var(--lr-line);font-size:12px}
+#lit-responsive .lr-source strong{grid-row:span 2;font-weight:500}
+#lit-responsive .lr-warn{color:var(--lr-warn)}
+#lit-responsive .lr-next .lr-actions{margin-top:12px}
+#lit-responsive .lr-flow details{border-top:1px solid var(--lr-line);padding-top:12px;font-size:12px}
+#lit-responsive .lr-flow summary{cursor:pointer;font-weight:500}
+#lit-responsive .lr-disclosure{padding-top:8px;display:grid;gap:6px}
+#lit-responsive .lr-disclosure code{font:12px/1.6 ui-monospace,monospace;overflow-wrap:anywhere}
+#lit-responsive .lr-recordfoot{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:11px;color:var(--lr-muted)}
+#lit-responsive .lr-detailfooter{display:flex;gap:12px;align-items:center;justify-content:space-between;border-top:1px solid var(--lr-line);padding:14px 22px;font-size:11px;color:var(--lr-muted)}
+#lit-responsive .lr-flow label{display:grid;gap:6px;min-width:0}
+#lit-responsive .lr-flow input:not([type=checkbox]),#lit-responsive .lr-flow textarea{width:100%;max-width:100%;min-width:0;background:var(--lr-bg);border:1px solid var(--lr-line);padding:9px;border-radius:6px}
+#lit-responsive .lr-formpair{display:flex;gap:18px;flex-wrap:wrap}
+#lit-responsive .lr-formpair label{display:flex;align-items:center}
+#lit-responsive .lr-notice{position:relative;z-index:4;background:var(--lr-tint);padding:12px 16px;border-top:1px solid var(--lr-line);font-size:12px}
+#lit-responsive .lr-bulk{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:9px;background:var(--lr-tint);font-size:11px}
+#lit-responsive .lr-tabcontent{padding:20px 14px;display:grid;gap:12px}
+#lit-responsive .lr-tabcontent p{margin:0;color:var(--lr-muted)}
+#lit-responsive .lr-scene hr{border:0;border-top:1px solid var(--lr-line);margin:0}
+#lit-responsive [data-mode=drawer] .lr-chat{display:none}
+#lit-responsive [data-mode=drawer] .lr-desktop{display:block}
+#lit-responsive [data-mode=drawer] .lr-plugin{border:0}
+#lit-responsive [data-mode=drawer] .lr-layer{justify-content:flex-end;background:transparent;padding:0;pointer-events:none}
+#lit-responsive [data-mode=drawer] .lr-detail{width:420px;max-width:100%;min-height:100%;border-radius:0 0 10px 0;pointer-events:auto;box-shadow:-10px 0 30px #0002}
+#lit-responsive [data-mode=drawer] .lr-host.lr-detail-open .lr-resultsview{margin-right:420px}
+#lit-responsive [data-mode=drawer] .lr-source{grid-template-columns:1fr}
+#lit-responsive [data-mode=drawer] .lr-source strong{grid-row:auto}
+#lit-responsive [data-mode=page] .lr-page-slot{padding:0}
+#lit-responsive [data-mode=page] .lr-detail{width:100%;border:0;border-radius:0;box-shadow:none}
+#lit-responsive [data-mode=page] .lr-detailhead{padding:14px}
+#lit-responsive [data-mode=page] .lr-detailbody{padding:16px 14px}
+#lit-responsive [data-mode=page] .lr-detailfooter{padding:14px}
+#lit-responsive [data-mode=page] .lr-source{grid-template-columns:1fr}
+#lit-responsive [data-mode=page] .lr-source strong{grid-row:auto}
+#lit-responsive [hidden]{display:none!important}
+@media(max-width:760px){#lit-responsive .lr-desktop{grid-template-columns:minmax(0,1fr) minmax(310px,390px)}#lit-responsive .lr-chat{padding:16px}#lit-responsive [data-mode=drawer] .lr-host.lr-detail-open .lr-resultsview{margin-right:0}#lit-responsive [data-mode=drawer] .lr-layer{background:light-dark(#222b4360,#0009);pointer-events:auto}#lit-responsive [data-mode=drawer] .lr-detail{width:min(480px,100%)}#lit-responsive .lr-scene{min-height:1120px}#lit-responsive .lr-host{min-height:1080px}}
+@media(max-width:620px){#lit-responsive .lr-chat{display:none}#lit-responsive .lr-desktop{display:block}#lit-responsive .lr-plugin{border:0}#lit-responsive .lr-layer{padding:14px 10px}#lit-responsive .lr-detailhead{padding:16px}#lit-responsive .lr-detailbody{padding:16px}#lit-responsive .lr-detailfooter{padding:14px 16px;flex-wrap:wrap}#lit-responsive .lr-source{grid-template-columns:1fr}#lit-responsive .lr-source strong{grid-row:auto}#lit-responsive .lr-counts{gap:6px}#lit-responsive .lr-counts strong{font-size:24px}#lit-responsive .lr-hostbar{padding-right:105px;gap:12px}#lit-responsive .lr-demo{display:none}#lit-responsive .lr-scene{min-height:1280px}#lit-responsive .lr-host{min-height:1240px}#lit-responsive [data-mode=drawer] .lr-layer{padding:0}}
+@media(pointer:coarse){#lit-responsive .lr-scene button{min-height:44px}#lit-responsive .lr-scene input:not([type=checkbox]),#lit-responsive .lr-scene textarea,#lit-responsive .lr-scene select{font-size:16px}}
+</style>
+<script>
+(()=>{
+ const root=document.getElementById('lit-responsive');
+ const clone=id=>root.querySelector('#'+id).content.cloneNode(true);
+ root.querySelectorAll('.lr-scene').forEach(scene=>{
+  scene.append(clone('lr-host-template'));
+  const host=scene.querySelector('.lr-host'),layer=scene.querySelector('.lr-layer'),detail=scene.querySelector('.lr-detail'),body=scene.querySelector('.lr-detailbody'),results=scene.querySelector('.lr-resultsview');
+  const state={limit:200,abstract:true};let lastFocus=null;
+  const notice=text=>{const n=scene.querySelector('.lr-notice');n.textContent='演示：'+text;n.hidden=false;};
+  function close(){
+   if(scene.dataset.mode==='page'){scene.querySelector('.lr-page-slot').hidden=true;results.hidden=false;}else layer.hidden=true;
+   host.classList.remove('lr-detail-open');
+   if(scene.dataset.mode!=='page'){scene.querySelector('.lr-desktop').inert=false;}
+   else{scene.querySelector('.lr-chat').inert=false;}
+   if(lastFocus&&lastFocus.isConnected)lastFocus.focus();
+  }
+  function open(type,trigger){
+   if(!host.classList.contains('lr-detail-open'))lastFocus=trigger||null;
+   const names={coverage:'本轮检索详情',conditions:'修改查询条件',add:'添加文献',report:'完整检索报告',rounds:'查询轮次',filter:'筛选文献',export:'导出文献',paper:'文献详情'};
+   if(!names[type]){const m={tasks:'打开任务切换列表。',chat:'将任务或所选文献加入会话草稿。',run:'用户执行后才开始查询，状态条显示进度与暂停入口。',submission:'打开投稿清单对话框。',download:'打开全文下载窗口，选择保存目录。',zotero:'打开 Zotero 同步窗口，选择目标分类。'};notice(m[type]||'此入口沿用现有功能。');return;}
+   body.replaceChildren();scene.querySelector('.lr-detailhead h3').textContent=names[type];
+   const template={coverage:'lr-coverage-template',conditions:'lr-conditions-template',add:'lr-add-template'}[type];
+   if(template)body.append(clone(template));
+   else{
+    const el=document.createElement('div');el.className='lr-flow';
+    if(type==='rounds')el.innerHTML='<h4>第 1 轮 · 已完成</h4><p>2026/12/1 14:49–14:53 · 本轮保存 200 篇</p><button data-open="coverage">查看本轮检索记录</button>';
+    if(type==='report')el.innerHTML='<h4>第 1 轮检索报告</h4><p>取回 240 条 · 合并去重 211 篇 · 本轮在线保存 200 篇。</p><p>PubMed 与 Europe PMC 均达到任务保存上限，尚未确认取全。</p><p>报告包含检索日期、逐源检索条件、取回数量、去重统计和停止原因。</p><button data-demo="下载完整 Markdown 检索报告。">下载报告</button><button data-open="coverage">返回本轮详情</button>';
+    if(type==='filter')el.innerHTML='<label>来源<select><option>全部来源</option><option>PubMed</option><option>Europe PMC</option></select></label><label>全文状态<select><option>全部文献</option><option>全文可用</option><option>待获取全文</option></select></label><button data-applyfilter>应用并返回结果</button>';
+    if(type==='export')el.innerHTML='<label>范围<select><option>全部任务结果（201 篇）</option><option>已选文献</option><option>当前筛选</option></select></label><label>格式<select><option>RIS</option><option>BibTeX</option><option>CSV</option></select></label><button data-demo="按照所选范围导出文献。">导出</button>';
+    if(type==='paper'){const article=trigger?.closest('.lr-paper');const h=document.createElement('h4');h.textContent=article?.querySelector('.lr-paper-title button').textContent||'当前文献';el.append(h);const p=document.createElement('p');p.textContent=article?.querySelector('.lr-abstract').textContent||'文献摘要';el.append(p);const b=document.createElement('button');b.dataset.open='download';b.textContent='下载全文';el.append(b);}
+    body.append(el);
+   }
+   if(type==='coverage'&&state.limit>200){body.querySelector('.lr-currentlimit').textContent=state.limit;body.querySelector('.lr-continue').disabled=false;body.querySelector('.lr-next p').textContent='保存上限已调整为 '+state.limit+' 篇。可以继续收集，数据将按现有规则去重。';body.querySelector('.lr-next .lr-primary').textContent='再次调整上限';}
+   if(type==='conditions')body.querySelector('[name=limit]').value=state.limit>200?state.limit:500;
+   if(scene.dataset.mode==='page'){
+    results.hidden=true;const slot=scene.querySelector('.lr-page-slot');slot.append(detail);slot.hidden=false;detail.setAttribute('role','region');detail.removeAttribute('aria-modal');scene.querySelector('.lr-close').textContent='← 返回结果';scene.querySelector('.lr-chat').inert=true;
+   }else{layer.hidden=false;host.classList.add('lr-detail-open');scene.querySelector('.lr-desktop').inert=true;}
+   host.classList.add('lr-detail-open');
+   if(trigger)scene.querySelector('.lr-close').focus();
+  }
+  scene.addEventListener('click',e=>{
+   const b=e.target.closest('button');
+   if(b?.hasAttribute('data-close')){close();return;}
+   if(b?.dataset.open){open(b.dataset.open,b);return;}
+   if(b?.dataset.demo){notice(b.dataset.demo);return;}
+   if(b?.hasAttribute('data-applyfilter')){close();notice('筛选已应用，返回结果；不连接真实任务。');return;}
+   if(b?.hasAttribute('data-continue')){close();const alert=scene.querySelector('.lr-alert');alert.querySelector('strong').textContent='◌ 正在继续收集';alert.querySelector('.lr-alertcopy').textContent='保持已有结果，继续逐源获取与去重';notice('已模拟继续收集，未发送真实检索请求。');return;}
+   if(b?.dataset.tab){scene.querySelectorAll('[data-tab]').forEach(t=>{t.classList.toggle('lr-active',t===b);t.setAttribute('aria-current',t===b?'page':'false');});const r=scene.querySelector('.lr-results'),c=scene.querySelector('.lr-tabcontent');r.hidden=b.dataset.tab!=='结果';c.hidden=b.dataset.tab==='结果';c.replaceChildren();const h=document.createElement('h3');h.textContent=b.dataset.tab;const p=document.createElement('p');p.textContent='沿用现有功能，内容区不再重复展示检索完整性报告。';c.append(h,p);}
+   if(e.target===layer)close();
+  });
+  scene.addEventListener('submit',e=>{if(!e.target.matches('.lr-conditionform'))return;e.preventDefault();state.limit=Number(new FormData(e.target).get('limit'));open('coverage',scene.querySelector('.lr-close'));notice('保存上限已在原型中改为 '+state.limit+' 篇，尚未开始收集。');});
+  scene.addEventListener('change',e=>{if(e.target.matches('.lr-all'))scene.querySelectorAll('.lr-paper input').forEach(c=>c.checked=e.target.checked);if(e.target.matches('input[type=checkbox]')&&e.target.closest('.lr-results')){const boxes=Array.from(scene.querySelectorAll('.lr-paper input')),n=boxes.filter(c=>c.checked).length;scene.querySelector('.lr-bulk').hidden=n===0;scene.querySelector('.lr-selection').textContent='已选 '+n+' 篇';const all=scene.querySelector('.lr-all');all.checked=n===boxes.length;all.indeterminate=n>0&&n<boxes.length;}});
+  scene.addEventListener('keydown',e=>{if(!host.classList.contains('lr-detail-open'))return;if(e.key==='Escape'){close();return;}if(e.key==='Tab'&&scene.dataset.mode!=='page'){const list=Array.from(detail.querySelectorAll('button:not(:disabled),input,select,textarea,summary')).filter(el=>el.getClientRects().length),first=list[0],last=list[list.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}});
+  const render=()=>scene.querySelectorAll('.lr-abstract').forEach(el=>el.hidden=!state.abstract);
+  if(globalThis.Tweak){const tweak=new Tweak({container:scene,onChange:render});tweak.addToggle(state,'abstract',{label:'列表显示摘要'});}
+  open('coverage');
+ });
+})();
+</script>

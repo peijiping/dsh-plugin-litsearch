@@ -240,9 +240,10 @@ const overrideRowStyle: CSSProperties = {
 }
 
 const overrideLabelStyle: CSSProperties = {
-  flex: '0 0 72px',
-  fontSize: 11,
-  color: 'var(--ls-ink-2)',
+  flex: '0 0 80px',
+  fontSize: 13.5,
+  fontWeight: 700,
+  color: 'var(--ls-ink-1)',
   overflow: 'hidden',
   textOverflow: 'ellipsis',
   whiteSpace: 'nowrap',

@@ -1143,8 +1143,8 @@ const GROUP_HEAD_STYLE: CSSProperties = {
   display: 'flex',
   alignItems: 'center',
   gap: 7,
-  fontSize: 14,
-  fontWeight: 600,
+  fontSize: 16,
+  fontWeight: 700,
   lineHeight: 1.4,
   color: 'var(--ls-ink-1)',
   margin: '0 0 10px',
@@ -1215,7 +1215,7 @@ const TRANSLATE_SELECT_STYLE: CSSProperties = {
   background: 'transparent',
   color: 'inherit',
 }
-const CHOICE_LABEL_STYLE: CSSProperties = { fontSize: 12, fontWeight: 500 }
+const CHOICE_LABEL_STYLE: CSSProperties = { fontSize: 13.5, fontWeight: 700 }
 const CHOICE_HINT_STYLE: CSSProperties = { fontSize: 11, color: 'var(--ls-ink-3)', lineHeight: 1.5 }
 const PILL_ROW_STYLE: CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 2 }
 const TOGGLE_INFO_STYLE: CSSProperties = {

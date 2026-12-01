@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react'
 
-import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Menu, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 
 import type { RisImportBatchSummary, RisImportIssue, RisImportMetadata, RisImportReport } from '../search/types'
 import { importRisFile, listRisBatches } from './api'
@@ -24,19 +24,31 @@ function readFile(file: File): Promise<string> {
   })
 }
 
-export function RisTools({ t, taskId, onCommitted }: {
+export function RisTools({ t, taskId, onCommitted, onSupplement }: {
   t: Translate
   taskId: string
   onCommitted(): void
+  onSupplement(): void
 }): ReactElement {
   const [modal, setModal] = useState<'import' | 'batches' | null>(null)
+  const [menuOpen, setMenuOpen] = useState(false)
   const close = () => setModal(null)
   return (
     <>
-      <div style={{ ...BUTTONS_STYLE, justifyContent: 'flex-start' }}>
-        <Button className="ls-btn ls-btn-ghost" type="button" variant="outline" size="sm" onClick={() => setModal('import')}>{t('ris.open')}</Button>
-        <Button className="ls-btn ls-btn-ghost" type="button" variant="outline" size="sm" onClick={() => setModal('batches')}>{t('ris.batches')}</Button>
-      </div>
+      <Menu open={menuOpen} portal align="end" onClose={() => setMenuOpen(false)}
+        anchor={<Button className="ls-btn ls-btn-ghost" type="button" variant="outline" size="sm"
+          aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((value) => !value)}>{t('results.addLiterature')} ▾</Button>}
+        items={[
+          { id: 'import', label: t('ris.open') },
+          { id: 'supplement', label: t('supplement.add') },
+          { type: 'separator', id: 'history-divider' },
+          { id: 'batches', label: t('ris.batches') },
+        ]}
+        onSelect={(id) => {
+          setMenuOpen(false)
+          if (id === 'supplement') onSupplement()
+          else if (id === 'import' || id === 'batches') setModal(id)
+        }} />
       {modal === 'import' && <ImportDialog t={t} taskId={taskId} onClose={close} onCommitted={onCommitted} />}
       {modal === 'batches' && <BatchDialog t={t} taskId={taskId} onClose={close} />}
     </>
@@ -98,7 +110,7 @@ function ImportDialog({ t, taskId, onClose, onCommitted }: {
   const canConfirm = preview !== null && preview.added + preview.matched > 0
   const title = t(preview?.alreadyImported ? 'ris.existing' : committed ? 'ris.complete' : 'ris.open')
   return (
-    <Modal open headless={done} title={title} onClose={() => { if (!busy && !done) onClose() }}>
+    <Modal open headless={done} title={title} contentClassName="ls-root" onClose={() => { if (!busy && !done) onClose() }}>
       <form
         style={done ? { ...FORM_STYLE, padding: '14px 18px 16px' } : FORM_STYLE}
         onSubmit={(event) => {
@@ -107,7 +119,7 @@ function ImportDialog({ t, taskId, onClose, onCommitted }: {
           else void submit(preview !== null)
         }}
       >
-        {done && <h2 style={{ margin: 0, fontSize: 17 }}>{title}</h2>}
+        {done && <h2 style={{ margin: 0 }}>{title}</h2>}
         <div style={{ ...FORM_STYLE, ...SCROLL_STYLE }}>
           {!done && <>
             <p style={{ ...statusStyle, margin: 0 }}>{t('ris.taskScope')}</p>
@@ -191,7 +203,7 @@ function BatchDialog({ t, taskId, onClose }: { t: Translate; taskId: string; onC
     return () => controller.abort()
   }, [taskId])
   return (
-    <Modal open title={t('ris.batches')} onClose={onClose}>
+    <Modal open title={t('ris.batches')} contentClassName="ls-root" onClose={onClose}>
       <div style={FORM_STYLE}>
         <div style={{ ...FORM_STYLE, ...SCROLL_STYLE }}>
           {error ? <p role="alert" style={{ margin: 0 }}>{error}</p> :

@@ -362,8 +362,8 @@ const queryListStyle = {
 } as const
 
 const sectionTitleStyle = {
-  fontSize: 13.5,
-  fontWeight: 500,
+  fontSize: 15,
+  fontWeight: 700,
   color: 'var(--ls-ink-1)',
   margin: '10px 0 8px',
 } as const
@@ -385,7 +385,7 @@ const historyRowStyle = {
 
 const historyTitleStyle = {
   ...titleStyle,
-  fontSize: 13,
+  fontSize: 14.5,
   textAlign: 'left',
   padding: 0,
   border: 'none',

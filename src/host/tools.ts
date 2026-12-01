@@ -164,18 +164,10 @@ const TEXT_OUTPUT = {
 }
 
 const RESEARCH_PROPERTIES = {
-  collectionMode: { type: 'string', enum: ['preview', 'continuous'], description: 'preview 快速预览（默认）；continuous 按预算连续收集。仅在用户明确要求连续收集/尽量取全时选择 continuous。' },
+  collectionMode: { type: 'string', enum: ['preview', 'continuous'], description: 'preview 快速预览（默认）：每个「检索式 × 数据源」只取首页；continuous 连续收集：按篇数上限与页数预算逐页收集，可续取。仅在用户明确要求连续收集/尽量取全时选择 continuous。' },
   collectionLimit: { type: 'integer', minimum: 1, maximum: 50000, description: '本轮在线检索最多保存篇数，缺省用插件设置。' },
   pageBudget: { type: 'integer', minimum: 1, maximum: 1000, description: '一次连续收集最多请求的逻辑页数（所有来源合计），缺省 100，可暂停后续取。' },
-  reproduction: {
-    type: ['object', 'null'], description: '可选原研究条件。未知留空，不得编造；null 关闭复现对照。',
-    properties: {
-      reference: { type: 'string' }, databases: { type: 'array', items: { type: 'string' }, maxItems: 30 },
-      platform: { type: 'string' }, searchDate: { type: 'string', description: '原研究检索日期 YYYY-MM-DD' },
-      dateFrom: { type: 'string' }, dateTo: { type: 'string' }, language: { type: 'string' },
-      types: { type: 'string' }, query: { type: 'string' }, expectedDeduped: { type: 'integer', minimum: 0 },
-    }, additionalProperties: false,
-  },
+
 } as const
 
 const SEARCH_PARAMETERS = {

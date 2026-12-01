@@ -169,6 +169,7 @@ export function TaskListDialog({
       onClose={onClose}
       title={t('taskList.title')}
       description={t('taskList.desc')}
+      contentClassName="ls-root"
       footer={
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           <span style={statusStyle}>{tpl(t('taskList.count'), { n: tasks.length })}</span>

@@ -90,7 +90,8 @@ const HEAD_STYLE: CSSProperties = {
   justifyContent: 'space-between',
   gap: 8,
   padding: '3px 8px',
-  fontSize: 11,
+  fontSize: 13.5,
+  fontWeight: 700,
   background: 'var(--ls-surface-2)',
 }
 const CLOSE_STYLE: CSSProperties = {

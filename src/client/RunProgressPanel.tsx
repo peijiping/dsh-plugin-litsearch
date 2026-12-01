@@ -60,7 +60,7 @@ export function RunProgressPanel({ t, steps, expanded = false }: Props): ReactEl
       style={{ ...PANEL_STYLE, ...(expanded ? { maxWidth: 'none', boxSizing: 'border-box' } as const : {}) }} role="status" aria-live="polite">
       <div style={HEAD_STYLE}>
         <span>{t('task.progress.title')}</span>
-        <span>{tpl(t('task.progress.count'), { done: finished, total })}</span>
+        <span>{tpl(t(total > 0 && finished === total ? 'task.progress.ended' : 'task.progress.count'), { done: finished, total })}</span>
       </div>
       <div style={BAR_TRACK_STYLE}>
         <div style={{ ...BAR_FILL_STYLE, width: `${percent}%` }} />
@@ -178,8 +178,8 @@ const HEAD_STYLE: CSSProperties = {
   alignItems: 'center',
   justifyContent: 'space-between',
   gap: 8,
-  fontWeight: 500,
-  fontSize: 11.5,
+  fontWeight: 700,
+  fontSize: 13.5,
   color: 'var(--ls-accent-ink)',
 }
 
@@ -209,8 +209,8 @@ const GROUP_TITLE_STYLE: CSSProperties = {
   display: 'flex',
   alignItems: 'center',
   gap: 5,
-  fontWeight: 500,
-  fontSize: 11.5,
+  fontWeight: 700,
+  fontSize: 13.5,
   color: 'inherit',
 }
 

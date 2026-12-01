@@ -136,8 +136,9 @@ const GROUP_STYLE: CSSProperties = {
 const TYPE_STYLE: CSSProperties = {
   flex: '0 0 auto',
   minWidth: 48,
-  fontWeight: 500,
-  color: 'var(--ls-ink-2)',
+  fontSize: 13.5,
+  fontWeight: 700,
+  color: 'var(--ls-ink-1)',
   lineHeight: '18px',
 }
 const CHIPS_STYLE: CSSProperties = {

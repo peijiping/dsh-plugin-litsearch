@@ -1195,8 +1195,8 @@ const SECTION_HEAD_STYLE: CSSProperties = {
   display: 'flex',
   alignItems: 'center',
   gap: 6,
-  fontSize: 12.5,
-  fontWeight: 500,
+  fontSize: 15,
+  fontWeight: 700,
   opacity: 0.9,
   margin: '0 0 6px',
 }
@@ -1226,8 +1226,9 @@ const SUB_HEAD_STYLE: CSSProperties = {
   alignItems: 'baseline',
   gap: 6,
   margin: '9px 0 3px',
-  fontSize: 10.5,
-  opacity: 0.75,
+  fontSize: 13,
+  fontWeight: 700,
+  opacity: 0.85,
 }
 const SUB_TOTAL_STYLE: CSSProperties = { fontSize: 10, opacity: 0.75 }
 

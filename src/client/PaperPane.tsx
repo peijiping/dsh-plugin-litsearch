@@ -742,7 +742,8 @@ const HTML_ANCHOR_STYLE: CSSProperties = { scrollMarginTop: 8 }
 /** 独立论文页是整页主视图，标题比结果卡片再大一级。 */
 const PAPER_TITLE_STYLE: CSSProperties = {
   ...titleStyle,
-  fontSize: 16,
+  fontSize: 18,
+  fontWeight: 700,
   lineHeight: 1.5,
 }
 
@@ -781,8 +782,8 @@ const SECTION_STYLE: CSSProperties = {
 }
 
 const HEAD_STYLE: CSSProperties = {
-  fontSize: 13.5,
-  fontWeight: 500,
+  fontSize: 15,
+  fontWeight: 700,
   color: 'var(--ls-ink-1)',
   margin: 0,
 }
@@ -808,8 +809,9 @@ const ID_ROW_STYLE: CSSProperties = {
 }
 
 const ID_LABEL_STYLE: CSSProperties = {
-  fontSize: 11,
-  color: 'var(--ls-ink-3)',
+  fontSize: 13.5,
+  fontWeight: 700,
+  color: 'var(--ls-ink-2)',
 }
 
 const ID_VALUE_STYLE: CSSProperties = {

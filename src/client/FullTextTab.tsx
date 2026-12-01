@@ -678,8 +678,8 @@ const ROW_HEAD_STYLE: CSSProperties = {
   flexWrap: 'wrap',
   gap: 8,
   marginTop: 4,
-  fontSize: 13,
-  fontWeight: 500,
+  fontSize: 15,
+  fontWeight: 700,
   color: 'var(--ls-ink-1)',
 }
 const ROW_HEAD_LEFT_STYLE: CSSProperties = {
@@ -760,10 +760,10 @@ const DIALOG_FIELD_STYLE: CSSProperties = {
   minWidth: 0,
 }
 const DIALOG_LABEL_STYLE: CSSProperties = {
-  fontSize: 11.5,
-  fontWeight: 400,
+  fontSize: 13.5,
+  fontWeight: 700,
   lineHeight: 1.5,
-  color: 'var(--ls-ink-2)',
+  color: 'var(--ls-ink-1)',
 }
 const DIALOG_PILL_ROW_STYLE: CSSProperties = {
   display: 'flex',
@@ -825,8 +825,8 @@ const ROW_MAIN_STYLE: CSSProperties = {
   minWidth: 0,
 }
 const ROW_TITLE_STYLE: CSSProperties = {
-  fontSize: 12.5,
-  fontWeight: 500,
+  fontSize: 14,
+  fontWeight: 700,
   lineHeight: 1.5,
   color: 'var(--ls-ink-1)',
   textDecoration: 'none',
