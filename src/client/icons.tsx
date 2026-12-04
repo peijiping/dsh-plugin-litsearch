@@ -65,6 +65,16 @@ const svgProps = {
   'aria-hidden': true,
 } as const
 
+/** 翻译：语言转换与字母 A。 */
+export function TranslateIcon(): ReactElement {
+  return (
+    <svg {...svgProps}>
+      <path d="M3 5h12M9 3v2M12 5c-1 6-4 9-8 11M5 8c1.5 3 4 5.5 7 7" />
+      <path d="m13 21 4-10 4 10M14.2 18h5.6" />
+    </svg>
+  )
+}
+
 /** 历史时间轴：回拨箭头 + 表盘。 */
 export function HistoryIcon(): ReactElement {
   return (

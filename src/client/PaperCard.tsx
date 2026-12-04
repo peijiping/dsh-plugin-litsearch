@@ -492,7 +492,7 @@ const INSERT_BUTTON_STYLE: CSSProperties = {
   flexShrink: 0,
 }
 
-/** 「原 / 译」：靠右吸附，单字宽，避免把筛读与分组挤走。 */
+/** 「原 / 译」：图标配单字，靠右吸附且不压缩。 */
 const TRANSLATE_BUTTON_STYLE: CSSProperties = {
   ...actionButtonStyle,
   marginLeft: 'auto',

@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dsh-plugin-litsearch · npm 每日下载趋势</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --card: #ffffff;
+    --border: #e5e7eb;
+    --text: #111827;
+    --muted: #6b7280;
+    --accent: #2563eb;
+    --accent-soft: #dbeafe;
+    --cum: #d97706;
+    --pill: #eef2ff;
+    --pill-border: #c7d2fe;
+    --pill-text: #3730a3;
+    --latest: #16a34a;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+      "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .page { max-width: 1660px; margin: 0 auto; padding: 32px 28px 56px; }
+  header h1 {
+    font-size: 22px;
+    font-weight: 650;
+    margin: 0 0 6px;
+    letter-spacing: -0.01em;
+  }
+  header p { margin: 0; color: var(--muted); font-size: 13px; }
+  header code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    background: #eceef2;
+    border-radius: 4px;
+    padding: 1px 5px;
+    font-size: 12px;
+  }
+
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px;
+    margin: 24px 0 18px;
+  }
+  .stat {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+  }
+  .stat .k { color: var(--muted); font-size: 12px; }
+  .stat .v {
+    font-size: 24px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    margin-top: 4px;
+    font-variant-numeric: tabular-nums;
+  }
+  .stat .s { color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+  .stat.accent .v { color: var(--accent); }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px 18px 12px;
+    position: relative;
+  }
+  .card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 8px;
+    padding: 0 2px;
+  }
+  .card-head h2 { font-size: 14px; font-weight: 600; margin: 0; }
+  .legend { display: flex; gap: 16px; align-items: center; color: var(--muted); font-size: 12px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .swatch { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
+  .swatch.line { background: var(--accent); }
+  .swatch.cum { background: var(--cum); }
+  .swatch.rel { background: #cbd5e1; }
+  .toggle {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--muted);
+    cursor: pointer;
+    user-select: none;
+  }
+  .toggle input { accent-color: var(--accent); cursor: pointer; margin: 0; }
+
+  .scroll {
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-bottom: 6px;
+  }
+  .scroll::-webkit-scrollbar { height: 10px; }
+  .scroll::-webkit-scrollbar-track { background: #f1f3f6; border-radius: 6px; }
+  .scroll::-webkit-scrollbar-thumb { background: #c3c9d4; border-radius: 6px; }
+  .scroll::-webkit-scrollbar-thumb:hover { background: #a8b0bd; }
+
+  svg { display: block; }
+  .grid-line { stroke: #eef0f3; stroke-width: 1; }
+  .axis-text {
+    font-size: 10.5px;
+    fill: #9aa2af;
+    font-variant-numeric: tabular-nums;
+  }
+  .axis-label { font-size: 11px; fill: #6b7280; }
+  .rel-line { stroke: #d3d9e2; stroke-width: 1; stroke-dasharray: 3 4; }
+  .pill { fill: var(--pill); stroke: var(--pill-border); stroke-width: 1; }
+  .pill.latest { fill: #dcfce7; stroke: #86efac; }
+  .pill-text {
+    font-size: 9.5px;
+    fill: var(--pill-text);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    text-anchor: middle;
+    dominant-baseline: middle;
+  }
+  .pill-text.latest { fill: #15803d; }
+  .band-label { font-size: 10.5px; fill: #9aa2af; }
+  .hover-guide { stroke: #94a3b8; stroke-width: 1; stroke-dasharray: 4 3; }
+  .dot { fill: #ffffff; stroke: var(--accent); stroke-width: 2; }
+  .dot.active { fill: var(--accent); r: 5; }
+  .bar { cursor: pointer; }
+
+  .tooltip {
+    position: absolute;
+    pointer-events: none;
+    background: rgba(17, 24, 39, 0.94);
+    color: #f9fafb;
+    border-radius: 8px;
+    padding: 9px 11px;
+    font-size: 12px;
+    line-height: 1.45;
+    min-width: 132px;
+    opacity: 0;
+    transform: translate(-50%, -100%);
+    transition: opacity 0.1s ease;
+    z-index: 10;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+    white-space: nowrap;
+  }
+  .tooltip.show { opacity: 1; }
+  .tooltip .tt-date { font-weight: 600; margin-bottom: 4px; }
+  .tooltip .tt-row { display: flex; justify-content: space-between; gap: 14px; color: #cbd5e1; }
+  .tooltip .tt-row b { color: #fff; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .tooltip .tt-rel {
+    margin-top: 5px;
+    padding-top: 5px;
+    border-top: 1px solid rgba(255, 255, 255, 0.15);
+    color: #93c5fd;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+  }
+
+  .notes { margin-top: 14px; color: var(--muted); font-size: 12px; padding: 0 4px; }
+  .notes p { margin: 4px 0; }
+  .notes code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    background: #eceef2;
+    border-radius: 3px;
+    padding: 0 4px;
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <h1>dsh-plugin-litsearch · npm 每日下载量</h1>
+    <p>数据来源 <code>api.npmjs.org/downloads/range</code> 与 npm registry · 时间为 UTC+8 · 抓取于 2026-12-02</p>
+  </header>
+
+  <section class="stats" id="stats"></section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>每日下载量</h2>
+      <div class="legend">
+        <span><i class="swatch line"></i>每日下载</span>
+        <span><i class="swatch cum"></i>累计下载</span>
+        <span><i class="swatch rel"></i>版本发布</span>
+      </div>
+      <label class="toggle">
+        <input type="checkbox" id="cumToggle"> 显示累计曲线
+      </label>
+    </div>
+    <div class="scroll" id="scroll">
+      <svg id="chart" width="1556" height="468" role="img" aria-label="npm 每日下载量曲线图"></svg>
+    </div>
+    <div class="tooltip" id="tooltip"></div>
+  </section>
+
+  <div class="notes">
+    <p>· 0.8.0 于 2026-12-01 20:55 发布，npm 统计存在约 1 天延迟，12-01 与 12-02 的下载数暂按 0 展示，后续会回填。</p>
+    <p>· 上方标签为当日发布的版本号，同一天多个版本按发布顺序自上而下排列；悬停任意日期可查看当日数据。</p>
+  </div>
+</div>
+
+<script>
+  // 每日下载量（UTC+8 自然日）
+  const days = [
+    "2026-11-11", "2026-11-12", "2026-11-13", "2026-11-14", "2026-11-15",
+    "2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20",
+    "2026-11-21", "2026-11-22", "2026-11-23", "2026-11-24", "2026-11-25",
+    "2026-11-26", "2026-11-27", "2026-11-28", "2026-11-29", "2026-11-30",
+    "2026-12-01"
+  ];
+  const downloads = [
+    488, 39, 168, 377, 192,
+    180, 254, 195, 559, 558,
+    132, 89, 91, 55, 48,
+    404, 743, 146, 293, 90,
+    0
+  ];
+
+  // 版本发布（UTC+8）
+  const releases = [
+    { v: "0.0.0-stage", d: "2026-11-11", t: "09:18" },
+    { v: "0.1.0", d: "2026-11-11", t: "09:20" },
+    { v: "0.2.0", d: "2026-11-11", t: "17:16" },
+    { v: "0.3.0", d: "2026-11-13", t: "17:31" },
+    { v: "0.3.5", d: "2026-11-14", t: "19:34" },
+    { v: "0.4.0", d: "2026-11-14", t: "22:54" },
+    { v: "0.4.1", d: "2026-11-15", t: "22:19" },
+    { v: "0.4.2", d: "2026-11-16", t: "22:09" },
+    { v: "0.4.5", d: "2026-11-17", t: "16:39" },
+    { v: "0.4.6", d: "2026-11-17", t: "18:43" },
+    { v: "0.5.0", d: "2026-11-18", t: "19:02" },
+    { v: "0.5.1", d: "2026-11-19", t: "11:42" },
+    { v: "0.5.2", d: "2026-11-19", t: "15:32" },
+    { v: "0.5.3", d: "2026-11-19", t: "18:27" },
+    { v: "0.5.5", d: "2026-11-19", t: "22:11" },
+    { v: "0.5.6", d: "2026-11-20", t: "10:59" },
+    { v: "0.5.7", d: "2026-11-20", t: "11:37" },
+    { v: "0.5.8", d: "2026-11-20", t: "14:49" },
+    { v: "0.6.0", d: "2026-11-26", t: "13:58" },
+    { v: "0.6.5", d: "2026-11-26", t: "17:15" },
+    { v: "0.6.7", d: "2026-11-27", t: "09:01" },
+    { v: "0.7.0", d: "2026-11-27", t: "13:56" },
+    { v: "0.7.1", d: "2026-11-27", t: "15:30" },
+    { v: "0.7.5", d: "2026-11-27", t: "23:34" },
+    { v: "0.7.8", d: "2026-11-29", t: "17:50" },
+    { v: "0.8.0", d: "2026-12-01", t: "20:55" }
+  ];
+
+  const total = downloads.reduce((a, b) => a + b, 0);
+  const activeDays = downloads.filter(n => n > 0).length;
+  const peak = Math.max(...downloads);
+  const peakDay = days[downloads.indexOf(peak)];
+  const latestVersion = releases[releases.length - 1].v;
+
+  // ---------- 顶部数据卡 ----------
+  const stats = [
+    { k: "总下载量", v: total.toLocaleString(), s: "自 2026-11-11 首发累计", accent: true },
+    { k: "统计区间", v: days.length + " 天", s: days[0].slice(5) + " ~ " + days[days.length - 1].slice(5) },
+    { k: "有下载天数", v: activeDays + " 天", s: "其余为 0 或统计延迟" },
+    { k: "日均下载", v: Math.round(total / activeDays).toLocaleString(), s: "按有下载的天数计" },
+    { k: "单日峰值", v: peak.toLocaleString(), s: peakDay.slice(5) + "（0.7.x 连发日）" },
+    { k: "发布版本", v: releases.length + " 个", s: "最新 " + latestVersion }
+  ];
+  document.getElementById("stats").innerHTML = stats.map(s =>
+    '<div class="stat' + (s.accent ? " accent" : "") + '">' +
+      '<div class="k">' + s.k + '</div>' +
+      '<div class="v">' + s.v + '</div>' +
+      '<div class="s">' + s.s + '</div>' +
+    '</div>'
+  ).join("");
+
+  // ---------- 图表 ----------
+  const svg = document.getElementById("chart");
+  const NS = "http://www.w3.org/2000/svg";
+  const PAD = { left: 56, right: 30, top: 112, bottom: 54 };
+  const COL = 72;
+  const plotH = 292;
+  const plotTop = PAD.top;
+  const plotBottom = plotTop + plotH;
+  const W = svg.getAttribute("width");
+
+  const x = i => PAD.left + i * COL + COL / 2;
+
+  // 累计
+  const cumulative = [];
+  downloads.reduce((acc, n, i) => (cumulative[i] = acc + n), 0);
+
+  const niceMax = Math.ceil(peak / 200) * 200;
+  const tickStep = niceMax / 4;
+  const y = v => plotBottom - (v / niceMax) * plotH;
+
+  function el(tag, attrs, text) {
+    const n = document.createElementNS(NS, tag);
+    for (const k in attrs) n.setAttribute(k, attrs[k]);
+    if (text !== undefined) n.textContent = text;
+    return n;
+  }
+
+  // 背景横向网格 + 左轴
+  const gridG = el("g", {});
+  for (let v = 0; v <= niceMax; v += tickStep) {
+    gridG.appendChild(el("line", {
+      x1: PAD.left - 8, x2: W - PAD.right + 8,
+      y1: y(v), y2: y(v), class: "grid-line"
+    }));
+    gridG.appendChild(el("text", {
+      x: PAD.left - 14, y: y(v) + 3.5, class: "axis-text", "text-anchor": "end"
+    }, v.toLocaleString()));
+  }
+  gridG.appendChild(el("text", {
+    x: PAD.left - 14, y: plotTop - 14, class: "band-label", "text-anchor": "end"
+  }, "次/日"));
+  svg.appendChild(gridG);
+
+  // 版本发布：竖线 + 顶部标签
+  const relByDay = {};
+  releases.forEach(r => (relByDay[r.d] = relByDay[r.d] || []).push(r));
+
+  const relG = el("g", {});
+  days.forEach((d, i) => {
+    const list = relByDay[d];
+    if (!list) return;
+    relG.appendChild(el("line", {
+      x1: x(i), x2: x(i), y1: plotTop - 4, y2: plotBottom,
+      class: "rel-line"
+    }));
+    list.forEach((r, j) => {
+      const isLatest = r.v === latestVersion;
+      const py = plotTop - 22 - j * 18;
+      const w = 50, h = 14;
+      relG.appendChild(el("rect", {
+        x: x(i) - w / 2, y: py - h / 2, width: w, height: h,
+        rx: 4, class: "pill" + (isLatest ? " latest" : "")
+      }));
+      relG.appendChild(el("text", {
+        x: x(i), y: py + 0.5, class: "pill-text" + (isLatest ? " latest" : "")
+      }, r.v));
+    });
+  });
+  svg.appendChild(relG);
+
+  // 面积 + 折线
+  const areaId = "grad-area";
+  const defs = el("defs", {});
+  const grad = el("linearGradient", { id: areaId, x1: 0, y1: 0, x2: 0, y2: 1 });
+  grad.appendChild(el("stop", { offset: "0%", "stop-color": "#2563eb", "stop-opacity": "0.20" }));
+  grad.appendChild(el("stop", { offset: "100%", "stop-color": "#2563eb", "stop-opacity": "0.01" }));
+  defs.appendChild(grad);
+  svg.appendChild(defs);
+
+  const linePath = days.map((_, i) => (i ? "L" : "M") + x(i) + " " + y(downloads[i])).join(" ");
+  const areaPath = linePath + " L" + x(days.length - 1) + " " + plotBottom + " L" + x(0) + " " + plotBottom + " Z";
+
+  svg.appendChild(el("path", { d: areaPath, fill: "url(#" + areaId + ")", stroke: "none" }));
+  const dailyLine = el("path", {
+    d: linePath, fill: "none", stroke: "#2563eb", "stroke-width": 2.2,
+    "stroke-linejoin": "round", "stroke-linecap": "round"
+  });
+  svg.appendChild(dailyLine);
+
+  // 累计曲线（默认隐藏）
+  const cumMax = Math.ceil(cumulative[cumulative.length - 1] / 1500) * 1500;
+  const yCum = v => plotBottom - (v / cumMax) * plotH;
+  const cumPath = days.map((_, i) => (i ? "L" : "M") + x(i) + " " + yCum(cumulative[i])).join(" ");
+  const cumLine = el("path", {
+    d: cumPath, fill: "none", stroke: "#d97706", "stroke-width": 2,
+    "stroke-dasharray": "5 4", "stroke-linejoin": "round", display: "none"
+  });
+  svg.appendChild(cumLine);
+
+  // 右轴（累计）
+  const rightAxis = el("g", { display: "none" });
+  for (let v = 0; v <= cumMax; v += cumMax / 4) {
+    rightAxis.appendChild(el("text", {
+      x: W - PAD.right + 8, y: yCum(v) + 3.5, class: "axis-text", "text-anchor": "start"
+    }, v.toLocaleString()));
+  }
+  svg.appendChild(rightAxis);
+
+  // 数据点
+  const dots = days.map((d, i) => {
+    const c = el("circle", { cx: x(i), cy: y(downloads[i]), r: 3, class: "dot" });
+    svg.appendChild(c);
+    return c;
+  });
+
+  // X 轴日期
+  const xAxis = el("g", {});
+  days.forEach((d, i) => {
+    xAxis.appendChild(el("text", {
+      x: x(i), y: plotBottom + 20, class: "axis-text", "text-anchor": "middle"
+    }, d.slice(5)));
+    const isRelease = !!relByDay[d];
+    xAxis.appendChild(el("text", {
+      x: x(i), y: plotBottom + 36, class: "axis-text", "text-anchor": "middle",
+      fill: isRelease ? "#6b7280" : "#c6ccd6"
+    }, isRelease ? "发版" : ""));
+  });
+  svg.appendChild(xAxis);
+
+  // 悬停交互
+  const tooltip = document.getElementById("tooltip");
+  const card = svg.closest(".card");
+  const guide = el("line", { class: "hover-guide", x1: 0, x2: 0, y1: plotTop - 4, y2: plotBottom, opacity: 0 });
+  svg.appendChild(guide);
+
+  const hoverLayer = el("g", {});
+  days.forEach((d, i) => {
+    const rect = el("rect", {
+      x: x(i) - COL / 2, y: plotTop - 26, width: COL, height: plotBottom - plotTop + 26,
+      fill: "transparent", class: "bar"
+    });
+    rect.addEventListener("mouseenter", () => showTip(i));
+    rect.addEventListener("mousemove", e => moveTip(e));
+    rect.addEventListener("mouseleave", hideTip);
+    hoverLayer.appendChild(rect);
+  });
+  svg.appendChild(hoverLayer);
+
+  let activeIdx = -1;
+  function showTip(i) {
+    if (activeIdx >= 0 && dots[activeIdx]) dots[activeIdx].classList.remove("active");
+    activeIdx = i;
+    dots[i].classList.add("active");
+    guide.setAttribute("x1", x(i));
+    guide.setAttribute("x2", x(i));
+    guide.setAttribute("opacity", 1);
+
+    const list = relByDay[days[i]] || [];
+    tooltip.innerHTML =
+      '<div class="tt-date">' + days[i] + '</div>' +
+      '<div class="tt-row"><span>当日下载</span><b>' + downloads[i].toLocaleString() + '</b></div>' +
+      '<div class="tt-row"><span>累计下载</span><b>' + cumulative[i].toLocaleString() + '</b></div>' +
+      (list.length
+        ? '<div class="tt-rel">发布 ' + list.map(r => r.v + " " + r.t).join("<br>发布 ") + '</div>'
+        : "");
+    tooltip.classList.add("show");
+  }
+  function moveTip(e) {
+    const r = card.getBoundingClientRect();
+    tooltip.style.left = (e.clientX - r.left) + "px";
+    tooltip.style.top = (e.clientY - r.top - 12) + "px";
+  }
+  function hideTip() {
+    if (activeIdx >= 0 && dots[activeIdx]) dots[activeIdx].classList.remove("active");
+    activeIdx = -1;
+    guide.setAttribute("opacity", 0);
+    tooltip.classList.remove("show");
+  }
+
+  // 累计曲线开关
+  document.getElementById("cumToggle").addEventListener("change", e => {
+    const on = e.target.checked;
+    cumLine.setAttribute("display", on ? "inline" : "none");
+    rightAxis.setAttribute("display", on ? "inline" : "none");
+  });
+</script>
+</body>
+</html>

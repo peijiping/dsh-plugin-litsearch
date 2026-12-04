@@ -7,7 +7,7 @@
 
 import type { CSSProperties, ReactElement } from 'react'
 
-import { SpinnerIcon } from './icons'
+import { SpinnerIcon, TranslateIcon } from './icons'
 import { tpl, type Translate } from './locales'
 import type { TranslationState } from './useTranslation'
 
@@ -36,7 +36,12 @@ export function TranslationButton({ t, state, className, style }: Props): ReactE
       disabled={state.busy}
       onClick={state.toggle}
     >
-      {state.busy ? <SpinnerIcon /> : state.on ? t('result.showOriginal') : t('result.translate')}
+      {state.busy ? <SpinnerIcon /> : (
+        <>
+          <TranslateIcon />
+          {state.on ? t('result.showOriginal') : t('result.translate')}
+        </>
+      )}
     </button>
   )
 }
