@@ -968,6 +968,8 @@ export function TaskPane({
   // 右栏：当前轮次的进度 / 结果与提醒。
   const rounds = detail.rounds ?? []
   const currentRound = rounds.find((round) => round.id === activeRoundId) ?? rounds.at(-1)
+  const collectionModeLabel = t((currentRound?.conditions ?? detail.conditions).collectionMode === 'continuous'
+    ? 'research.continuous' : 'research.preview')
   const currentRoundNo = currentRound?.index ?? roundCount
   const roundLine = active
     ? currentRoundNo > 0
@@ -1102,6 +1104,9 @@ export function TaskPane({
               : detail.conditions.yearTo === undefined
                 ? tpl(t('condition.year.from'), { n: detail.conditions.yearFrom })
                 : tpl(t('condition.year.range'), { from: detail.conditions.yearFrom, to: detail.conditions.yearTo })}</span>
+          <span className="ls-task-collection-mode" title={`${t('research.mode')}：${collectionModeLabel}`}>
+            {collectionModeLabel}
+          </span>
           <Button className="ls-btn ls-btn-ghost ls-btn-compact" type="button" variant="outline" size="sm"
             disabled={active} onClick={() => setEditingConditions(true)}>{t('condition.edit')}</Button>
         </div>

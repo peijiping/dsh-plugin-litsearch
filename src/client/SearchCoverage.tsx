@@ -75,7 +75,7 @@ export function SearchCoverage({ detail, active, t, open, onOpenChange, onEditCo
         {active ? <Button className="ls-btn ls-btn-ghost ls-btn-compact" type="button" size="sm" variant="outline"
           disabled={busy} onClick={() => void act('cancel')}>{t('coverage.pause')}</Button> : limitReached ?
           <Button className="ls-btn ls-btn-compact" type="button" size="sm" variant="primary" disabled={busy} onClick={onEditConditions}>{t('coverage.adjustLimit')}</Button> :
-          resumable && <Button className="ls-btn ls-btn-ghost ls-btn-compact" type="button" size="sm" variant="outline" disabled={busy} onClick={() => void act('collect')}>{t('coverage.continue')}</Button>}
+          resumable && <Button className="ls-btn ls-btn-ghost ls-btn-compact" type="button" size="sm" variant="outline" title={t('coverage.continueHint')} disabled={busy} onClick={() => void act('collect')}>{t('coverage.continue')}</Button>}
         <Button className="ls-btn ls-btn-ghost ls-btn-compact" type="button" size="sm" variant="outline"
           aria-haspopup="dialog" onClick={() => onOpenChange(true)}>{t('coverage.details')}</Button>
       </div>

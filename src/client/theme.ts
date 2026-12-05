@@ -548,6 +548,13 @@ export const THEME_CSS = `
   color: var(--ls-ink-2);
 }
 .ls-task-condition-line > span { overflow-wrap: anywhere; }
+.ls-task-collection-mode {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--ls-accent-soft);
+  color: var(--ls-accent-ink);
+  white-space: nowrap;
+}
 .ls-search-status {
   display: flex;
   align-items: center;
