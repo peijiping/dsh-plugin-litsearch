@@ -91,10 +91,12 @@ export function QueryEditor({
   }
 
   return (
-    <div style={draft.enabled ? queryCardStyle : disabledQueryCardStyle}>
-      <div style={queryHeadStyle}>
+    <div className="ls-query-editor" style={draft.enabled ? queryCardStyle : disabledQueryCardStyle}>
+      <div className="ls-query-head" style={queryHeadStyle}>
+        <span className="ls-query-number" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
         <button
           type="button"
+          className="ls-query-enable"
           style={{ ...enableButtonStyle, color: draft.enabled ? ACCENT : 'inherit' }}
           title={t(draft.enabled ? 'search.disableQuery' : 'search.enableQuery')}
           aria-label={t(draft.enabled ? 'search.disableQuery' : 'search.enableQuery')}
@@ -103,8 +105,8 @@ export function QueryEditor({
         >
           {draft.enabled ? '●' : '○'}
         </button>
-        <span style={nameLabelStyle}>{t('search.nameLabel')}</span>
-        <Input className="ls-input"
+        <span className="ls-query-name-label" style={nameLabelStyle}>{t('search.nameLabel')}</span>
+        <Input className="ls-input ls-query-name"
           value={draft.name}
           placeholder={t('search.namePlaceholder')}
           aria-label={t('search.namePlaceholder')}
@@ -113,6 +115,7 @@ export function QueryEditor({
         />
         <button
           type="button"
+          className="ls-query-override ls-dialog-action"
           style={{ ...linkButtonStyle, flexShrink: 0, whiteSpace: 'nowrap' }}
           title={t('search.perSourceHint')}
           aria-expanded={showOverrides}
@@ -125,6 +128,7 @@ export function QueryEditor({
         {canRemove && (
           <button
             type="button"
+            className="ls-query-remove ls-dialog-action ls-dialog-danger"
             style={{ ...linkButtonStyle, whiteSpace: 'nowrap', flexShrink: 0 }}
             title={t('search.removeQuery')}
             aria-label={t('search.removeQuery')}
@@ -134,7 +138,7 @@ export function QueryEditor({
           </button>
         )}
       </div>
-      <Input className="ls-input"
+      <Input className="ls-input ls-query-text"
         value={draft.text}
         placeholder={
           index === 0
@@ -185,10 +189,10 @@ export function QueryEditor({
 const queryCardStyle: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
-  gap: 5,
-  padding: '7px 8px',
+  gap: 12,
+  padding: '16px',
   border: '1px solid var(--ls-line)',
-  borderRadius: 7,
+  borderRadius: 10,
   minWidth: 0,
 }
 

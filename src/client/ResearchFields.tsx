@@ -26,7 +26,7 @@ export function ResearchFields({ value, onChange, t }: { value: ResearchOptions;
   return <div style={{ display: 'grid', gap: 8, fontSize: 12 }}>
     <div style={{ display: 'grid', gap: 6 }}>
       <span style={modeTitleStyle}>{t('research.mode')}</span>
-      <div style={{ display: 'grid', gap: 6 }} role="radiogroup" aria-label={t('research.mode')}>
+      <div className="ls-research-modes" role="radiogroup" aria-label={t('research.mode')}>
         <label style={modeOptionStyle(mode === 'preview')}>
           <input type="radio" name="dsh-litsearch-collection-mode" value="preview" checked={mode === 'preview'} onChange={() => onChange({ collectionMode: 'preview' })} />
           <span style={{ minWidth: 0 }}>

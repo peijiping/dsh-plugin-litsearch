@@ -115,7 +115,7 @@ function Section({ icon, label, value, children }: SectionProps): ReactElement {
 const BODY_STYLE: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
-  gap: 7,
+  gap: 12,
   minWidth: 0,
   flex: 1,
   minHeight: 0,
@@ -139,14 +139,14 @@ const ICON_STYLE: CSSProperties = {
 const SECTION_CONTENT_STYLE: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
-  gap: 1,
+  gap: 5,
   minWidth: 0,
   flex: 1,
 }
 
 const LABEL_STYLE: CSSProperties = {
   fontSize: 13,
-  fontWeight: 700,
+  fontWeight: 600,
   lineHeight: 1.3,
   opacity: 0.8,
 }
@@ -165,6 +165,9 @@ const QUERY_LIST_STYLE: CSSProperties = {
 }
 
 const QUERY_ROW_STYLE: CSSProperties = {
+  display: 'grid',
+  gap: 4,
+  padding: '6px 0',
   fontSize: 12,
   lineHeight: 1.45,
   wordBreak: 'break-word',
@@ -172,9 +175,9 @@ const QUERY_ROW_STYLE: CSSProperties = {
 
 const QUERY_NAME_STYLE: CSSProperties = {
   marginRight: 5,
-  fontSize: 11.5,
+  fontSize: 12,
   fontWeight: 500,
-  opacity: 0.6,
+  color: 'var(--ls-ink-2)',
 }
 
 const QUERY_TEXT_STYLE: CSSProperties = {
@@ -182,17 +185,17 @@ const QUERY_TEXT_STYLE: CSSProperties = {
 }
 
 const EXTRA_STYLE: CSSProperties = {
-  fontSize: 11,
+  fontSize: 12,
   lineHeight: 1.4,
-  opacity: 0.6,
+  color: 'var(--ls-ink-2)',
   wordBreak: 'break-word',
   paddingLeft: 21,
 }
 
 const FROM_STYLE: CSSProperties = {
-  fontSize: 11,
+  fontSize: 12,
   lineHeight: 1.4,
-  opacity: 0.55,
+  color: 'var(--ls-ink-2)',
   wordBreak: 'break-word',
   paddingTop: 2,
   borderTop: '1px solid var(--ls-line)',

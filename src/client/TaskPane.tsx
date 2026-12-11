@@ -1026,7 +1026,7 @@ export function TaskPane({
   return (
     <div className="ls-root ls-task-panel" style={TASK_PANEL_STYLE}>
       <NoticeBar t={t} />
-      <header style={HEADER_STYLE}>
+      <header className="ls-task-head" style={HEADER_STYLE}>
         <div style={HEADER_TOP_STYLE}>
           <div style={HEADER_LEAD_STYLE}>
             <div className="ls-page-title" style={HEADER_TITLE_STYLE}>
@@ -1036,7 +1036,7 @@ export function TaskPane({
               variant="outline"
               size="sm"
               type="button"
-              className="ls-btn ls-btn-ghost ls-btn-compact"
+              className="ls-btn ls-btn-quiet ls-task-switch"
               style={HEADER_BTN_STYLE}
               title={t('taskList.switch')}
               aria-label={t('taskList.switch')}
@@ -1044,25 +1044,13 @@ export function TaskPane({
             >
               <SwitchIcon />
             </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              type="button"
-              className="ls-btn ls-btn-ghost ls-btn-compact"
-              style={HEADER_BTN_STYLE}
-              title={t('task.insertToChatHint')}
-              onClick={insertTask}
-            >
-              <ChatIcon />
-              {t('task.insertToChat')}
-            </Button>
           </div>
-          <div style={HEADER_ACTIONS_STYLE}>
+          <div className="ls-task-actions" style={HEADER_ACTIONS_STYLE}>
             <Button
               variant="outline"
               size="sm"
               type="button"
-              className="ls-btn ls-btn-ghost ls-btn-compact"
+              className="ls-btn ls-btn-ghost"
               style={HEADER_BTN_STYLE}
               title={running ? t('task.running') : t('task.runQueryHint')}
               disabled={running}
@@ -1076,15 +1064,15 @@ export function TaskPane({
               {t('task.runQuery')}
             </Button>
             <Button variant="outline" size="sm" type="button" style={HEADER_BTN_STYLE}
-              className="ls-btn ls-btn-ghost ls-btn-compact" onClick={() => setShowSubmission(true)}>
+              className="ls-btn ls-btn-ghost" onClick={() => setShowSubmission(true)}>
               {t('submission.create')}
             </Button>
             <Button
               variant="outline"
               size="sm"
               type="button"
-              className="ls-btn ls-btn-ghost ls-btn-compact"
-              style={{ ...HEADER_BTN_STYLE, marginLeft: 'auto' }}
+              className="ls-btn ls-btn-ghost"
+              style={HEADER_BTN_STYLE}
               title={t('rounds.open')}
               onClick={() => setShowRounds(true)}
             >
@@ -1092,6 +1080,18 @@ export function TaskPane({
               {currentRoundNo > 0
                 ? tpl(t('task.roundsButton'), { round: currentRoundNo })
                 : t('rounds.open')}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              type="button"
+              className="ls-btn ls-btn-quiet"
+              style={HEADER_BTN_STYLE}
+              title={t('task.insertToChatHint')}
+              onClick={insertTask}
+            >
+              <ChatIcon />
+              {t('task.insertToChat')}
             </Button>
           </div>
         </div>
@@ -1107,7 +1107,7 @@ export function TaskPane({
           <span className="ls-task-collection-mode" title={`${t('research.mode')}：${collectionModeLabel}`}>
             {collectionModeLabel}
           </span>
-          <Button className="ls-btn ls-btn-ghost ls-btn-compact" type="button" variant="outline" size="sm"
+          <Button className="ls-btn ls-btn-text" type="button" variant="outline" size="sm"
             disabled={active} onClick={() => setEditingConditions(true)}>{t('condition.edit')}</Button>
         </div>
         <SearchCoverage key={detail.id} t={t} detail={detail} active={active}
@@ -1252,8 +1252,8 @@ export function TaskPane({
               <div style={statusStyle}>{t('task.draftEmpty')}</div>
             </>
           ) : (
-            <div style={COVERAGE_WRAP_STYLE}>
-              <div style={COVERAGE_ROW_STYLE}>
+            <div className="ls-results-toolbar" style={COVERAGE_WRAP_STYLE}>
+              <div className="ls-results-toolbar-row" style={COVERAGE_ROW_STYLE}>
                 {(detail.stats.supplemented ?? 0) > 0 && (
                   <span>{tpl(t('supplement.count'), { n: detail.stats.supplemented ?? 0 })}</span>
                 )}
@@ -1535,7 +1535,7 @@ export function TaskPane({
         <NotesTab t={t} taskId={taskId} detail={detail} onSaved={view.reload} onNotify={notify} />
       ) : (
           <div style={{ display: 'grid', gap: 10 }}>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <div className="ls-compare-modes" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               <Button className={`ls-btn ls-btn-compact ${compareMode === 'task' ? 'ls-btn-primary' : 'ls-btn-ghost'}`} type="button" size="sm" variant={compareMode === 'task' ? 'primary' : 'outline'}
                 aria-pressed={compareMode === 'task'} onClick={() => setCompareMode('task')}>{t('submission.taskCompare')}</Button>
               <Button className={`ls-btn ls-btn-compact ${compareMode === 'submission' ? 'ls-btn-primary' : 'ls-btn-ghost'}`} type="button" size="sm" variant={compareMode === 'submission' ? 'primary' : 'outline'}
@@ -1689,7 +1689,7 @@ const HEADER_ACTIONS_STYLE: CSSProperties = {
   alignItems: 'center',
   justifyContent: 'flex-start',
   flexWrap: 'wrap',
-  gap: 6,
+  gap: 8,
   minWidth: 0,
 }
 
@@ -1698,7 +1698,7 @@ const RUN_ICON_STYLE: CSSProperties = {
   display: 'inline-flex',
   alignItems: 'center',
   justifyContent: 'center',
-  color: 'var(--ls-success)',
+  color: 'currentColor',
 }
 
 const ROUND_TEXT_STYLE: CSSProperties = {
@@ -2216,12 +2216,11 @@ const BULK_SELECT_STYLE: CSSProperties = {
 const COVERAGE_WRAP_STYLE: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
-  gap: 2,
-  padding: '5px 8px',
-  borderRadius: 6,
-  background: 'var(--ls-accent-soft)',
-  border: '1px solid var(--ls-accent-line)',
+  gap: 8,
+  padding: '0 0 12px',
+  borderBottom: '1px solid var(--ls-line)',
   fontSize: 12,
+  color: 'var(--ls-ink-2)',
 }
 const COVERAGE_ROW_STYLE: CSSProperties = {
   display: 'flex',
@@ -2240,7 +2239,7 @@ const TASK_PANEL_STYLE: CSSProperties = {
 const SCROLL_BODY_STYLE: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
-  gap: 10,
+  gap: 16,
   flex: 1,
   minHeight: 0,
   overflowY: 'auto',

@@ -150,7 +150,7 @@ export function DownloadDialog({
       className={`${WIDE_MODAL_CLASS} ls-modal`}
       footer={
         started ? (
-          <div style={FOOTER_STYLE}>
+          <div className="ls-dialog-footer" style={FOOTER_STYLE}>
             <span style={statusStyle}>{tpl(t('batch.progress'), { done, total })}</span>
             <div style={FOOTER_ACTIONS_STYLE}>
               {onCancel !== undefined && !cancelled && !complete && (
@@ -399,8 +399,11 @@ const ROW_STYLE: CSSProperties = {
   display: 'flex',
   alignItems: 'flex-start',
   gap: 8,
-  padding: '7px 0',
-  borderTop: '1px solid var(--ls-line)',
+  padding: '12px',
+  marginBottom: 8,
+  border: '1px solid var(--ls-line)',
+  borderRadius: 8,
+  background: 'var(--ls-surface-2)',
 }
 
 const INDEX_STYLE: CSSProperties = {
@@ -415,7 +418,7 @@ const INDEX_STYLE: CSSProperties = {
 const ROW_MAIN_STYLE: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
-  gap: 2,
+  gap: 6,
   flex: 1,
   minWidth: 0,
 }

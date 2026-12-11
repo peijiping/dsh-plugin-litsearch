@@ -6,7 +6,7 @@
  *
  * 图形按「要回答的问题」分工，不把一切都画成横条：
  * - 一句概况 + 漏斗比例条 + 变化量：命中多少、流失多少（流程）
- * - 指标环形进度：比率离 100% 还有多远（完成度）
+ * - 主次指标分层：关键数字先读，开放获取与被引信息次之
  * - 全文覆盖 / 文献类型 环形图：部分与整体（构成，类别多）
  * - 人工筛选 / 语言 100% 堆叠条：类别少时的构成对比
  * - 年份 面积折线：随时间的走势（趋势）
@@ -19,6 +19,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactElement, typ
 import type { CountEntry, TaskStatsReport, YearStat } from '../search/types'
 import { fetchStats, type ResultsQuery } from './api'
 import { tpl, type Translate } from './locales'
+import { OVERVIEW_CSS } from './OverviewTab.styles'
 
 /** 概览配色：浅色 / 深色主题下都可读的中饱和色。 */
 const C = {
@@ -46,11 +47,9 @@ const FULLTEXT_STATUSES = [
   { status: 'unknown', key: 'unknown', color: C.slate },
 ] as const
 
-const DONUT_SIZE = 86
+const DONUT_SIZE = 112
 const DONUT_THICKNESS = 10
-const RING_SIZE = 58
-const RING_THICKNESS = 6
-const TREND_HEIGHT = 96
+const TREND_HEIGHT = 160
 
 interface Props {
   t: Translate
@@ -140,7 +139,7 @@ export function OverviewTab({
   const fullTextTotal = sum(Object.values(report.fullText))
   const accessible =
     report.fullText.available + report.fullText.downloaded + report.fullText.htmlOnly
-  const screeningTotal = funnel.included + funnel.excluded + funnel.unread
+  const screeningTotal = funnel.included + funnel.excluded + funnel.unread + funnel.read
 
   /* ---- 漏斗：三段比例条 + 变化量 ---- */
   const funnelStages = [
@@ -174,6 +173,13 @@ export function OverviewTab({
       value: funnel.excluded,
       color: C.rose,
       onClick: () => onPick({ screening: 'excluded' }),
+    },
+    {
+      key: 'read',
+      label: t('screening.read'),
+      value: funnel.read,
+      color: C.teal,
+      onClick: () => onPick({ screening: 'read' }),
     },
     {
       key: 'unread',
@@ -255,7 +261,7 @@ export function OverviewTab({
 
   /* ---- 语言：几乎总是二元，用 100% 堆叠条 + 行内百分比 ---- */
   const languageSegments = foldLongTail(
-    report.byLanguage.slice(0, 4).map((entry, index) => ({
+    report.byLanguage.map((entry, index) => ({
       key: entry.key,
       label: languageLabel(entry.key, t),
       value: entry.count,
@@ -268,10 +274,16 @@ export function OverviewTab({
   )
 
   return (
-    <div style={WRAP_STYLE}>
-      {filterActive && <div style={SCOPED_STYLE}>{t('overview.scoped')}</div>}
+    <div className="ls-overview" style={WRAP_STYLE} aria-busy={state.loading}>
+      <style>{OVERVIEW_CSS}</style>
+      <header className="ls-overview-intro">
+        <div><span className="ls-overview-eyebrow">{t('overview.dashboard')}</span>
+          <h3>{t('overview.title')}</h3></div>
+        <span className="ls-overview-scope">{t(filterActive ? 'overview.scoped' : 'overview.allLoaded')}</span>
+      </header>
+      {state.error !== null && <div role="alert" style={TEXT_STYLE}>{state.error}</div>}
 
-      <p style={SUMMARY_STYLE}>
+      <p className="ls-overview-summary" style={SUMMARY_STYLE}>
         {tpl(t('overview.summary'), {
           sources: report.bySource.length,
           raw: funnel.rawHits,
@@ -282,156 +294,152 @@ export function OverviewTab({
         })}
       </p>
 
-      <Section title={t('overview.funnel')} color={C.blue} hint={sectionHint}>
-        <FunnelStages stages={funnelStages} />
-        <p style={CAPTION_STYLE}>
-          {tpl(t('overview.funnelKeep'), {
-            raw: funnel.rawHits,
-            kept: funnel.deduped,
-            p: Math.round(retention * 100),
-          })}
-        </p>
-        <SubHead label={t('overview.screening')} total={screeningTotal} t={t} />
-        <ShareBar segments={screeningSegments} total={screeningTotal} hint={clickHint} />
-      </Section>
-
-      <Section title={t('overview.metrics')} color={C.violet}>
-        <div style={METRIC_ROW_STYLE}>
-          <RingGauge
-            ratio={metrics.oaRate}
-            color={C.teal}
-            label={t('overview.oaRate')}
-            hint={t('overview.rateHint')}
-          />
-          <RingGauge
-            ratio={metrics.pdfRate}
-            color={C.blue}
-            label={t('overview.pdfRate')}
-            hint={t('overview.rateHint')}
-          />
-          <div style={METRIC_DIVIDER_STYLE} />
-          <div style={METRIC_FACTS_STYLE}>
-            <Kpi label={t('overview.medianCited')} value={String(metrics.medianCitations)} color={C.violet} />
-            {metrics.newVsBase !== undefined && (
-              <Kpi
-                label={t('overview.newVsBase')}
-                value={`+${metrics.newVsBase}`}
-                color={C.amber}
-              />
-            )}
-          </div>
+      <div className="ls-overview-kpis">
+        <Kpi label={t('overview.loaded')} value={report.loaded.toLocaleString()} color="var(--ls-accent-ink)" />
+        <Kpi label={t('overview.state.included')} value={funnel.included.toLocaleString()} color="var(--ls-success)" />
+        <Kpi label={t('overview.state.unread')} value={funnel.unread.toLocaleString()} color="var(--ls-ink-1)" />
+        <Kpi label={t('overview.accessible')} value={`${Math.round(ratioOf(accessible, fullTextTotal) * 100)}%`} color="var(--ls-info)" />
+      </div>
+      <div className="ls-overview-secondary" aria-label={t('overview.metrics')}>
+        <div className={`ls-overview-quality${metrics.newVsBase !== undefined ? ' ls-overview-with-base' : ''}`} title={t('overview.rateHint')}>
+          <Kpi label={t('overview.oaRate')} value={`${Math.round(metrics.oaRate * 100)}%`} color="var(--ls-info)" />
+          <Kpi label={t('overview.pdfRate')} value={`${Math.round(metrics.pdfRate * 100)}%`} color="var(--ls-accent-ink)" />
+          <Kpi label={t('overview.medianCited')} value={String(metrics.medianCitations)} color="var(--ls-ink-1)" />
+          {metrics.newVsBase !== undefined && <Kpi label={t('overview.newVsBase')} value={`+${metrics.newVsBase}`} color="var(--ls-accent-ink)" />}
         </div>
-      </Section>
+      </div>
 
-      <Section title={t('overview.fulltext')} color={C.teal} hint={sectionHint}>
-        {fullTextSegments.length === 0 ? (
-          <div style={TEXT_STYLE}>—</div>
-        ) : (
-          <DonutPanel
-            segments={fullTextSegments}
-            total={fullTextTotal}
-            center={`${Math.round(ratioOf(accessible, fullTextTotal) * 100)}%`}
-            centerHint={t('overview.accessible')}
-            hint={clickHint}
-            t={t}
-          />
-        )}
-        <button
-          type="button"
-          style={{ ...QUICK_FILTER_STYLE, marginTop: 6 }}
-          onClick={() =>
-            onPick({ missingFullText: true, pdfStatus: undefined, hasFullText: undefined })
-          }
-        >
-          {t('overview.missingFullText')}
-        </button>
-      </Section>
-
-      <Section title={t('overview.years')} color={C.blue} hint={sectionHint}>
-        <TrendChart years={report.byYear} hint={clickHint} t={t} onPick={onPick} />
-      </Section>
-
-      <Section title={t('overview.sources')} color={C.teal} hint={sectionHint}>
-        {sourceItems.length === 0 ? (
-          <div style={TEXT_STYLE}>—</div>
-        ) : (
-          <ShareBarList
-            items={sourceItems}
-            color={C.teal}
-            columns={[
-              { key: 'hits', label: t('overview.col.hits') },
-              { key: 'unique', label: t('overview.col.unique') },
-              { key: 'oa', label: t('overview.col.oa') },
-              { key: 'pdf', label: t('overview.col.pdf') },
-            ]}
-            t={t}
-          />
-        )}
-      </Section>
-
-      {report.byQuery.length > 1 && (
-        <Section title={t('overview.queries')} color={C.violet} hint={sectionHint}>
-          <ShareBarList
-            items={queryItems}
-            color={C.violet}
-            columns={[
-              { key: 'hits', label: t('overview.col.hits') },
-              { key: 'unique', label: t('overview.col.unique') },
-              { key: 'share', label: t('overview.col.uniqueShare') },
-            ]}
-            t={t}
-          />
+      <div className="ls-overview-grid">
+        <Section title={t('overview.funnel')} color={C.blue}>
+          <FunnelStages stages={funnelStages} />
+          <p style={CAPTION_STYLE}>
+            {tpl(t('overview.funnelKeep'), {
+              raw: funnel.rawHits,
+              kept: funnel.deduped,
+              p: Math.round(retention * 100),
+            })}
+          </p>
         </Section>
-      )}
 
-      {typeSegments.length > 0 && (
-        <Section title={t('overview.types')} color={C.amber} hint={sectionHint}>
-          <DonutPanel
-            segments={typeSegments}
-            total={sum(typeSegments.map((segment) => segment.value))}
-            center={String(sum(typeSegments.map((segment) => segment.value)))}
-            centerHint={t('overview.col.total')}
-            hint={clickHint}
-            t={t}
-          />
-          {untyped > 0 && (
-            <p style={CAPTION_STYLE}>{tpl(t('overview.untaggedNote'), { n: untyped })}</p>
+        <Section title={t('overview.screening')} color={C.green} hint={sectionHint}>
+          <div className="ls-overview-progress">
+            <strong>{Math.round(ratioOf(funnel.included + funnel.excluded + funnel.read, screeningTotal) * 100)}%</strong>
+            <span>{t('overview.reviewed')}</span>
+            <span style={{ marginLeft: 'auto' }}>{tpl(t('overview.totalPieces'), { n: screeningTotal })}</span>
+          </div>
+          <ShareBar segments={screeningSegments} total={screeningTotal} hint={clickHint} />
+        </Section>
+
+        <Section title={t('overview.fulltext')} color={C.teal} hint={sectionHint}>
+          {fullTextSegments.length === 0 ? (
+            <div style={TEXT_STYLE}>—</div>
+          ) : (
+            <DonutPanel
+              segments={fullTextSegments}
+              total={fullTextTotal}
+              center={`${Math.round(ratioOf(accessible, fullTextTotal) * 100)}%`}
+              centerHint={t('overview.accessible')}
+              hint={clickHint}
+              t={t}
+            />
+          )}
+          <button
+            type="button"
+            style={{ ...QUICK_FILTER_STYLE, marginTop: 16 }}
+            onClick={() =>
+              onPick({ missingFullText: true, pdfStatus: undefined, hasFullText: undefined })
+            }
+          >
+            {t('overview.missingFullText')}
+          </button>
+        </Section>
+
+        <Section title={t('overview.years')} color={C.blue} hint={sectionHint}>
+          <TrendChart years={report.byYear} hint={clickHint} t={t} onPick={onPick} />
+        </Section>
+
+        <Section title={t('overview.sources')} color={C.teal} hint={sectionHint}>
+          {sourceItems.length === 0 ? (
+            <div style={TEXT_STYLE}>—</div>
+          ) : (
+            <ShareBarList
+              items={sourceItems}
+              color={C.teal}
+              columns={[
+                { key: 'hits', label: t('overview.col.hits') },
+                { key: 'unique', label: t('overview.col.unique') },
+                { key: 'oa', label: t('overview.col.oa') },
+                { key: 'pdf', label: t('overview.col.pdf') },
+              ]}
+              t={t}
+            />
           )}
         </Section>
-      )}
 
-      {languageSegments.length > 0 && (
-        <Section title={t('overview.languages')} color={C.green} hint={sectionHint}>
-          <ShareBar
-            segments={languageSegments}
-            total={sum(languageSegments.map((segment) => segment.value))}
-            hint={clickHint}
-          />
-        </Section>
-      )}
+        {report.byQuery.length > 1 && (
+          <Section title={t('overview.queries')} color={C.violet} hint={sectionHint}>
+            <ShareBarList
+              items={queryItems}
+              color={C.violet}
+              columns={[
+                { key: 'hits', label: t('overview.col.hits') },
+                { key: 'unique', label: t('overview.col.unique') },
+                { key: 'share', label: t('overview.col.uniqueShare') },
+              ]}
+              t={t}
+            />
+          </Section>
+        )}
 
-      {report.topVenues.length > 0 && (
-        <Section title={t('overview.venues')} color={C.rose} hint={sectionHint}>
-          <RankList
-            entries={report.topVenues.slice(0, 5)}
-            color={C.rose}
-            hint={clickHint}
-            onPick={(key) => onPick({ venue: key })}
-            columns={1}
-          />
-        </Section>
-      )}
+        {typeSegments.length > 0 && (
+          <Section title={t('overview.types')} color={C.amber} hint={sectionHint}>
+            <DonutPanel
+              segments={typeSegments}
+              total={sum(typeSegments.map((segment) => segment.value))}
+              center={String(sum(typeSegments.map((segment) => segment.value)))}
+              centerHint={t('overview.col.total')}
+              hint={clickHint}
+              t={t}
+            />
+            {untyped > 0 && (
+              <p style={CAPTION_STYLE}>{tpl(t('overview.untaggedNote'), { n: untyped })}</p>
+            )}
+          </Section>
+        )}
 
-      {report.topAuthors.length > 0 && (
-        <Section title={t('overview.authors')} color={C.slate} hint={sectionHint}>
-          <RankList
-            entries={report.topAuthors.slice(0, 6)}
-            color={C.slate}
-            hint={clickHint}
-            onPick={(key) => onPick({ author: key })}
-          />
-        </Section>
-      )}
+        {languageSegments.length > 0 && (
+          <Section title={t('overview.languages')} color={C.green} hint={sectionHint}>
+            <ShareBar
+              segments={languageSegments}
+              total={sum(languageSegments.map((segment) => segment.value))}
+              hint={clickHint}
+            />
+          </Section>
+        )}
+
+        {report.topVenues.length > 0 && (
+          <Section title={t('overview.venues')} color={C.rose} hint={sectionHint}>
+            <RankList
+              entries={report.topVenues.slice(0, 5)}
+              color={C.rose}
+              hint={clickHint}
+              onPick={(key) => onPick({ venue: key })}
+              columns={1}
+            />
+          </Section>
+        )}
+
+        {report.topAuthors.length > 0 && (
+          <Section title={t('overview.authors')} color={C.slate} hint={sectionHint}>
+            <RankList
+              entries={report.topAuthors.slice(0, 6)}
+              color={C.slate}
+              hint={clickHint}
+              onPick={(key) => onPick({ author: key })}
+            />
+          </Section>
+        )}
+      </div>
     </div>
   )
 }
@@ -512,31 +520,14 @@ function Section({
   children: ReactNode
 }): ReactElement {
   return (
-    <section style={SECTION_STYLE}>
+    <section className="ls-overview-section" style={SECTION_STYLE}>
       <h4 style={SECTION_HEAD_STYLE}>
-        <span style={{ ...SECTION_MARK_STYLE, background: color }} />
+        <span aria-hidden="true" style={{ ...SECTION_MARK_STYLE, background: color }} />
         {title}
         {hint !== undefined && <span style={SECTION_HINT_STYLE}>{hint}</span>}
       </h4>
       {children}
     </section>
-  )
-}
-
-function SubHead({
-  label,
-  total,
-  t,
-}: {
-  label: string
-  total: number
-  t: Translate
-}): ReactElement {
-  return (
-    <div style={SUB_HEAD_STYLE}>
-      <span>{label}</span>
-      <span style={SUB_TOTAL_STYLE}>{tpl(t('overview.totalPieces'), { n: total })}</span>
-    </div>
   )
 }
 
@@ -550,8 +541,8 @@ function FunnelStages({
   return (
     <div>
       {stages.map((stage, index) => (
-        <div key={stage.key} style={ROW_STYLE}>
-          <span style={NAME_STYLE}>{stage.label}</span>
+        <div key={stage.key} style={{ ...ROW_STYLE, minHeight: 38, cursor: 'default' }}>
+          <span style={{ ...NAME_STYLE, flexBasis: 112, whiteSpace: 'normal' }}>{stage.label}</span>
           <span style={TRACK_STYLE}>
             <span
               style={{
@@ -644,7 +635,7 @@ function DonutPanel({
   t: Translate
 }): ReactElement {
   return (
-    <div style={DONUT_ROW_STYLE}>
+    <div className="ls-overview-donut" style={DONUT_ROW_STYLE}>
       <Donut segments={segments} total={total} center={center} centerHint={centerHint} hint={hint} />
       <div style={DONUT_LEGEND_STYLE}>
         {segments.map((segment) => (
@@ -685,8 +676,8 @@ function LegendItem({
   const content = (
     <>
       <span style={{ ...LEGEND_DOT_STYLE, background: color }} />
-      <span style={LEGEND_LABEL_STYLE}>{label}</span>
-      <b style={{ ...LEGEND_VALUE_STYLE, color }}>{value}</b>
+      <span style={LEGEND_LABEL_STYLE} title={label}>{label}</span>
+      <b style={{ ...LEGEND_VALUE_STYLE, color: 'var(--ls-ink-1)' }}>{value}</b>
       <span style={LEGEND_PCT_STYLE}>{percent}%</span>
     </>
   )
@@ -778,8 +769,7 @@ function ShareBarList({
                 style={{
                   ...SHARE_CELL_STYLE,
                   width: columnWidth(columns.length),
-                  color: cell.muted === true ? undefined : color,
-                  opacity: cell.muted === true ? 0.68 : 1,
+                  color: cell.muted === true ? 'var(--ls-ink-2)' : 'var(--ls-ink-1)',
                 }}
               >
                 {cell.text}
@@ -793,7 +783,7 @@ function ShareBarList({
 }
 
 function columnWidth(count: number): number {
-  return count >= 4 ? 26 : count === 3 ? 30 : 34
+  return count >= 4 ? 34 : 40
 }
 
 /** 年份面积折线：趋势用曲线，点击某一年筛选该年（年份空缺补 0，不连假线）。 */
@@ -857,7 +847,7 @@ function TrendChart({
 
   return (
     <div ref={ref} style={TREND_WRAP_STYLE}>
-      <svg width={width} height={TREND_HEIGHT} style={SVG_STYLE} role="img">
+      <svg width={width} height={TREND_HEIGHT} style={SVG_STYLE} role="group" aria-label={t('overview.years')}>
         <defs>
           <linearGradient id="litsearch-year" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor={C.blue} stopOpacity="0.28" />
@@ -894,6 +884,15 @@ function TrendChart({
                 height={innerH}
                 fill="transparent"
                 style={{ cursor: 'pointer' }}
+                role="button"
+                tabIndex={0}
+                aria-label={`${entry.year} · ${entry.count} · ${hint}`}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault()
+                    onPick({ yearFrom: entry.year, yearTo: entry.year })
+                  }
+                }}
                 onClick={() => onPick({ yearFrom: entry.year, yearTo: entry.year })}
               >
                 <title>{`${entry.year} · ${entry.count} · ${hint}`}</title>
@@ -917,9 +916,8 @@ function TrendChart({
             x={xOf(index)}
             y={TREND_HEIGHT - 3}
             textAnchor={index === 0 ? 'start' : index === shown.length - 1 ? 'end' : 'middle'}
-            fontSize="9"
-            fill="currentColor"
-            fillOpacity="0.55"
+            fontSize="11"
+            fill="var(--ls-ink-2)"
           >
             {shown[index].year}
           </text>
@@ -961,65 +959,10 @@ function smoothPath(
   return d
 }
 
-/** 单指标环形进度：值在圆心，一眼看出离 100% 的差距。 */
-function RingGauge({
-  ratio,
-  color,
-  label,
-  hint,
-}: {
-  ratio: number
-  color: string
-  label: string
-  hint: string
-}): ReactElement {
-  const radius = (RING_SIZE - RING_THICKNESS) / 2
-  const circumference = 2 * Math.PI * radius
-  const clamped = clamp(ratio, 0, 1)
-  return (
-    <div style={RING_WRAP_STYLE} title={`${label} · ${Math.round(clamped * 100)}% · ${hint}`}>
-      <svg width={RING_SIZE} height={RING_SIZE} style={SVG_STYLE}>
-        <circle
-          cx={RING_SIZE / 2}
-          cy={RING_SIZE / 2}
-          r={radius}
-          fill="none"
-          stroke="currentColor"
-          strokeOpacity="0.13"
-          strokeWidth={RING_THICKNESS}
-        />
-        <circle
-          cx={RING_SIZE / 2}
-          cy={RING_SIZE / 2}
-          r={radius}
-          fill="none"
-          stroke={color}
-          strokeWidth={RING_THICKNESS}
-          strokeLinecap="round"
-          strokeDasharray={`${circumference * clamped} ${circumference}`}
-          transform={`rotate(-90 ${RING_SIZE / 2} ${RING_SIZE / 2})`}
-        />
-        <text
-          x={RING_SIZE / 2}
-          y={RING_SIZE / 2}
-          textAnchor="middle"
-          dominantBaseline="central"
-          fontSize="13"
-          fontWeight="600"
-          fill={color}
-        >
-          {Math.round(clamped * 100)}%
-        </text>
-      </svg>
-      <span style={RING_LABEL_STYLE}>{label}</span>
-    </div>
-  )
-}
-
 /** 纯量指标：文字 + 大号数字，不画条。 */
 function Kpi({ label, value, color }: { label: string; value: string; color: string }): ReactElement {
   return (
-    <div style={KPI_STYLE}>
+    <div className="ls-overview-kpi" style={KPI_STYLE}>
       <span style={KPI_LABEL_STYLE}>{label}</span>
       <b style={{ ...KPI_VALUE_STYLE, color }}>{value}</b>
     </div>
@@ -1055,11 +998,11 @@ function RankList({
           title={`${entry.key} · ${entry.count} · ${hint}`}
           onClick={() => onPick(entry.key)}
         >
-          <span style={RANK_NO_STYLE}>{index + 1}</span>
+          <span style={{ ...RANK_NO_STYLE, borderLeft: `2px solid ${color}`, paddingLeft: 5 }}>{index + 1}</span>
           <span style={RANK_LABEL_STYLE} title={entry.key}>
             {entry.key}
           </span>
-          <b style={{ ...RANK_VALUE_STYLE, color }}>{entry.count}</b>
+          <b style={{ ...RANK_VALUE_STYLE, color: 'var(--ls-ink-1)' }}>{entry.count}</b>
         </button>
       ))}
     </div>
@@ -1106,7 +1049,7 @@ function Donut({
   const circumference = 2 * Math.PI * radius
   let offset = 0
   return (
-    <svg width={DONUT_SIZE} height={DONUT_SIZE} style={{ ...SVG_STYLE, flex: '0 0 auto' }}>
+    <svg role="group" aria-label={`${centerHint} ${center}`} width={DONUT_SIZE} height={DONUT_SIZE} style={{ ...SVG_STYLE, flex: '0 0 auto' }}>
       <circle
         cx={DONUT_SIZE / 2}
         cy={DONUT_SIZE / 2}
@@ -1134,6 +1077,15 @@ function Donut({
               transform={`rotate(-90 ${DONUT_SIZE / 2} ${DONUT_SIZE / 2})`}
               style={segment.onClick === undefined ? undefined : { cursor: 'pointer' }}
               onClick={segment.onClick}
+              role={segment.onClick ? 'button' : undefined}
+              tabIndex={segment.onClick ? 0 : undefined}
+              aria-label={`${segment.label} · ${segment.value} · ${hint}`}
+              onKeyDown={segment.onClick ? (event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault()
+                  segment.onClick?.()
+                }
+              } : undefined}
             >
               <title>{`${segment.label} ${segment.value} · ${Math.round(
                 ratioOf(segment.value, total) * 100,
@@ -1159,7 +1111,7 @@ function Donut({
         y={DONUT_SIZE / 2 + 9}
         textAnchor="middle"
         dominantBaseline="central"
-        fontSize="9"
+        fontSize="11"
         fill="currentColor"
         fillOpacity="0.6"
       >
@@ -1171,25 +1123,20 @@ function Donut({
 
 /* ---- 样式 --------------------------------------------------------------- */
 
-const WRAP_STYLE: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 2 }
-const SCOPED_STYLE: CSSProperties = {
-  fontSize: 12,
-  color: C.violet,
-  background: tint(C.violet, 0.08),
-  borderRadius: 4,
-  padding: '2px 6px',
-  marginBottom: 2,
-}
+const WRAP_STYLE: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0, padding: '8px 0 20px', color: 'var(--ls-ink-1)' }
 const SUMMARY_STYLE: CSSProperties = {
-  margin: '2px 0 6px',
+  margin: 0,
   fontSize: 12,
   lineHeight: 1.65,
-  opacity: 0.85,
+  color: 'var(--ls-ink-2)',
   fontVariantNumeric: 'tabular-nums',
 }
 const SECTION_STYLE: CSSProperties = {
-  padding: '8px 0',
-  borderBottom: '1px solid var(--ls-line)',
+  padding: 20,
+  border: '1px solid var(--ls-line)',
+  borderRadius: 14,
+  background: 'var(--ls-surface)',
+  minWidth: 0,
 }
 const SECTION_HEAD_STYLE: CSSProperties = {
   display: 'flex',
@@ -1198,13 +1145,13 @@ const SECTION_HEAD_STYLE: CSSProperties = {
   fontSize: 15,
   fontWeight: 600,
   opacity: 0.9,
-  margin: '0 0 6px',
+  margin: '0 0 18px',
 }
 const SECTION_HINT_STYLE: CSSProperties = {
   marginLeft: 'auto',
-  fontSize: 9.5,
+  fontSize: 11,
   fontWeight: 400,
-  opacity: 0.45,
+  color: 'var(--ls-ink-2)',
   letterSpacing: 0,
 }
 const SECTION_MARK_STYLE: CSSProperties = {
@@ -1218,20 +1165,9 @@ const CAPTION_STYLE: CSSProperties = {
   margin: '5px 0 0',
   fontSize: 12,
   lineHeight: 1.5,
-  opacity: 0.62,
+  color: 'var(--ls-ink-2)',
   fontVariantNumeric: 'tabular-nums',
 }
-const SUB_HEAD_STYLE: CSSProperties = {
-  display: 'flex',
-  alignItems: 'baseline',
-  gap: 6,
-  margin: '9px 0 3px',
-  fontSize: 13,
-  fontWeight: 600,
-  opacity: 0.85,
-}
-const SUB_TOTAL_STYLE: CSSProperties = { fontSize: 12, opacity: 0.75 }
-
 const ROW_STYLE: CSSProperties = {
   display: 'flex',
   alignItems: 'center',
@@ -1247,7 +1183,7 @@ const ROW_STYLE: CSSProperties = {
   cursor: 'pointer',
 }
 const NAME_STYLE: CSSProperties = {
-  flex: '0 0 84px',
+  flex: '0 1 112px',
   minWidth: 0,
   overflow: 'hidden',
   textOverflow: 'ellipsis',
@@ -1296,14 +1232,15 @@ const SEGMENT_STYLE: CSSProperties = {
 }
 const LEGEND_GRID_STYLE: CSSProperties = {
   display: 'grid',
-  gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-  gap: '1px 10px',
+  gridTemplateColumns: 'minmax(0, 1fr)',
+  gap: '4px 12px',
   marginTop: 5,
 }
 const LEGEND_ITEM_STYLE: CSSProperties = {
   ...ROW_STYLE,
   gap: 4,
-  padding: '1px 0',
+  padding: '5px 0',
+  minHeight: 32,
   fontSize: 12,
   minWidth: 0,
 }
@@ -1331,54 +1268,29 @@ const LEGEND_PCT_STYLE: CSSProperties = {
   flex: '0 0 30px',
   textAlign: 'right',
   fontSize: 12,
-  opacity: 0.55,
+  color: 'var(--ls-ink-2)',
   fontVariantNumeric: 'tabular-nums',
 }
 
 const DONUT_ROW_STYLE: CSSProperties = {
   display: 'flex',
   alignItems: 'center',
-  gap: 10,
+  gap: 20,
+  flexWrap: 'wrap',
 }
 const DONUT_LEGEND_STYLE: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
   gap: 1,
-  flex: '1 1 auto',
+  flex: '1 1 180px',
   minWidth: 0,
 }
 
-const METRIC_ROW_STYLE: CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  gap: 6,
-}
-const METRIC_DIVIDER_STYLE: CSSProperties = {
-  width: 1,
-  alignSelf: 'stretch',
-  margin: '2px 2px',
-  background: 'var(--ls-line)',
-}
-const METRIC_FACTS_STYLE: CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 4,
-  flex: '1 1 auto',
-  minWidth: 0,
-}
-const RING_WRAP_STYLE: CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  alignItems: 'center',
-  gap: 1,
-  flex: '0 0 auto',
-}
-const RING_LABEL_STYLE: CSSProperties = { fontSize: 12, opacity: 0.72, whiteSpace: 'nowrap' }
 const KPI_STYLE: CSSProperties = {
   display: 'flex',
-  alignItems: 'baseline',
-  justifyContent: 'space-between',
+  flexDirection: 'column',
   gap: 8,
+  minWidth: 0,
 }
 const KPI_LABEL_STYLE: CSSProperties = {
   fontSize: 12,
@@ -1386,11 +1298,11 @@ const KPI_LABEL_STYLE: CSSProperties = {
   minWidth: 0,
   overflow: 'hidden',
   textOverflow: 'ellipsis',
-  whiteSpace: 'nowrap',
+  whiteSpace: 'normal',
 }
 const KPI_VALUE_STYLE: CSSProperties = {
-  fontSize: 17,
-  fontWeight: 500,
+  fontSize: 28,
+  fontWeight: 650,
   lineHeight: 1.2,
   fontVariantNumeric: 'tabular-nums',
 }
@@ -1398,8 +1310,8 @@ const KPI_VALUE_STYLE: CSSProperties = {
 const SHARE_HEAD_STYLE: CSSProperties = {
   ...ROW_STYLE,
   padding: '0 0 2px',
-  fontSize: 9.5,
-  opacity: 0.58,
+  fontSize: 11,
+  color: 'var(--ls-ink-2)',
   cursor: 'default',
 }
 const SHARE_HEAD_TRACK_STYLE: CSSProperties = { flex: '1 1 auto', minWidth: 20 }
@@ -1423,12 +1335,13 @@ const RANK_GRID_STYLE: CSSProperties = {
 const RANK_ITEM_STYLE: CSSProperties = {
   ...ROW_STYLE,
   gap: 5,
-  padding: '1.5px 0',
+  padding: '6px 0',
+  minHeight: 36,
 }
 const RANK_NO_STYLE: CSSProperties = {
   flex: '0 0 10px',
-  fontSize: 9,
-  opacity: 0.4,
+  fontSize: 11,
+  color: 'var(--ls-ink-2)',
   fontVariantNumeric: 'tabular-nums',
 }
 const RANK_LABEL_STYLE: CSSProperties = {
@@ -1437,7 +1350,7 @@ const RANK_LABEL_STYLE: CSSProperties = {
   overflow: 'hidden',
   textOverflow: 'ellipsis',
   whiteSpace: 'nowrap',
-  opacity: 0.85,
+  color: 'var(--ls-ink-2)',
 }
 const RANK_VALUE_STYLE: CSSProperties = {
   flex: '0 0 auto',
@@ -1447,7 +1360,8 @@ const RANK_VALUE_STYLE: CSSProperties = {
 
 const QUICK_FILTER_STYLE: CSSProperties = {
   fontSize: 12,
-  padding: '2px 8px',
+  padding: '7px 12px',
+  minHeight: 34,
   borderRadius: 10,
   border: `1px solid ${tint(C.teal, 0.5)}`,
   background: tint(C.teal, 0.08),

@@ -144,7 +144,7 @@ export function ConditionEditor({ t, detail, onSaved, onCancel }: Props): ReactE
       title={t('condition.title')}
       className={`${WIDE_MODAL_CLASS} ls-modal`}
       footer={
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+        <div className="ls-dialog-footer" style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
           <Button className="ls-btn ls-btn-ghost ls-btn-compact" variant="outline" size="sm" type="button" onClick={onCancel}>
             {t('condition.cancel')}
           </Button>
@@ -155,8 +155,8 @@ export function ConditionEditor({ t, detail, onSaved, onCancel }: Props): ReactE
       }
     >
       <style>{WIDE_MODAL_CSS}</style>
-      <div style={BODY_STYLE}>
-        <div style={QUERY_LIST_STYLE}>
+      <div className="ls-condition-body" style={BODY_STYLE}>
+        <div className="ls-condition-queries" style={QUERY_LIST_STYLE}>
           {drafts.map((draft, index) => (
             <QueryEditor
               key={index}
@@ -170,6 +170,7 @@ export function ConditionEditor({ t, detail, onSaved, onCancel }: Props): ReactE
           ))}
           <button
             type="button"
+            className="ls-query-add ls-dialog-action"
             style={linkButtonStyle}
             onClick={() => setDrafts((previous) => [...previous, newQuery()])}
           >
@@ -177,7 +178,7 @@ export function ConditionEditor({ t, detail, onSaved, onCancel }: Props): ReactE
           </button>
         </div>
 
-        <div style={sourceRowStyle}>
+        <div className="ls-condition-sources" style={sourceRowStyle}>
           <span style={FIELD_LABEL_STYLE}>{t('search.sources')}</span>
           {SOURCE_IDS.map((id) => (
             <span key={id} title={sourceSyntaxTitle(health?.sources, id)}>
@@ -202,7 +203,7 @@ export function ConditionEditor({ t, detail, onSaved, onCancel }: Props): ReactE
           infos={health?.sources}
         />
 
-        <div style={ROW_STYLE}>
+        <div className="ls-condition-fields" style={ROW_STYLE}>
           <label style={FIELD_STYLE}>
             <span style={FIELD_LABEL_STYLE}>{t('condition.pageSize')}</span>
             <Input
@@ -236,7 +237,7 @@ export function ConditionEditor({ t, detail, onSaved, onCancel }: Props): ReactE
           </label>
         </div>
 
-        <div style={ROW_STYLE}>
+        <div className="ls-condition-fields" style={ROW_STYLE}>
           <label style={CHECK_STYLE}>
             <input
               type="checkbox"

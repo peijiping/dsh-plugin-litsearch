@@ -336,8 +336,9 @@ export function FullTextTab({
         : t(`pdf.status.${view}`)
 
   return (
-    <div style={WRAP_STYLE}>
-      <div style={TOP_ROW_STYLE}>
+    <div className="ls-work-tab ls-fulltext-tab" style={WRAP_STYLE}>
+      <section className="ls-work-toolbar">
+      <div className="ls-ledger-summary" style={TOP_ROW_STYLE}>
         <span style={HINT_STYLE}>
           {coverage === undefined
             ? t('fulltext.hintFallback')
@@ -356,7 +357,7 @@ export function FullTextTab({
       </div>
 
       {coverage !== undefined && (
-        <div style={CHIP_ROW_STYLE}>
+        <div className="ls-ledger-statuses" style={CHIP_ROW_STYLE}>
           <button
             type="button"
             style={view === 'reachable' ? CHIP_ACTIVE_STYLE : CHIP_BUTTON_STYLE}
@@ -394,7 +395,8 @@ export function FullTextTab({
         </div>
       )}
 
-      <div style={ROW_HEAD_STYLE}>
+      </section>
+      <div className="ls-ledger-head" style={ROW_HEAD_STYLE}>
         <div style={ROW_HEAD_LEFT_STYLE}>
           <span>
             {viewLabel}（{list.total}）
@@ -457,9 +459,9 @@ export function FullTextTab({
       {list.error !== null && <div style={{ ...TEXT_STYLE, color: 'var(--ls-error)' }}>{list.error}</div>}
 
       {list.papers.length === 0 ? (
-        <div style={TEXT_STYLE}>{list.loading ? t('fulltext.listLoading') : t('fulltext.none')}</div>
+        <div className="ls-work-empty" style={TEXT_STYLE}>{list.loading ? t('fulltext.listLoading') : t('fulltext.none')}</div>
       ) : (
-        <ul style={LIST_STYLE}>
+        <ul className="ls-ledger-list" style={LIST_STYLE}>
           {list.papers.map((paper) => (
             <FullTextRow
               key={paper.paperId}
@@ -512,7 +514,7 @@ function BulkBar({
   onZotero(): void
 }): ReactElement {
   return (
-    <div style={BULK_STYLE}>
+    <div className="ls-ledger-bulk" style={BULK_STYLE}>
       <div style={BULK_ROW_STYLE}>
         <strong style={{ fontSize: 12 }}>{tpl(t('bulk.count'), { n: count })}</strong>
         <BulkDownloadButton
@@ -567,7 +569,7 @@ function FullTextRow({
   const zoteroAction = zoteroActionUi(t, state)
   const canPdf = canDownloadPdf(paper, status)
   return (
-    <li style={ROW_STYLE}>
+    <li className="ls-work-card ls-ledger-card" data-selected={selected || undefined} style={ROW_STYLE}>
       <input
         type="checkbox"
         style={CHECK_STYLE}
@@ -589,7 +591,7 @@ function FullTextRow({
             .join(' · ')}{' '}
           · {t(`pdf.status.${status}`)}
         </span>
-        <div style={ROW_ACTIONS_STYLE}>
+        <div className="ls-ledger-actions" style={ROW_ACTIONS_STYLE}>
           {canPdf && (
             <DownloadButton
               t={t}

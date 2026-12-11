@@ -126,7 +126,7 @@ export function RoundsDialog({
       description={tpl(t('rounds.desc'), { n: rounds.length })}
       className={`${WIDE_MODAL_CLASS} ls-modal`}
       footer={
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <div className="ls-dialog-footer" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           <span style={statusStyle}>{t('rounds.footnote')}</span>
           <Button className="ls-btn ls-btn-ghost ls-btn-compact" variant="outline" size="sm" type="button" onClick={onClose}>
             {t('rounds.close')}
@@ -202,7 +202,7 @@ export function RoundsDialog({
                         )}
                       </div>
                     </div>
-                    <div style={columnsStyle}>
+                    <div className="ls-round-columns" style={columnsStyle}>
                       {/* 左栏：这一轮的完整查询条件。 */}
                       <section style={paneStyle}>
                         <div style={paneTitleStyle}>{t('rounds.conditionCol')}</div>
@@ -333,8 +333,8 @@ const dotStyle: CSSProperties = {
 }
 
 const roundCardStyle: CSSProperties = {
-  padding: '10px 12px',
-  borderRadius: 8,
+  padding: '16px',
+  borderRadius: 10,
   border: '1px solid var(--ls-line)',
   background: 'var(--ls-surface-2)',
 }
@@ -345,7 +345,7 @@ const cardHeadStyle: CSSProperties = {
   justifyContent: 'space-between',
   flexWrap: 'wrap',
   gap: 8,
-  paddingBottom: 6,
+  paddingBottom: 12,
   borderBottom: '1px solid var(--ls-line)',
 }
 

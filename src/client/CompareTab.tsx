@@ -110,13 +110,13 @@ export function CompareTab({
   const report = state.report
 
   return (
-    <div style={WRAP_STYLE}>
-      <div style={statusStyle}>{t('compare.title')}</div>
+    <div className="ls-work-tab ls-compare-tab" style={WRAP_STYLE}>
+      <div className="ls-work-heading" style={statusStyle}>{t('compare.title')}</div>
 
       {state.tasks !== null && state.tasks.length === 0 ? (
-        <div style={statusStyle}>{t('compare.none')}</div>
+        <div className="ls-work-empty" style={statusStyle}>{t('compare.none')}</div>
       ) : (
-        <div style={PICK_ROW_STYLE}>
+        <div className="ls-work-toolbar ls-compare-picker" style={PICK_ROW_STYLE}>
           <label style={FIELD_STYLE}>
             <span>{t('compare.base')}</span>
             <select
@@ -133,7 +133,7 @@ export function CompareTab({
             </select>
           </label>
           {fromTaskId !== undefined && (
-            <button type="button" style={linkButtonStyle} onClick={onOnlyNew}>
+            <button type="button" className="ls-btn ls-btn-ghost ls-btn-compact" style={linkButtonStyle} onClick={onOnlyNew}>
               {t('compare.onlyNew')}
             </button>
           )}
@@ -149,7 +149,7 @@ export function CompareTab({
 
       {report !== null && (
         <>
-          <div style={statusStyle}>
+          <div className="ls-compare-summary" style={statusStyle}>
             {tpl(t('compare.summary'), {
               total: report.counts.total,
               baseTotal: report.counts.baseTotal,
@@ -170,7 +170,7 @@ export function CompareTab({
                 onInclude === undefined ? undefined : (
                   <button
                     type="button"
-                    style={linkButtonStyle}
+                    className="ls-btn ls-btn-ghost ls-btn-compact" style={linkButtonStyle}
                     disabled={busy || state.loading}
                     onClick={() => onInclude(report.added.map((paper) => paper.paperId))}
                   >
@@ -208,12 +208,12 @@ function Section({
   children: ReactNode
 }): ReactElement {
   return (
-    <section>
-      <div style={HEAD_ROW_STYLE}>
+    <section className="ls-compare-section">
+      <div className="ls-compare-section-head" style={HEAD_ROW_STYLE}>
         <h4 style={HEAD_STYLE}>{title}</h4>
         {action}
       </div>
-      <div style={LIST_STYLE}>{children}</div>
+      <div className="ls-compare-list" style={LIST_STYLE}>{children}</div>
     </section>
   )
 }
@@ -227,8 +227,8 @@ function PaperRow({ paper }: { paper: ComparePaper }): ReactElement {
     .filter((part) => part !== '')
     .join(' · ')
   return (
-    <div style={ROW_STYLE}>
-      <div style={{ fontSize: 12, lineHeight: 1.45 }}>{paper.title}</div>
+    <div className="ls-work-card ls-compare-paper" style={ROW_STYLE}>
+      <div className="ls-compare-paper-title" style={{ fontSize: 12, lineHeight: 1.45 }}>{paper.title}</div>
       {meta !== '' && <div style={ROW_META_STYLE}>{meta}</div>}
       {paper.doi !== '' && (
         <a

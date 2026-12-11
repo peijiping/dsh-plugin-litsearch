@@ -210,7 +210,7 @@ function BatchDialog({ t, taskId, onClose }: { t: Translate; taskId: string; onC
             batches === null ? <p role="status" style={{ margin: 0 }}>{t('ris.working')}</p> :
             !batches.length ? <p style={{ margin: 0 }}>{t('ris.empty')}</p> :
             [...batches].reverse().map((batch) => (
-              <details key={batch.id}>
+              <details className="ls-dialog-disclosure" key={batch.id}>
                 <summary>{batch.database} · {batch.fileName} · {new Date(batch.importedAt).toLocaleDateString()}</summary>
                 <div style={{ ...FORM_STYLE, padding: '6px 0' }}>
                   <div>{tpl(t('ris.counts'), { total: batch.total, added: batch.added, matched: batch.matched, failed: batch.failed })}</div>

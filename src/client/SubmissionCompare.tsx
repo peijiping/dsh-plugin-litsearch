@@ -74,12 +74,12 @@ export function SubmissionCompare({
   }
 
   return (
-    <section style={stack}>
+    <section className="ls-work-tab ls-submission-compare" style={stack}>
       {loading && <div role="status">{t('submission.loading')}</div>}
       {!loading && list.length === 0 && !error && <div style={statusStyle}>{t('submission.empty')}</div>}
       {list.length > 0 && (
         <>
-          <label style={fieldStyle}>
+          <label className="ls-work-toolbar ls-submission-baseline" style={fieldStyle}>
             {t('submission.baseline')}
             <select value={baseline} disabled={busy} onChange={(event) => { setBaseline(event.target.value); setReport(null) }}>
               <option value="">{t('submission.pickBaseline')}</option>
@@ -88,7 +88,7 @@ export function SubmissionCompare({
           </label>
           <SubmissionRounds t={t} initialTaskId={taskId} initialRoundId={activeRound?.id} selected={rounds} locked={busy}
             onChange={(selection) => { setRounds(selection); setReport(null) }} />
-          <Button className="ls-btn ls-btn-ghost ls-btn-compact" type="button" size="sm" disabled={busy || baseline === '' || rounds.length === 0} onClick={() => void run()}>{t('submission.runCompare')}</Button>
+          <Button className="ls-btn ls-btn-primary ls-submission-run" type="button" size="sm" disabled={busy || baseline === '' || rounds.length === 0} onClick={() => void run()}>{t('submission.runCompare')}</Button>
         </>
       )}
       {busy && <div role="status">{t('submission.loading')}</div>}
@@ -134,7 +134,7 @@ function Strategy({ t, report }: { t: Translate; report: SubmissionComparison })
     return [...new Set(entries)]
   })
   return (
-    <div style={stack}>
+    <div className="ls-work-toolbar ls-submission-strategy" style={stack}>
       {coverage.length > 0 && (
         <div>
           <strong>{t('submission.coverage')}</strong>
@@ -198,7 +198,7 @@ function ResultRows({ t, report, category, onOpenPaper }: {
         const related = category !== 'missing' && study ? (priorStudies.get(study) ?? [])
           .filter((entry) => entry !== old && entry.paper.paperId !== item.paper.paperId) : []
         return (
-          <div key={item.taskId + ':' + item.paper.paperId + ':' + index} style={{ display: 'grid', gap: 3 }}>
+          <div className="ls-work-card ls-submission-diff" key={item.taskId + ':' + item.paper.paperId + ':' + index} style={{ display: 'grid', gap: 3 }}>
             {category !== 'missing' && round?.active && onOpenPaper ? (
               <button type="button" style={{ ...linkButtonStyle, justifySelf: 'start', textAlign: 'start' }}
                 onClick={() => onOpenPaper(item.taskId, item.paper.paperId, item.paper.title)}>{item.paper.title}</button>

@@ -18,11 +18,8 @@ import { paperFullTextUrl } from './api'
 import { DownloadButton } from './DownloadButton'
 import { EntityPanel } from './Entities'
 import {
-  AbstractIcon,
-  AuthorsIcon,
   ChatIcon,
   DownloadIcon,
-  TitleIcon,
   ZoteroIcon,
 } from './icons'
 import { tpl, type Translate } from './locales'
@@ -41,10 +38,7 @@ import { abstractPreview } from './text'
 import {
   abstractStyle,
   actionButtonStyle,
-  actionRowStyle,
-  badgeRowStyle,
   badgeStyle,
-  cardStyle,
   CARD_CLASS,
   linkButtonStyle,
   linkStyle,
@@ -168,9 +162,8 @@ export function PaperCard({
   const zoteroAction = zoteroActionUi(t, state)
 
   return (
-    <article className={`${CARD_CLASS} ls-card-hover`} style={cardStyle}>
-      {/* 顶部工具行：勾选、筛读、分组集中在一处，正文从标题开始。 */}
-      <div style={STATE_ROW_STYLE}>
+    <article className={`${CARD_CLASS} ls-card-hover ls-paper-card`} data-selected={selected || undefined}>
+      <div className="ls-paper-heading">
         {onToggleSelect !== undefined && (
           <input
             type="checkbox"
@@ -179,65 +172,6 @@ export function PaperCard({
             onChange={() => onToggleSelect(paper.paperId)}
           />
         )}
-        <select
-          style={SELECT_STYLE}
-          value={screening}
-          disabled={busy}
-          aria-label={t('filter.screening')}
-          onChange={(event) =>
-            onAnnotate({ paperId: paper.paperId, screening: event.target.value as Screening })
-          }
-        >
-          {SCREENINGS.map((value) => (
-            <option key={value} value={value}>
-              {t(`screening.${value}`)}
-            </option>
-          ))}
-        </select>
-        <select
-          style={SELECT_STYLE}
-          value={state?.groupId ?? ''}
-          disabled={busy}
-          aria-label={t('annotate.group')}
-          title={groups.length === 0 ? t('annotate.groupHint') : t('annotate.group')}
-          onChange={(event) => {
-            const value = event.target.value
-            if (value === CREATE_GROUP_VALUE) {
-              // 哨兵项不写入数据，立刻把受控 select 显示回退到真实值。
-              event.target.value = state?.groupId ?? ''
-              onManageGroups?.()
-              return
-            }
-            onAnnotate({ paperId: paper.paperId, groupId: value === '' ? null : value })
-          }}
-        >
-          <option value="">{t('annotate.noGroup')}</option>
-          {groups.map((group) => (
-            <option key={group.id} value={group.id}>
-              {group.name}
-            </option>
-          ))}
-          {groups.length === 0 && onManageGroups !== undefined && (
-            <option value={CREATE_GROUP_VALUE}>{t('annotate.createGroup')}</option>
-          )}
-        </select>
-        {/* 主操作靠右：翻译 + 加入对话都常驻右上角，「快捷操作」行只留次要入口。 */}
-        <TranslationButton t={t} state={translation} style={TRANSLATE_BUTTON_STYLE} />
-        <button
-          type="button"
-          style={INSERT_BUTTON_STYLE}
-          title={t('result.insert')}
-          onClick={() => onInsert(paper)}
-        >
-          <ChatIcon />
-          {t('result.insert')}
-        </button>
-      </div>
-
-      <div style={FIELD_ROW_STYLE}>
-        <span style={FIELD_ICON_STYLE}>
-          <TitleIcon />
-        </span>
         {paper.url === '' ? (
           <span style={{ ...titleStyle, ...FIELD_BODY_STYLE }}>{translation.title}</span>
         ) : (
@@ -253,19 +187,41 @@ export function PaperCard({
       </div>
 
       {meta !== '' && (
-        <div style={{ ...FIELD_ROW_STYLE, marginTop: 4 }}>
-          <span style={{ ...FIELD_ICON_STYLE, marginTop: 1 }}>
-            <AuthorsIcon />
-          </span>
+        <div className="ls-paper-meta">
           <div style={{ ...metaStyle, ...FIELD_BODY_STYLE, marginTop: 0 }}>{meta}</div>
         </div>
       )}
 
-      {translation.sourceAbstract !== '' && (
-        <div style={{ ...FIELD_ROW_STYLE, marginTop: 6 }}>
-          <span style={FIELD_ICON_STYLE}>
-            <AbstractIcon />
+      <div className="ls-paper-badges" aria-label={t('result.infoHint')}>
+        {sources.map((source) => (
+          <span key={source} style={INFO_BADGE_STYLE}>
+            {t(`source.${source}`)}
           </span>
+        ))}
+        {paper.supplement !== undefined && (
+          <span style={SUPPLEMENT_BADGE_STYLE}>{t('supplement.badge')}</span>
+        )}
+        {Boolean(paper.risBatchIds?.length) && (
+          <span style={INFO_BADGE_STYLE}>{t('source.ris')}</span>
+        )}
+        <span style={{ ...INFO_BADGE_STYLE, color: SCREENING_COLOR[screening] }}>
+          {t(`screening.${screening}`)}
+        </span>
+        {groupName !== undefined && <span style={INFO_BADGE_STYLE}>{groupName}</span>}
+        {paper.citedBy !== null && (
+          <span style={INFO_BADGE_STYLE}>{tpl(t('result.citedBy'), { n: paper.citedBy })}</span>
+        )}
+        {paper.openAccess && <span style={INFO_BADGE_STYLE}>{t('result.openAccess')}</span>}
+        <span
+          style={{ ...INFO_BADGE_STYLE, color: PDF_COLOR[pdfStatus] }}
+          title={state?.pdfError}
+        >
+          {t(`pdf.status.${pdfStatus}`)}
+        </span>
+      </div>
+
+      {translation.sourceAbstract !== '' && (
+        <div className="ls-paper-abstract">
           <div style={{ ...abstractStyle, ...FIELD_BODY_STYLE, marginTop: 0 }}>
             {abstract}
             {canCollapse && (
@@ -284,51 +240,52 @@ export function PaperCard({
         </div>
       )}
 
-      {/* 底部三行共用两列网格：标签列宽度随文案自适应，内容列因此紧贴标签左移。 */}
-      <div style={CARD_ROWS_STYLE}>
-        <span style={INFO_LABEL_STYLE} title={t('result.infoHint')}>
-          {t('result.infoLabel')}
-        </span>
-        <div style={{ ...badgeRowStyle, ...FIELD_BODY_STYLE, marginTop: 0 }}>
-          {paper.supplement !== undefined && (
-            <span style={SUPPLEMENT_BADGE_STYLE}>{t('supplement.badge')}</span>
-          )}
-          {Boolean(paper.risBatchIds?.length) && (
-            <span style={INFO_BADGE_STYLE}>{t('source.ris')}</span>
-          )}
-          <span style={{ ...INFO_BADGE_STYLE, color: SCREENING_COLOR[screening] }}>
-            {t(`screening.${screening}`)}
-          </span>
-          {groupName !== undefined && <span style={INFO_BADGE_STYLE}>{groupName}</span>}
-          {sources.map((source) => (
-            <span key={source} style={INFO_BADGE_STYLE}>
-              {t(`source.${source}`)}
-            </span>
-          ))}
-          {paper.citedBy !== null && (
-            <span style={INFO_BADGE_STYLE}>{tpl(t('result.citedBy'), { n: paper.citedBy })}</span>
-          )}
-          {paper.openAccess && <span style={INFO_BADGE_STYLE}>{t('result.openAccess')}</span>}
-          <span
-            style={{ ...INFO_BADGE_STYLE, color: PDF_COLOR[pdfStatus] }}
-            title={state?.pdfError}
+      <footer className="ls-paper-footer">
+        <div className="ls-paper-state">
+          <select
+            style={SELECT_STYLE}
+            value={screening}
+            disabled={busy}
+            aria-label={t('filter.screening')}
+            onChange={(event) =>
+              onAnnotate({ paperId: paper.paperId, screening: event.target.value as Screening })
+            }
           >
-            {t(`pdf.status.${pdfStatus}`)}
-          </span>
+            {SCREENINGS.map((value) => (
+              <option key={value} value={value}>
+                {t(`screening.${value}`)}
+              </option>
+            ))}
+          </select>
+          <select
+            style={SELECT_STYLE}
+            value={state?.groupId ?? ''}
+            disabled={busy}
+            aria-label={t('annotate.group')}
+            title={groups.length === 0 ? t('annotate.groupHint') : t('annotate.group')}
+            onChange={(event) => {
+              const value = event.target.value
+              if (value === CREATE_GROUP_VALUE) {
+                // 哨兵项不写入数据，立刻把受控 select 显示回退到真实值。
+                event.target.value = state?.groupId ?? ''
+                onManageGroups?.()
+                return
+              }
+              onAnnotate({ paperId: paper.paperId, groupId: value === '' ? null : value })
+            }}
+          >
+            <option value="">{t('annotate.noGroup')}</option>
+            {groups.map((group) => (
+              <option key={group.id} value={group.id}>
+                {group.name}
+              </option>
+            ))}
+            {groups.length === 0 && onManageGroups !== undefined && (
+              <option value={CREATE_GROUP_VALUE}>{t('annotate.createGroup')}</option>
+            )}
+          </select>
         </div>
-
-        <span style={ACTION_LABEL_STYLE} title={t('result.actionHint')}>
-          {t('result.actionLabel')}
-        </span>
-        <div
-          style={{
-            ...actionRowStyle,
-            ...FIELD_BODY_STYLE,
-            marginTop: 0,
-            flexWrap: 'wrap',
-            rowGap: 2,
-          }}
-        >
+        <div className="ls-paper-actions">
           {canPdf && (
             <DownloadButton
               t={t}
@@ -340,7 +297,7 @@ export function PaperCard({
               missing={pdfAction.pdfMissing}
               downloading={pdfAction.downloading}
               disabled={busy}
-              style={actionButtonStyle}
+              style={PAPER_ACTION_STYLE}
               icon={<DownloadIcon />}
               onDownload={() => onDownload(paper)}
               {...(onOpenLocal === undefined
@@ -353,8 +310,8 @@ export function PaperCard({
             type="button"
             style={
               zoteroAction.color === undefined
-                ? actionButtonStyle
-                : { ...actionButtonStyle, color: zoteroAction.color }
+                ? PAPER_ACTION_STYLE
+                : { ...PAPER_ACTION_STYLE, color: zoteroAction.color }
             }
             disabled={busy}
             title={zoteroAction.hint}
@@ -364,14 +321,14 @@ export function PaperCard({
             {zoteroAction.label}
           </button>
           {onOpenPaper !== undefined && (
-            <button type="button" style={linkButtonStyle} onClick={() => onOpenPaper(paper)}>
+            <button type="button" style={PAPER_ACTION_STYLE} onClick={() => onOpenPaper(paper)}>
               {t('paper.open')}
             </button>
           )}
           {paper.ids.pmid !== '' && (
             <button
               type="button"
-              style={linkButtonStyle}
+              style={PAPER_ACTION_STYLE}
               onClick={() => setEntities((value) => !value)}
             >
               {t('entity.title')}
@@ -380,7 +337,7 @@ export function PaperCard({
           {canHtml && (
             <button
               type="button"
-              style={linkButtonStyle}
+              style={PAPER_ACTION_STYLE}
               onClick={() => setShowHtml((value) => !value)}
             >
               {t('pdf.fulltext')}
@@ -401,53 +358,63 @@ export function PaperCard({
               DOI
             </a>
           )}
+          <TranslationButton t={t} state={translation} style={PAPER_ACTION_STYLE} />
+          <button
+            type="button"
+            style={PAPER_ACTION_STYLE}
+            title={t('result.insert')}
+            onClick={() => onInsert(paper)}
+          >
+            <ChatIcon />
+            {t('result.insert')}
+          </button>
         </div>
+      </footer>
 
-        {showLinkBar && (pdfLinks.length > 0 || paper.doi !== '' || canHtml) && (
-          <>
-            <span style={ACTION_LABEL_STYLE}>{t('pdf.linksLabel')}</span>
-            <div
-              style={{
-                ...FIELD_BODY_STYLE,
-                marginTop: 0,
-                display: 'flex',
-                flexWrap: 'wrap',
-                columnGap: 12,
-                rowGap: 4,
-                alignItems: 'center',
-              }}
-            >
-              {pdfLinks.map((link) => (
-                <a
-                  key={link.url}
-                  style={linkStyle}
-                  href={link.url}
-                  title={link.title}
-                  target="_blank"
-                  rel="noreferrer noopener"
-                >
-                  {link.label}
-                </a>
-              ))}
-              {paper.doi !== '' && (
-                <a
-                  style={linkStyle}
-                  href={`https://doi.org/${paper.doi}`}
-                  target="_blank"
-                  rel="noreferrer noopener"
-                >
-                  {t('pdf.openLanding')}
-                </a>
-              )}
-              {canHtml && (
-                <button type="button" style={linkButtonStyle} onClick={() => setShowHtml(true)}>
-                  {t('pdf.webFullText')}
-                </button>
-              )}
-            </div>
-          </>
-        )}
-      </div>
+      {showLinkBar && (pdfLinks.length > 0 || paper.doi !== '' || canHtml) && (
+        <div className="ls-paper-alternatives">
+          <span style={ACTION_LABEL_STYLE}>{t('pdf.linksLabel')}</span>
+          <div
+            style={{
+              ...FIELD_BODY_STYLE,
+              marginTop: 0,
+              display: 'flex',
+              flexWrap: 'wrap',
+              columnGap: 12,
+              rowGap: 4,
+              alignItems: 'center',
+            }}
+          >
+            {pdfLinks.map((link) => (
+              <a
+                key={link.url}
+                style={linkStyle}
+                href={link.url}
+                title={link.title}
+                target="_blank"
+                rel="noreferrer noopener"
+              >
+                {link.label}
+              </a>
+            ))}
+            {paper.doi !== '' && (
+              <a
+                style={linkStyle}
+                href={`https://doi.org/${paper.doi}`}
+                target="_blank"
+                rel="noreferrer noopener"
+              >
+                {t('pdf.openLanding')}
+              </a>
+            )}
+            {canHtml && (
+              <button type="button" style={linkButtonStyle} onClick={() => setShowHtml(true)}>
+                {t('pdf.webFullText')}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {entities && (
         <EntityPanel t={t} taskId={taskId} paperId={paper.paperId} pmid={paper.ids.pmid} />
@@ -476,61 +443,10 @@ const PDF_COLOR: Record<PdfStatus, string> = {
   failed: 'var(--ls-error)',
 }
 
-/** 卡片顶部工具行：勾选 / 筛读 / 分组。 */
-const STATE_ROW_STYLE: CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  flexWrap: 'wrap',
-  gap: 8,
-  marginBottom: 8,
-  fontSize: 12,
-}
-
-/** 右上角常驻的「加入对话」：与工具行控件同高。 */
-const INSERT_BUTTON_STYLE: CSSProperties = {
-  ...actionButtonStyle,
-  flexShrink: 0,
-}
-
-/** 「原 / 译」：图标配单字，靠右吸附且不压缩。 */
-const TRANSLATE_BUTTON_STYLE: CSSProperties = {
-  ...actionButtonStyle,
-  marginLeft: 'auto',
-  flexShrink: 0,
-  justifyContent: 'center',
-  minWidth: 28,
-  fontWeight: 500,
-}
-
-/** 标题 / 作者 / 摘要统一为「图标 + 正文」两列，长文本只在正文列换行。 */
-const FIELD_ROW_STYLE: CSSProperties = {
-  display: 'flex',
-  alignItems: 'flex-start',
-  gap: 6,
-}
-const FIELD_ICON_STYLE: CSSProperties = {
-  display: 'inline-flex',
-  flexShrink: 0,
-  width: 14,
-  marginTop: 2,
-  color: 'var(--ls-ink-2)',
-  opacity: 0.8,
-}
+/** 标题、作者、徽章和摘要共用内容列，操作统一放在底部。 */
 const FIELD_BODY_STYLE: CSSProperties = { flex: 1, minWidth: 0 }
 
-/**
- * 卡片底部三行共用一个两列网格：标签列取 `max-content`（中文标签只有 5 个字，
- * 不必再白占 92px 固定宽度），内容列 `minmax(0, 1fr)` 保证长串徽章能正常换行。
- * 「状态与来源」用青绿、「快捷操作」用主题蓝，避免两行都是蓝字难以分辨。
- */
 const INFO_COLOR = 'var(--ls-ink-2)'
-const CARD_ROWS_STYLE: CSSProperties = {
-  display: 'grid',
-  gridTemplateColumns: 'max-content minmax(0, 1fr)',
-  columnGap: 6,
-  rowGap: 2,
-  marginTop: 2,
-}
 const ROW_LABEL_STYLE: CSSProperties = {
   paddingTop: 1,
   fontSize: 12,
@@ -538,13 +454,12 @@ const ROW_LABEL_STYLE: CSSProperties = {
   fontWeight: 600,
   whiteSpace: 'nowrap',
 }
-const INFO_LABEL_STYLE: CSSProperties = { ...ROW_LABEL_STYLE, color: INFO_COLOR }
 const ACTION_LABEL_STYLE: CSSProperties = { ...ROW_LABEL_STYLE, color: INFO_COLOR }
 const INFO_BADGE_STYLE: CSSProperties = {
   ...badgeStyle,
-  padding: '1px 5px',
+  padding: '2px 7px',
   fontSize: 12,
-  lineHeight: 1.3,
+  lineHeight: 1.6,
   color: INFO_COLOR,
   border: '1px solid var(--ls-line)',
 }
@@ -563,4 +478,15 @@ const SELECT_STYLE: CSSProperties = {
   background: 'transparent',
   color: 'inherit',
   maxWidth: 130,
+}
+
+/** 底部操作沿用原型的低强调按钮样式，保留原有状态色。 */
+const PAPER_ACTION_STYLE: CSSProperties = {
+  ...actionButtonStyle,
+  borderColor: 'transparent',
+  background: 'transparent',
+  gap: 6,
+  fontSize: 12,
+  padding: '4px 8px',
+  minHeight: 30,
 }

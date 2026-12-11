@@ -49,19 +49,19 @@ export function NotesTab({ t, taskId, detail, onSaved, onNotify }: Props): React
   }
 
   return (
-    <div style={WRAP_STYLE}>
-      <section>
+    <div className="ls-work-tab ls-notes-tab" style={WRAP_STYLE}>
+      <section className="ls-work-card ls-notes-card">
         <h4 style={HEAD_STYLE}>{t('notes.title')}</h4>
         <textarea
-          className="ls-input"
+          className="ls-input ls-notes-editor"
           style={TEXTAREA_STYLE}
           rows={6}
           value={notes}
           placeholder={t('notes.taskPlaceholder')}
           onChange={(event) => setNotes(event.target.value)}
         />
-        <div style={ACTION_ROW_STYLE}>
-          <Button className="ls-btn ls-btn-ghost ls-btn-compact"
+        <div className="ls-notes-actions" style={ACTION_ROW_STYLE}>
+          <Button className="ls-btn ls-btn-primary"
             variant="outline"
             size="sm"
             type="button"

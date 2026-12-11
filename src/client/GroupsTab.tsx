@@ -149,8 +149,8 @@ export function GroupsTab({
   }
 
   return (
-    <div style={WRAP_STYLE}>
-      <div style={HEAD_STYLE}>
+    <div className="ls-work-tab ls-groups-tab" style={WRAP_STYLE}>
+      <div className="ls-work-toolbar ls-groups-head" style={HEAD_STYLE}>
         <div style={{ minWidth: 0 }}>
           <div className="ls-eyebrow">{t('groups.title')}</div>
           <div className="ls-page-title" style={{ marginTop: 2 }}>
@@ -169,7 +169,7 @@ export function GroupsTab({
       <div className="ls-sub">{t('groups.hint')}</div>
 
       {adding && (
-        <section className="ls-card" style={CREATE_CARD_STYLE}>
+        <section className="ls-card ls-work-card ls-group-card" style={CREATE_CARD_STYLE}>
           <div className="ls-eyebrow">{t('groups.newTitle')}</div>
           <div style={FIELDS_STYLE}>
             <label style={FIELD_STYLE}>
@@ -250,11 +250,11 @@ export function GroupsTab({
                 return (
                   <div
                     key={group.id}
-                    className="ls-card"
+                    className="ls-card ls-work-card ls-group-card"
                     style={active ? ACTIVE_CARD_STYLE : undefined}
                   >
-                    <div style={ROW_STYLE}>
-                      <div style={INDEX_STYLE} aria-hidden>
+                    <div className="ls-group-row" style={ROW_STYLE}>
+                      <div className="ls-group-index" style={INDEX_STYLE} aria-hidden>
                         {String(index + 1).padStart(2, '0')}
                       </div>
                       <div style={MAIN_STYLE}>
@@ -300,7 +300,7 @@ export function GroupsTab({
                           onBlur={() => persist(draft)}
                         />
                       </div>
-                      <div style={ACTIONS_STYLE}>
+                      <div className="ls-group-actions" style={ACTIONS_STYLE}>
                         <IconButton
                           size={20}
                           active={active}
@@ -341,7 +341,7 @@ export function GroupsTab({
           )}
 
       {error !== null ? (
-        <div style={STATUS_ROW_STYLE}>
+        <div className="ls-work-save-status" style={STATUS_ROW_STYLE}>
           <span className="ls-status-dot" data-tone="error" />
           <span style={{ color: 'var(--ls-error)', fontSize: 12 }}>{error}</span>
           <button type="button" className="ls-btn ls-btn-text" onClick={() => persist(draft)}>
@@ -349,12 +349,12 @@ export function GroupsTab({
           </button>
         </div>
       ) : busy ? (
-        <div style={STATUS_ROW_STYLE}>
+        <div className="ls-work-save-status" style={STATUS_ROW_STYLE}>
           <span className="ls-status-dot" data-tone="saving" />
           <span className="ls-sub">{t('groups.saving')}</span>
         </div>
       ) : savedAt !== null ? (
-        <div style={STATUS_ROW_STYLE}>
+        <div className="ls-work-save-status" style={STATUS_ROW_STYLE}>
           <span className="ls-status-dot" />
           <span className="ls-sub">{t('groups.statusSaved')}</span>
         </div>

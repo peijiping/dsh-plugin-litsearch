@@ -183,7 +183,7 @@ export function LitsearchPage({ t, onOpenTask }: Props): ReactElement {
   const pageSize = health?.settings.defaultPageSize ?? DEFAULT_PAGE_SIZE
 
   return (
-    <div className="ls-root" style={{ ...panelStyle, position: 'relative' }}>
+    <div className="ls-root ls-search-home" style={{ ...panelStyle, position: 'relative' }}>
       <div style={pageHeaderStyle}>
         <div style={{ minWidth: 0 }}>
           <div className="ls-eyebrow">{t('tab.title')}</div>
@@ -195,7 +195,7 @@ export function LitsearchPage({ t, onOpenTask }: Props): ReactElement {
       </div>
       <NoticeBar t={t} />
       <form
-        className="ls-card"
+        className="ls-new-search-form"
         style={searchFormStyle}
         onSubmit={(event) => {
           event.preventDefault()
@@ -220,37 +220,37 @@ export function LitsearchPage({ t, onOpenTask }: Props): ReactElement {
             </button>
           </div>
         </div>
+        <div className="ls-home-sources" style={sourceRowStyle}>
+          <span style={sourceLabelStyle}>{t('search.sources')}</span>
+          {SOURCE_IDS.map((id) => (
+            <span key={id} title={sourceSyntaxTitle(health?.sources, id)}>
+              <Pill
+                type="button"
+                active={selected.includes(id)}
+                className="ls-pill-source"
+                aria-pressed={selected.includes(id)}
+                onClick={() => toggleSource(id)}
+              >
+                {t(`source.${id}`)}
+              </Pill>
+            </span>
+          ))}
+        </div>
+
         <ResearchFields t={t} value={research} onChange={(patch) => setResearch((old) => ({ ...old, ...patch }))} />
         <QueryPreflight t={t} drafts={queryInputs} sources={selected} />
-        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
           <Button
             type="submit"
             variant="primary"
             size="sm"
-            className="ls-btn ls-btn-primary ls-btn-compact"
+            className="ls-btn ls-btn-primary"
             disabled={creating || runnable === 0}
           >
             {creating ? t('search.searching') : t('search.button')}
           </Button>
         </div>
       </form>
-
-      <div style={sourceRowStyle}>
-        <span style={sourceLabelStyle}>{t('search.sources')}</span>
-        {SOURCE_IDS.map((id) => (
-          <span key={id} title={sourceSyntaxTitle(health?.sources, id)}>
-            <Pill
-              type="button"
-              active={selected.includes(id)}
-              className="ls-pill-source"
-              aria-pressed={selected.includes(id)}
-              onClick={() => toggleSource(id)}
-            >
-              {t(`source.${id}`)}
-            </Pill>
-          </span>
-        ))}
-      </div>
 
       <SyntaxHint
         t={t}
@@ -274,7 +274,7 @@ export function LitsearchPage({ t, onOpenTask }: Props): ReactElement {
         </div>
       )}
 
-      <section>
+      <section className="ls-home-history">
         <h4 style={sectionTitleStyle}>{t('history.title')}</h4>
         {loadingHistory ? (
           <div style={statusStyle}>{t('history.loading')}</div>
@@ -283,7 +283,7 @@ export function LitsearchPage({ t, onOpenTask }: Props): ReactElement {
         ) : (
           <ul style={historyListStyle}>
             {tasks.map((task) => (
-              <li key={task.id} className="ls-card ls-card-hover" style={historyRowStyle}>
+              <li key={task.id} className="ls-card ls-card-hover ls-history-row" style={historyRowStyle}>
                 <button
                   type="button"
                   style={historyTitleStyle}

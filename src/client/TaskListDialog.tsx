@@ -164,14 +164,14 @@ export function TaskListDialog({
   if (open && showArchive) return <SubmissionDialog t={t} onClose={() => setShowArchive(false)} />
 
   return (
-    <Modal className="ls-root ls-modal"
+    <Modal className="ls-root ls-modal ls-task-list-modal"
       open={open}
       onClose={onClose}
       title={t('taskList.title')}
       description={t('taskList.desc')}
       contentClassName="ls-root"
       footer={
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <div className="ls-dialog-footer" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           <span style={statusStyle}>{tpl(t('taskList.count'), { n: tasks.length })}</span>
           <Button className="ls-btn ls-btn-ghost ls-btn-compact" variant="outline" size="sm" type="button" onClick={() => setShowArchive(true)}>
             {t('submission.library')}
@@ -188,9 +188,9 @@ export function TaskListDialog({
         ) : tasks.length === 0 ? (
           <div style={statusStyle}>{t('taskList.empty')}</div>
         ) : (
-          <ul style={listStyle}>
+          <ul className="ls-task-list" style={listStyle}>
             {tasks.map((task) => (
-              <li key={task.id} style={rowStyle}>
+              <li className="ls-task-list-card" data-current={currentTaskId === task.id || undefined} key={task.id} style={rowStyle}>
                 {editingId === task.id ? (
                   <div style={editRowStyle}>
                     <Input
@@ -220,6 +220,7 @@ export function TaskListDialog({
                     </Button>
                     <button
                       type="button"
+                      className="ls-dialog-action"
                       style={linkButtonStyle}
                       onClick={() => setEditingId(null)}
                     >
@@ -229,17 +230,18 @@ export function TaskListDialog({
                 ) : (
                   <button
                     type="button"
+                    className="ls-task-list-title"
                     style={titleButtonStyle}
                     title={task.title}
                     onClick={() => openTask(task)}
                   >
                     {task.title}
                     {currentTaskId === task.id && (
-                      <span style={currentBadgeStyle}>{t('taskList.current')}</span>
+                      <span className="ls-task-current" style={currentBadgeStyle}>{t('taskList.current')}</span>
                     )}
                   </button>
                 )}
-                <div style={metaStyle}>
+                <div className="ls-task-list-meta" style={metaStyle}>
                   <span style={{ color: task.status === 'error' ? ERROR : 'inherit' }}>
                     {t(`task.status.${task.status}`)}
                   </span>
@@ -248,9 +250,10 @@ export function TaskListDialog({
                   <span>{formatDate(task.updatedAt)}</span>
                 </div>
                 {editingId !== task.id && (
-                  <div style={{ ...metaStyle, display: 'flex', gap: 10 }}>
+                  <div className="ls-task-list-actions" style={{ ...metaStyle, display: 'flex', gap: 10 }}>
                     <button
                       type="button"
+                      className="ls-dialog-action"
                       style={linkButtonStyle}
                       title={t('task.pinHint')}
                       disabled={busyId !== null}
@@ -262,6 +265,7 @@ export function TaskListDialog({
                     </button>
                     <button
                       type="button"
+                      className="ls-dialog-action"
                       style={linkButtonStyle}
                       disabled={busyId !== null}
                       onClick={() => {
@@ -274,6 +278,7 @@ export function TaskListDialog({
                     </button>
                     <button
                       type="button"
+                      className="ls-dialog-action ls-dialog-danger"
                       style={{ ...linkButtonStyle, color: confirmDeleteId === task.id ? ERROR : ACCENT }}
                       disabled={busyId !== null}
                       onClick={() => {

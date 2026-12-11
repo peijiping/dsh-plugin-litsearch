@@ -174,7 +174,7 @@ export function SubmissionDialog({
   return (
     <Modal className="ls-root ls-submission-modal ls-modal" open onClose={busy ? () => {} : onClose} closeLabel={t('rounds.close')} title={t(saved ? 'submission.saved' : 'submission.title')}
       footer={
-        <div style={actionStyle}>
+        <div className="ls-dialog-footer" style={actionStyle}>
           {saved ? (
             <>
               <Button className="ls-btn ls-btn-ghost ls-btn-compact" type="button" variant="outline" size="sm" onClick={() => { showLibrary(); void read(saved) }}>{t('submission.view')}</Button>

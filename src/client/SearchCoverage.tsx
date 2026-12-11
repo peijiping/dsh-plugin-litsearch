@@ -74,9 +74,9 @@ export function SearchCoverage({ detail, active, t, open, onOpenChange, onEditCo
       <div className="ls-search-detail-actions">
         {active ? <Button className="ls-btn ls-btn-ghost ls-btn-compact" type="button" size="sm" variant="outline"
           disabled={busy} onClick={() => void act('cancel')}>{t('coverage.pause')}</Button> : limitReached ?
-          <Button className="ls-btn ls-btn-compact" type="button" size="sm" variant="primary" disabled={busy} onClick={onEditConditions}>{t('coverage.adjustLimit')}</Button> :
+          <Button className="ls-btn ls-btn-primary ls-btn-compact" type="button" size="sm" variant="primary" disabled={busy} onClick={onEditConditions}>{t('coverage.adjustLimit')}</Button> :
           resumable && <Button className="ls-btn ls-btn-ghost ls-btn-compact" type="button" size="sm" variant="outline" title={t('coverage.continueHint')} disabled={busy} onClick={() => void act('collect')}>{t('coverage.continue')}</Button>}
-        <Button className="ls-btn ls-btn-ghost ls-btn-compact" type="button" size="sm" variant="outline"
+        <Button className="ls-btn ls-btn-text" type="button" size="sm" variant="outline"
           aria-haspopup="dialog" onClick={() => onOpenChange(true)}>{t('coverage.details')}</Button>
       </div>
     </section>
@@ -88,7 +88,7 @@ export function SearchCoverage({ detail, active, t, open, onOpenChange, onEditCo
       </div>}>
       <div className="ls-search-details-body">
         <div className="ls-search-detail-flow">
-          <strong style={{ color: stateColor }}>{stateLabel}</strong>
+          <strong className="ls-coverage-state" style={{ color: stateColor }}>{stateLabel}</strong>
           {c && <div className="ls-search-counts">
             <div><span>{t('coverage.observed')}</span><strong>{c.observed}</strong></div>
             <div><span>{t('coverage.merged')}</span><strong>{c.merged}</strong></div>
