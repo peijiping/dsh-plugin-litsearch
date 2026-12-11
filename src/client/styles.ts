@@ -16,12 +16,12 @@ export const ERROR = LS.error
 /** 卡片类名：底色、发丝边、圆角、hover 都在 CSS 里，内联表达不了 hover。 */
 export const CARD_CLASS = 'ls-card'
 
-/** 面板根容器（主页 / 任务页 / 论文页共用）：上下 10px、左右 15px 页面边距。 */
+/** 面板根容器（主页 / 任务页 / 论文页共用）：上下 20px、左右 20px 页面边距。 */
 export const panelStyle = {
   display: 'flex',
   flexDirection: 'column',
-  gap: 12,
-  padding: '10px 15px',
+  gap: 16,
+  padding: '20px',
   minHeight: 0,
   fontSize: 13,
 } as const
@@ -44,16 +44,16 @@ export const sourceRowStyle = {
 /** 数据源行前的小标签（字段标题，放大加粗）。 */
 export const sourceLabelStyle = {
   fontSize: 14,
-  fontWeight: 700,
+  fontWeight: 600,
   color: LS.ink1,
   marginRight: 2,
 } as const
 
 /** 状态 / 提示文本。 */
 export const statusStyle = {
-  fontSize: 11.5,
+  fontSize: 12,
   color: LS.ink2,
-  lineHeight: 1.65,
+  lineHeight: 1.75,
 } as const
 
 /** 结果列表：卡片之间留出呼吸感，不再用顶部分割线。 */
@@ -63,20 +63,20 @@ export const listStyle = {
   padding: 0,
   display: 'flex',
   flexDirection: 'column',
-  gap: 8,
+  gap: 12,
 } as const
 
 /** 单条结果的卡片内边距；外观（底色 / 边框 / 圆角）由 {@link CARD_CLASS} 提供。 */
 export const cardStyle = {
-  padding: '11px 12px',
+  padding: '16px',
 } as const
 
 /** 标题。 */
 export const titleStyle = {
   display: 'block',
-  fontSize: 14.5,
-  fontWeight: 700,
-  lineHeight: 1.45,
+  fontSize: 15,
+  fontWeight: 600,
+  lineHeight: 1.5,
   color: LS.ink1,
   textDecoration: 'none',
 } as const
@@ -84,7 +84,7 @@ export const titleStyle = {
 /** 元信息行（作者、年份、出处）。 */
 export const metaStyle = {
   marginTop: 5,
-  fontSize: 11.5,
+  fontSize: 12,
   color: LS.ink3,
   lineHeight: 1.6,
 } as const
@@ -97,12 +97,12 @@ export const badgeRowStyle = {
   marginTop: 6,
 } as const
 
-/** 徽章：中性胶囊。强调色由调用方覆写 `color`，底色保持中性以免撞色。 */
+/** 徽章：中性标签。强调色由调用方覆写 `color`，底色保持中性以免撞色。 */
 export const badgeStyle = {
-  fontSize: 11,
+  fontSize: 12,
   lineHeight: 1.5,
   padding: '2px 8px',
-  borderRadius: 999,
+  borderRadius: 6,
   border: `1px solid ${LS.line}`,
   background: LS.surface2,
   color: LS.ink2,
@@ -111,10 +111,10 @@ export const badgeStyle = {
 
 /** 摘要。 */
 export const abstractStyle = {
-  marginTop: 7,
-  fontSize: 12.5,
+  marginTop: 12,
+  fontSize: 13,
   color: LS.ink2,
-  lineHeight: 1.65,
+  lineHeight: 1.75,
 } as const
 
 /** 类链接按钮。 */
@@ -130,18 +130,19 @@ export const linkButtonStyle = {
   cursor: 'pointer',
 } as const
 
-/** 卡片快捷操作里的主操作按钮：描边胶囊 + 图标 + 文案。横向内边距压到最小，保持紧凑。 */
+/** 卡片快捷操作里的主操作按钮：描边按钮 + 图标 + 文案。横向内边距压到最小，保持紧凑。 */
 export const actionButtonStyle = {
   display: 'inline-flex',
   alignItems: 'center',
-  gap: 3,
-  padding: '2px 6px',
-  borderRadius: 5,
-  border: `1px solid ${LS.accentLineStrong}`,
-  background: 'transparent',
-  color: LS.accentInk,
-  fontSize: 11.5,
-  lineHeight: 1.4,
+  gap: 6,
+  minHeight: 30,
+  padding: '4px 8px',
+  borderRadius: 8,
+  border: `1px solid ${LS.lineStrong}`,
+  background: LS.surface,
+  color: LS.ink2,
+  fontSize: 12,
+  lineHeight: 1.5,
   whiteSpace: 'nowrap',
   cursor: 'pointer',
 } as const

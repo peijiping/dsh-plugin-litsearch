@@ -61,7 +61,7 @@ export function NotesTab({ t, taskId, detail, onSaved, onNotify }: Props): React
           onChange={(event) => setNotes(event.target.value)}
         />
         <div style={ACTION_ROW_STYLE}>
-          <Button
+          <Button className="ls-btn ls-btn-ghost ls-btn-compact"
             variant="outline"
             size="sm"
             type="button"
@@ -80,7 +80,7 @@ export function NotesTab({ t, taskId, detail, onSaved, onNotify }: Props): React
 const WRAP_STYLE: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 10 }
 const HEAD_STYLE: CSSProperties = {
   fontSize: 15,
-  fontWeight: 700,
+  fontWeight: 600,
   color: 'var(--ls-ink-1)',
   margin: '0 0 6px',
 }

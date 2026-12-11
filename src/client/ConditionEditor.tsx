@@ -142,13 +142,13 @@ export function ConditionEditor({ t, detail, onSaved, onCancel }: Props): ReactE
       open
       onClose={onCancel}
       title={t('condition.title')}
-      className={WIDE_MODAL_CLASS}
+      className={`${WIDE_MODAL_CLASS} ls-modal`}
       footer={
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-          <Button variant="outline" size="sm" type="button" onClick={onCancel}>
+          <Button className="ls-btn ls-btn-ghost ls-btn-compact" variant="outline" size="sm" type="button" onClick={onCancel}>
             {t('condition.cancel')}
           </Button>
-          <Button variant="primary" size="sm" type="button" disabled={saving} onClick={save}>
+          <Button className="ls-btn ls-btn-primary ls-btn-compact" variant="primary" size="sm" type="button" disabled={saving} onClick={save}>
             {saving ? t('condition.saving') : t('condition.save')}
           </Button>
         </div>
@@ -181,7 +181,7 @@ export function ConditionEditor({ t, detail, onSaved, onCancel }: Props): ReactE
           <span style={FIELD_LABEL_STYLE}>{t('search.sources')}</span>
           {SOURCE_IDS.map((id) => (
             <span key={id} title={sourceSyntaxTitle(health?.sources, id)}>
-              <Pill
+              <Pill className="ls-pill-source"
                 type="button"
                 active={sources.includes(id)}
                 aria-pressed={sources.includes(id)}
@@ -325,18 +325,18 @@ const FIELD_STYLE: CSSProperties = {
 
 const FIELD_LABEL_STYLE: CSSProperties = {
   fontSize: 14,
-  fontWeight: 700,
+  fontWeight: 600,
   color: 'var(--ls-ink-1)',
   whiteSpace: 'nowrap',
 }
 
 const NUMBER_INPUT_STYLE: CSSProperties = {
   width: 64,
-  fontSize: 11.5,
+  fontSize: 12,
 }
 
 const SELECT_STYLE: CSSProperties = {
-  fontSize: 11.5,
+  fontSize: 12,
   padding: '2px 4px',
   borderRadius: 4,
   border: '1px solid var(--ls-line-strong)',

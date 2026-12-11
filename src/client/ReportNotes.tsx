@@ -64,12 +64,12 @@ export function ReportNotes({ t, detail, onChanged }: {
           </label>
         ))}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-          <Button type="button" size="sm" disabled={busy} onClick={() => void update(async () => {
+          <Button className="ls-btn ls-btn-ghost ls-btn-compact" type="button" size="sm" disabled={busy} onClick={() => void update(async () => {
             const result = await saveReportNotes(taskId, paperId, notes, rev)
             setRev(result.rev)
             setDirty(false)
           })}>{t('submission.saveNotes')}</Button>
-          {detail.rev > rev && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => {
+          {detail.rev > rev && <Button className="ls-btn ls-btn-ghost ls-btn-compact" type="button" size="sm" variant="outline" disabled={busy} onClick={() => {
             setNotes(detail.state?.submissionNotes ?? {})
             setRev(detail.rev)
             setDirty(false)
@@ -88,7 +88,7 @@ export function ReportNotes({ t, detail, onChanged }: {
             {t('submission.attachmentFile')}
             <input key={inputKey} type="file" disabled={busy} onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
           </label>
-          <Button type="button" size="sm" variant="outline" disabled={busy || file === null}
+          <Button className="ls-btn ls-btn-ghost ls-btn-compact" type="button" size="sm" variant="outline" disabled={busy || file === null}
             onClick={() => {
               if (!file) return
               void update(async () => {

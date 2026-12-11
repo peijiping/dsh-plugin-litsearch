@@ -172,16 +172,16 @@ export function SubmissionDialog({
   }
 
   return (
-    <Modal className="ls-root ls-submission-modal" open onClose={busy ? () => {} : onClose} closeLabel={t('rounds.close')} title={t(saved ? 'submission.saved' : 'submission.title')}
+    <Modal className="ls-root ls-submission-modal ls-modal" open onClose={busy ? () => {} : onClose} closeLabel={t('rounds.close')} title={t(saved ? 'submission.saved' : 'submission.title')}
       footer={
         <div style={actionStyle}>
           {saved ? (
             <>
-              <Button type="button" variant="outline" size="sm" onClick={() => { showLibrary(); void read(saved) }}>{t('submission.view')}</Button>
-              <Button type="button" size="sm" onClick={onClose}>{t('submission.ok')}</Button>
+              <Button className="ls-btn ls-btn-ghost ls-btn-compact" type="button" variant="outline" size="sm" onClick={() => { showLibrary(); void read(saved) }}>{t('submission.view')}</Button>
+              <Button className="ls-btn ls-btn-ghost ls-btn-compact" type="button" size="sm" onClick={onClose}>{t('submission.ok')}</Button>
             </>
           ) : (
-            <Button type="button" variant="outline" size="sm" onClick={onClose} disabled={busy}>{t('rounds.close')}</Button>
+            <Button className="ls-btn ls-btn-ghost ls-btn-compact" type="button" variant="outline" size="sm" onClick={onClose} disabled={busy}>{t('rounds.close')}</Button>
           )}
         </div>
       }
@@ -216,7 +216,7 @@ export function SubmissionDialog({
                 <SubmissionRounds t={t} initialTaskId={origin.id} initialRoundId={origin.round?.id} selected={rounds} locked={busy}
                   onChange={(selection) => { setRounds(selection); setPreview(null); setError('') }} />
                 <div style={actionStyle}>
-                  <Button type="button" size="sm" variant="outline" disabled={busy || rounds.length === 0} onClick={() => void inspect()}>
+                  <Button className="ls-btn ls-btn-ghost ls-btn-compact" type="button" size="sm" variant="outline" disabled={busy || rounds.length === 0} onClick={() => void inspect()}>
                     {t(preview ? 'submission.refreshPreview' : 'submission.preview')}
                   </Button>
                 </div>
@@ -251,7 +251,7 @@ export function SubmissionDialog({
                         </div>
                       </details>
                     )}
-                    <Button className="ls-btn ls-btn-primary" type="button" size="sm" disabled={busy || !name.trim()} onClick={() => void save()}>{t('submission.save')}</Button>
+                    <Button className="ls-btn ls-btn-primary ls-btn-compact" type="button" size="sm" disabled={busy || !name.trim()} onClick={() => void save()}>{t('submission.save')}</Button>
                   </>
                 )}
               </div>
@@ -305,7 +305,7 @@ function SnapshotView({ t, snapshot, onCompare }: {
     <div style={stack}>
       <strong>{submissionLabel(snapshot)}</strong>
       <div>{tpl(t('submission.savedCounts'), { papers: snapshot.paperCount, files: snapshot.materialCount })}</div>
-      {onCompare && <Button variant="outline" type="button" size="sm" onClick={() => onCompare(snapshot)}>{t('submission.compare')}</Button>}
+      {onCompare && <Button className="ls-btn ls-btn-ghost ls-btn-compact" variant="outline" type="button" size="sm" onClick={() => onCompare(snapshot)}>{t('submission.compare')}</Button>}
       {snapshot.rounds.map((round) => (
         <details key={round.taskId + ':' + round.roundId}>
           <summary>{roundLabel(t, round)} · {t('submission.frozenRecords')}</summary>
@@ -395,7 +395,7 @@ export const stack = { display: 'grid', gap: 10, minWidth: 0, overflowWrap: 'any
 const actionStyle = { display: 'flex', flexWrap: 'wrap', gap: 8 } as const
 
 const SUBMISSION_CSS = `
-.ls-submission-modal{width:min(960px,calc(100vw - 32px));max-width:calc(100vw - 32px);max-height:calc(100dvh - 32px);box-sizing:border-box;background:var(--ls-surface);color:var(--ls-ink-1);border:1px solid var(--ls-line);border-radius:16px;font-family:var(--ls-font)}
+.ls-submission-modal{width:min(960px,calc(100vw - 32px));max-width:calc(100vw - 32px);max-height:calc(100dvh - 32px);box-sizing:border-box;background:var(--ls-surface);color:var(--ls-ink-1);border:1px solid var(--ls-line);border-radius:var(--ls-r-16);font-family:var(--ls-font)}
 .ls-submission-drag{cursor:move;touch-action:none;user-select:none}
 .ls-submission-modal .ls-submission-body{max-height:calc(100dvh - 230px);overflow-y:auto;padding:2px 4px 4px 0;font-size:13px;line-height:1.6;gap:16px}
 .ls-submission-tabs{width:fit-content;max-width:100%;flex-wrap:wrap}

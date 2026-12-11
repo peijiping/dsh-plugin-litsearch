@@ -368,7 +368,7 @@ export function SettingsSection(props: Props): ReactElement {
   }
 
   return (
-    <div style={FORM_STYLE}>
+    <div className="ls-root" style={FORM_STYLE}>
       {state.writable ? null : <p style={NOTICE_STYLE}>{t('form.readOnly')}</p>}
       <div style={HINT_STYLE}>{t('settings.hint')}</div>
       {state.failed && <p style={SAVE_FAILED_STYLE}>{t('form.autosaveFailed')}</p>}
@@ -502,7 +502,7 @@ export function SettingsSection(props: Props): ReactElement {
           <span style={CHOICE_HINT_STYLE}>{t('field.defaultSortHint')}</span>
           <div style={PILL_ROW_STYLE}>
             {SORT_MODES.map((mode) => (
-              <Pill
+              <Pill className="ls-pill-source"
                 key={mode}
                 type="button"
                 active={sort === mode}
@@ -521,7 +521,7 @@ export function SettingsSection(props: Props): ReactElement {
           <span style={CHOICE_HINT_STYLE}>{t('field.defaultLanguageHint')}</span>
           <div style={PILL_ROW_STYLE}>
             {LANGUAGES.map((value) => (
-              <Pill
+              <Pill className="ls-pill-source"
                 key={value}
                 type="button"
                 active={language === value}
@@ -1134,7 +1134,7 @@ const SAVE_FAILED_STYLE: CSSProperties = {
 const GROUP_STYLE: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
-  padding: '10px 12px 12px',
+  padding: '16px',
   border: '1px solid var(--ls-line)',
   borderRadius: 10,
   background: 'var(--ls-surface)',
@@ -1144,7 +1144,7 @@ const GROUP_HEAD_STYLE: CSSProperties = {
   alignItems: 'center',
   gap: 7,
   fontSize: 16,
-  fontWeight: 700,
+  fontWeight: 600,
   lineHeight: 1.4,
   color: 'var(--ls-ink-1)',
   margin: '0 0 10px',
@@ -1183,7 +1183,7 @@ const SOURCE_PROBE_ROW_STYLE: CSSProperties = {
   paddingTop: 4,
 }
 const SOURCE_PROBE_TEXT_STYLE: CSSProperties = {
-  fontSize: 11,
+  fontSize: 12,
   lineHeight: 1.5,
   color: 'var(--ls-ink-3)',
   minWidth: 0,
@@ -1192,7 +1192,7 @@ const CHOICE_ROW_STYLE: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
   gap: 4,
-  padding: '6px 0',
+  padding: '10px 0',
   borderBottom: '1px solid var(--ls-line)',
 }
 /** 翻译分组：左侧说明 + 右侧下拉，与参考设置页一致。 */
@@ -1201,7 +1201,7 @@ const TRANSLATE_ROW_STYLE: CSSProperties = {
   alignItems: 'center',
   justifyContent: 'space-between',
   gap: 10,
-  padding: '6px 0',
+  padding: '10px 0',
   borderBottom: '1px solid var(--ls-line)',
 }
 /** 引擎名比语言名长，限宽免得把左侧说明挤没。 */
@@ -1215,8 +1215,8 @@ const TRANSLATE_SELECT_STYLE: CSSProperties = {
   background: 'transparent',
   color: 'inherit',
 }
-const CHOICE_LABEL_STYLE: CSSProperties = { fontSize: 13.5, fontWeight: 700 }
-const CHOICE_HINT_STYLE: CSSProperties = { fontSize: 11, color: 'var(--ls-ink-3)', lineHeight: 1.5 }
+const CHOICE_LABEL_STYLE: CSSProperties = { fontSize: 14, fontWeight: 600 }
+const CHOICE_HINT_STYLE: CSSProperties = { fontSize: 12, color: 'var(--ls-ink-3)', lineHeight: 1.5 }
 const PILL_ROW_STYLE: CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 2 }
 const TOGGLE_INFO_STYLE: CSSProperties = {
   display: 'flex',
@@ -1224,9 +1224,9 @@ const TOGGLE_INFO_STYLE: CSSProperties = {
   gap: 2,
   minWidth: 0,
 }
-const STORAGE_ROW_STYLE: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 3, padding: '6px 0' }
+const STORAGE_ROW_STYLE: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 3, padding: '10px 0' }
 const STORAGE_PATH_STYLE: CSSProperties = {
-  fontSize: 11,
+  fontSize: 12,
   wordBreak: 'break-all',
   color: 'var(--ls-ink-2)',
   background: 'var(--ls-line)',
@@ -1244,9 +1244,10 @@ const SECRET_INPUT_STYLE: CSSProperties = {
   minWidth: 0,
 }
 const SMALL_BUTTON_STYLE: CSSProperties = {
-  fontSize: 11,
-  padding: '3px 8px',
-  borderRadius: 4,
+  fontSize: 12,
+  minHeight: 30,
+  padding: '4px 9px',
+  borderRadius: 8,
   border: '1px solid var(--ls-line-strong)',
   background: 'transparent',
   color: 'inherit',
@@ -1254,7 +1255,7 @@ const SMALL_BUTTON_STYLE: CSSProperties = {
   whiteSpace: 'nowrap',
 }
 const RESULT_STYLE: CSSProperties = {
-  fontSize: 11,
+  fontSize: 12,
   lineHeight: 1.5,
   color: 'var(--ls-accent-ink)',
 }

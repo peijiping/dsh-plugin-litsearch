@@ -255,7 +255,7 @@ const FIELD_STYLE: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
   gap: 2,
-  fontSize: 11,
+  fontSize: 12,
   flex: '1 1 160px',
   minWidth: 0,
 }
@@ -276,7 +276,7 @@ const HEAD_ROW_STYLE: CSSProperties = {
 }
 const HEAD_STYLE: CSSProperties = {
   fontSize: 15,
-  fontWeight: 700,
+  fontWeight: 600,
   color: 'var(--ls-ink-1)',
   margin: '8px 0 3px',
 }
@@ -288,4 +288,4 @@ const ROW_STYLE: CSSProperties = {
   padding: '5px 0',
   borderTop: '1px solid var(--ls-line)',
 }
-const ROW_META_STYLE: CSSProperties = { fontSize: 11, opacity: 0.7 }
+const ROW_META_STYLE: CSSProperties = { fontSize: 12, opacity: 0.7 }

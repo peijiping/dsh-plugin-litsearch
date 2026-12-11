@@ -10,7 +10,7 @@ interface IconButtonProps {
   label: string
   onClick: () => void
   children: ReactNode
-  /** 边长，默认 26（面板头部）；分组行传 20。 */
+  /** 边长，默认 30（面板头部）；分组行传 20。 */
   size?: number
   /** 安静模式：默认透明底，hover 才出现底纹。 */
   quiet?: boolean
@@ -29,7 +29,7 @@ export function IconButton({
   label,
   onClick,
   children,
-  size = 26,
+  size = 30,
   quiet = false,
   active = false,
   disabled = false,

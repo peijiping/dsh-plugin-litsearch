@@ -354,12 +354,12 @@ export function ZoteroSyncDialog({
             : t('zotero.dialog.modelDescPick'),
         { n: total },
       )}
-      className={WIDE_MODAL_CLASS}
+      className={`${WIDE_MODAL_CLASS} ls-modal`}
       footer={
         <div style={FOOTER_STYLE}>
           <span style={statusStyle}>{tpl(t('zotero.dialog.progress'), { done, total })}</span>
           <div style={ACTIONS_STYLE}>
-            <Button
+            <Button className="ls-btn ls-btn-ghost ls-btn-compact"
               variant="outline"
               size="sm"
               type="button"
@@ -374,7 +374,7 @@ export function ZoteroSyncDialog({
             >
               {running ? t('zotero.dialog.cancel') : t('zotero.dialog.close')}
             </Button>
-            <Button
+            <Button className="ls-btn ls-btn-primary ls-btn-compact"
               variant="primary"
               size="sm"
               type="button"
@@ -554,7 +554,7 @@ const TARGET_BOX_STYLE: CSSProperties = {
 
 const TARGET_LABEL_STYLE: CSSProperties = {
   fontSize: 13.5,
-  fontWeight: 700,
+  fontWeight: 600,
   color: 'var(--ls-ink-1)',
 }
 
@@ -569,7 +569,7 @@ const SELECT_STYLE: CSSProperties = {
 }
 
 const HINT_STYLE: CSSProperties = {
-  fontSize: 11,
+  fontSize: 12,
   lineHeight: 1.5,
   color: 'var(--ls-ink-2)',
 }
@@ -607,7 +607,7 @@ const MUTED_STYLE: CSSProperties = {
 }
 
 const ERROR_TEXT_STYLE: CSSProperties = {
-  fontSize: 11.5,
+  fontSize: 12,
   lineHeight: 1.5,
   color: ERROR,
   overflow: 'hidden',
@@ -636,7 +636,7 @@ const ROW_STYLE: CSSProperties = {
 const INDEX_STYLE: CSSProperties = {
   flexShrink: 0,
   minWidth: 18,
-  fontSize: 11,
+  fontSize: 12,
   lineHeight: '18px',
   opacity: 0.5,
   textAlign: 'right',
@@ -653,7 +653,7 @@ const ROW_MAIN_STYLE: CSSProperties = {
 const ROW_TITLE_STYLE: CSSProperties = {
   fontSize: 14,
   lineHeight: 1.45,
-  fontWeight: 700,
+  fontWeight: 600,
   overflow: 'hidden',
   display: '-webkit-box',
   WebkitLineClamp: 2,
@@ -662,7 +662,7 @@ const ROW_TITLE_STYLE: CSSProperties = {
 }
 
 const ROW_ERROR_STYLE: CSSProperties = {
-  fontSize: 11,
+  fontSize: 12,
   lineHeight: 1.4,
   color: ERROR,
   overflow: 'hidden',
@@ -673,7 +673,7 @@ const ROW_ERROR_STYLE: CSSProperties = {
 }
 
 const ROW_NOTE_STYLE: CSSProperties = {
-  fontSize: 11,
+  fontSize: 12,
   lineHeight: 1.4,
   color: 'var(--ls-ink-3)',
   overflow: 'hidden',
@@ -701,7 +701,7 @@ const MODEL_TAG_STYLE: CSSProperties = {
   border: `1px solid ${ACCENT}`,
   color: 'var(--ls-accent-ink)',
   fontWeight: 500,
-  fontSize: 11,
+  fontSize: 12,
 }
 
 const REASON_STYLE: CSSProperties = {
@@ -713,7 +713,7 @@ const REASON_STYLE: CSSProperties = {
 }
 
 const ROW_META_STYLE: CSSProperties = {
-  fontSize: 11,
+  fontSize: 12,
   lineHeight: 1.4,
   color: 'var(--ls-ink-3)',
   overflow: 'hidden',
@@ -729,7 +729,7 @@ const STATUS_CHIP_STYLE: CSSProperties = {
   padding: '1px 6px',
   borderRadius: 4,
   border: '1px solid currentColor',
-  fontSize: 11,
+  fontSize: 12,
   lineHeight: 1.5,
   whiteSpace: 'nowrap',
 }

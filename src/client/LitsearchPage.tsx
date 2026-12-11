@@ -227,7 +227,7 @@ export function LitsearchPage({ t, onOpenTask }: Props): ReactElement {
             type="submit"
             variant="primary"
             size="sm"
-            className="ls-btn ls-btn-primary"
+            className="ls-btn ls-btn-primary ls-btn-compact"
             disabled={creating || runnable === 0}
           >
             {creating ? t('search.searching') : t('search.button')}
@@ -350,7 +350,7 @@ const searchFormStyle = {
   ...formStyle,
   flexDirection: 'column',
   alignItems: 'stretch',
-  gap: 8,
+  gap: 16,
 } as const
 
 const queryListStyle = {
@@ -363,7 +363,7 @@ const queryListStyle = {
 
 const sectionTitleStyle = {
   fontSize: 15,
-  fontWeight: 700,
+  fontWeight: 600,
   color: 'var(--ls-ink-1)',
   margin: '10px 0 8px',
 } as const
@@ -400,7 +400,7 @@ const historyMetaStyle = {
   display: 'flex',
   flexWrap: 'wrap',
   gap: 8,
-  fontSize: 11.5,
+  fontSize: 12,
   color: 'var(--ls-ink-3)',
 } as const
 

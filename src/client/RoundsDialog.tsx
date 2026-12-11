@@ -124,11 +124,11 @@ export function RoundsDialog({
       onClose={onClose}
       title={t('rounds.title')}
       description={tpl(t('rounds.desc'), { n: rounds.length })}
-      className={WIDE_MODAL_CLASS}
+      className={`${WIDE_MODAL_CLASS} ls-modal`}
       footer={
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           <span style={statusStyle}>{t('rounds.footnote')}</span>
-          <Button variant="outline" size="sm" type="button" onClick={onClose}>
+          <Button className="ls-btn ls-btn-ghost ls-btn-compact" variant="outline" size="sm" type="button" onClick={onClose}>
             {t('rounds.close')}
           </Button>
         </div>
@@ -164,7 +164,7 @@ export function RoundsDialog({
                         {isCurrent ? (
                           <span style={statusStyle}>{t('rounds.current')}</span>
                         ) : (
-                          <Button
+                          <Button className="ls-btn ls-btn-ghost ls-btn-compact"
                             type="button"
                             variant="outline"
                             size="sm"
@@ -176,7 +176,7 @@ export function RoundsDialog({
                               ? t('rounds.switching') : t('rounds.switch')}
                           </Button>
                         )}
-                        <Button
+                        <Button className="ls-btn ls-btn-ghost ls-btn-compact"
                           type="button"
                           variant="outline"
                           size="sm"
@@ -188,7 +188,7 @@ export function RoundsDialog({
                             ? t('rounds.creating') : t('rounds.createRound')}
                         </Button>
                         {onCreate !== undefined && (
-                          <Button
+                          <Button className="ls-btn ls-btn-ghost ls-btn-compact"
                             type="button"
                             variant="outline"
                             size="sm"
@@ -376,7 +376,7 @@ const paneStyle: CSSProperties = {
 }
 
 const paneTitleStyle: CSSProperties = {
-  fontSize: 11,
+  fontSize: 12,
   fontWeight: 600,
   opacity: 0.7,
   marginBottom: 6,
@@ -387,7 +387,7 @@ const infoLineStyle: CSSProperties = {
   alignItems: 'flex-start',
   gap: 6,
   marginBottom: 4,
-  fontSize: 11.5,
+  fontSize: 12,
   lineHeight: 1.5,
 }
 

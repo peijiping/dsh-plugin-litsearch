@@ -902,7 +902,7 @@ export function TaskPane({
               <div style={statusStyle}>{t('task.missingHint')}</div>
               <div style={MISSING_ACTIONS_STYLE}>
                 {back !== null && back.id !== taskId && (
-                  <Button
+                  <Button className="ls-btn ls-btn-primary ls-btn-compact"
                     variant="primary"
                     size="sm"
                     type="button"
@@ -911,7 +911,7 @@ export function TaskPane({
                     {t('task.backToPrevious')}
                   </Button>
                 )}
-                <Button
+                <Button className="ls-btn ls-btn-ghost ls-btn-compact"
                   variant="outline"
                   size="sm"
                   type="button"
@@ -920,7 +920,7 @@ export function TaskPane({
                   {t('task.openList')}
                 </Button>
                 {taskId !== null && (
-                  <Button
+                  <Button className="ls-btn ls-btn-text ls-btn-compact"
                     variant="ghost"
                     size="sm"
                     type="button"
@@ -936,7 +936,7 @@ export function TaskPane({
         ) : (
           <>
             <div style={{ ...statusStyle, color: ERROR }}>{view.error ?? t('task.notFound')}</div>
-            <Button variant="outline" size="sm" type="button" onClick={() => view.reload()}>
+            <Button className="ls-btn ls-btn-ghost ls-btn-compact" variant="outline" size="sm" type="button" onClick={() => view.reload()}>
               {t('task.retry')}
             </Button>
           </>
@@ -1024,7 +1024,7 @@ export function TaskPane({
   ]
 
   return (
-    <div className="ls-root" style={TASK_PANEL_STYLE}>
+    <div className="ls-root ls-task-panel" style={TASK_PANEL_STYLE}>
       <NoticeBar t={t} />
       <header style={HEADER_STYLE}>
         <div style={HEADER_TOP_STYLE}>
@@ -1195,7 +1195,7 @@ export function TaskPane({
         <div style={{ ...statusStyle, color: ERROR }}>{view.error}</div>
       )}
 
-      <div className="ls-seg" style={TAB_ROW_STYLE}>
+      <div className="ls-seg ls-task-tabs" style={TAB_ROW_STYLE}>
         {tabItems.map((item) => (
           <div
             key={item.key}
@@ -1536,9 +1536,9 @@ export function TaskPane({
       ) : (
           <div style={{ display: 'grid', gap: 10 }}>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              <Button type="button" size="sm" variant={compareMode === 'task' ? 'primary' : 'outline'}
+              <Button className={`ls-btn ls-btn-compact ${compareMode === 'task' ? 'ls-btn-primary' : 'ls-btn-ghost'}`} type="button" size="sm" variant={compareMode === 'task' ? 'primary' : 'outline'}
                 aria-pressed={compareMode === 'task'} onClick={() => setCompareMode('task')}>{t('submission.taskCompare')}</Button>
-              <Button type="button" size="sm" variant={compareMode === 'submission' ? 'primary' : 'outline'}
+              <Button className={`ls-btn ls-btn-compact ${compareMode === 'submission' ? 'ls-btn-primary' : 'ls-btn-ghost'}`} type="button" size="sm" variant={compareMode === 'submission' ? 'primary' : 'outline'}
                 aria-pressed={compareMode === 'submission'} onClick={() => setCompareMode('submission')}>{t('submission.compare')}</Button>
             </div>
             {compareMode === 'submission' ? (
@@ -1627,9 +1627,9 @@ export function TaskPane({
         onAdded={() => { view.goToPage(0); view.reload() }}
         onViewSupplements={() => { setShowSupplement(false); setFilters({ supplementedOnly: true }) }} />}
       {researchResult !== null && (
-        <Modal open title={t('research.result')} contentClassName="ls-root" onClose={() => setResearchResult(null)}>
+        <Modal className="ls-root ls-modal" open title={t('research.result')} contentClassName="ls-root" onClose={() => setResearchResult(null)}>
           <p role="status" style={{ whiteSpace: 'pre-wrap' }}>{researchResult}</p>
-          <Button type="button" onClick={() => setResearchResult(null)}>{t('submission.ok')}</Button>
+          <Button className="ls-btn ls-btn-ghost" type="button" onClick={() => setResearchResult(null)}>{t('submission.ok')}</Button>
         </Modal>
       )}
       {showSubmission && (
@@ -1650,7 +1650,7 @@ export function TaskPane({
 const HEADER_STYLE: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
-  gap: 10,
+  gap: 14,
 }
 
 /** 首行显示任务名称和切换按钮，其余操作放在下一行。 */
@@ -1678,7 +1678,7 @@ const HEADER_TITLE_STYLE: CSSProperties = {
   overflowWrap: 'anywhere',
 }
 
-/** 头部胶囊按钮不参与压缩，避免文字被挤成多行。 */
+/** 头部操作按钮不参与压缩，避免文字被挤成多行。 */
 const HEADER_BTN_STYLE: CSSProperties = {
   flexShrink: 0,
 }
@@ -1725,7 +1725,7 @@ function SupplementResultDialog({ t, feedback, onClose, onViewSupplements }: {
 }): ReactElement {
   const title = t(`supplement.${feedback.status}Title`)
   return (
-    <Modal open headless title={title} contentClassName="ls-root" onClose={() => undefined}>
+    <Modal className="ls-root ls-modal" open headless title={title} contentClassName="ls-root" onClose={() => undefined}>
       <div style={{ padding: '20px 20px 0' }}>
         <h2 style={{ margin: 0 }}>{title}</h2>
         <p style={{ margin: '10px 0 20px', maxHeight: '50dvh', overflowY: 'auto', overflowWrap: 'anywhere' }}>
@@ -1733,9 +1733,9 @@ function SupplementResultDialog({ t, feedback, onClose, onViewSupplements }: {
         </p>
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
           {feedback.status === 'added' && onViewSupplements !== undefined && (
-            <Button type="button" variant="outline" onClick={onViewSupplements}>{t('supplement.viewAll')}</Button>
+            <Button className="ls-btn ls-btn-ghost" type="button" variant="outline" onClick={onViewSupplements}>{t('supplement.viewAll')}</Button>
           )}
-          <Button type="button" variant="primary" data-modal-autofocus onClick={onClose}>{t('supplement.confirm')}</Button>
+          <Button className="ls-btn ls-btn-primary" type="button" variant="primary" data-modal-autofocus onClick={onClose}>{t('supplement.confirm')}</Button>
         </div>
       </div>
     </Modal>
@@ -1786,7 +1786,7 @@ function SupplementBox({ t, taskId, disabled, onAdded, onViewSupplements, onClos
 
   return (
     <>
-      {feedback === null && <Modal open className="ls-root ls-search-details-modal" title={t('supplement.add')}
+      {feedback === null && <Modal open className="ls-root ls-search-details-modal ls-modal" title={t('supplement.add')}
         closeLabel={t('rounds.close')} onClose={() => { if (!busy) onClose() }}>
       <form
         className="ls-result-supplement"
@@ -1804,7 +1804,7 @@ function SupplementBox({ t, taskId, disabled, onAdded, onViewSupplements, onClos
           onChange={(event) => setIdentifier(event.target.value)}
           disabled={disabled || busy}
         />
-        <Button className="ls-btn ls-btn-ghost" type="submit" variant="outline" size="sm" disabled={disabled || busy || identifier.trim() === ''}>
+        <Button className="ls-btn ls-btn-ghost ls-btn-compact" type="submit" variant="outline" size="sm" disabled={disabled || busy || identifier.trim() === ''}>
           {t(busy ? 'supplement.working' : 'supplement.add')}
         </Button>
       </form>
@@ -2025,7 +2025,7 @@ function BulkBar({
         />
       </div>
       <div style={BULK_ROW_STYLE}>
-        <span style={{ fontSize: 11, color: 'var(--ls-ink-3)' }}>{t('bulk.export')}</span>
+        <span style={{ fontSize: 12, color: 'var(--ls-ink-3)' }}>{t('bulk.export')}</span>
         {EXPORT_FORMATS.map((format) => (
           <a
             key={format}
@@ -2097,41 +2097,18 @@ const RIS_FALLBACK_BUTTON_STYLE: CSSProperties = {
   textDecoration: 'none',
 }
 
-// 只有选中项画底部横线；tab 用普通 div 渲染，绕开宿主对 button / tab 元素的
-// 全局下划线样式（原先的 `transparent` 边会被渲染成深色）。用 padding 补偿 2px 边框高度。
+// 外观集中在 theme.ts 的 .ls-task-tabs，保留现有键盘切换与水平滚动。
 const TAB_ROW_STYLE: CSSProperties = {
-  display: 'flex',
-  flexWrap: 'nowrap',
-  gap: 3,
-  padding: 3,
-  borderRadius: 10,
-  background: 'var(--ls-surface-2)',
-  overflowX: 'auto',
-  overflowY: 'hidden',
+  flexShrink: 0,
 }
 const TAB_STYLE: CSSProperties = {
-  padding: '5px 9px',
-  borderRadius: 9,
-  border: '1px solid var(--ls-line)',
-  boxShadow: 'none',
-  outline: 'none',
-  textDecoration: 'none',
-  background: 'var(--ls-surface)',
-  color: 'var(--ls-ink-2)',
-  fontSize: 11,
-  fontWeight: 500,
-  lineHeight: 1.4,
   flex: '0 0 auto',
-  cursor: 'pointer',
   whiteSpace: 'nowrap',
+  cursor: 'pointer',
   userSelect: 'none',
 }
-/** 激活项在深色主题下由 theme.ts 的 !important 规则改写为浅靛蓝底。 */
 const TAB_ACTIVE_STYLE: CSSProperties = {
   ...TAB_STYLE,
-  border: '1px solid #111318',
-  background: '#111318',
-  color: '#fff',
 }
 const SCREENING_PILLS_STYLE: CSSProperties = {
   display: 'flex',
@@ -2139,7 +2116,7 @@ const SCREENING_PILLS_STYLE: CSSProperties = {
   gap: 4,
 }
 const SCREENING_PILL: CSSProperties = {
-  fontSize: 11.5,
+  fontSize: 12,
   padding: '2px 8px',
   borderRadius: 10,
   border: '1px solid var(--ls-line-strong)',
@@ -2162,7 +2139,7 @@ const EXPORT_ROW_STYLE: CSSProperties = {
   whiteSpace: 'nowrap',
   gap: 8,
   marginLeft: 'auto',
-  fontSize: 11,
+  fontSize: 12,
 }
 /** 「导出」入口：保留文案，右侧下三角提示可展开。 */
 const EXPORT_TOGGLE_STYLE: CSSProperties = {
@@ -2173,7 +2150,7 @@ const EXPORT_TOGGLE_STYLE: CSSProperties = {
   border: 'none',
   background: 'transparent',
   color: 'var(--ls-accent-ink)',
-  fontSize: 11.5,
+  fontSize: 12,
   lineHeight: 1.4,
   cursor: 'pointer',
 }
@@ -2209,7 +2186,7 @@ const EXPORT_DIVIDER_STYLE: CSSProperties = {
 const EXPORT_LINK_STYLE: CSSProperties = {
   color: 'var(--ls-accent-ink)',
   textDecoration: 'none',
-  fontSize: 11.5,
+  fontSize: 12,
 }
 const BULK_STYLE: CSSProperties = {
   display: 'flex',
@@ -2227,7 +2204,7 @@ const BULK_ROW_STYLE: CSSProperties = {
   gap: 8,
 }
 const BULK_SELECT_STYLE: CSSProperties = {
-  fontSize: 11,
+  fontSize: 12,
   padding: '2px 4px',
   borderRadius: 4,
   border: '1px solid var(--ls-line-strong)',
@@ -2286,7 +2263,7 @@ const MISSING_CARD_STYLE: CSSProperties = {
 }
 const MISSING_TITLE_STYLE: CSSProperties = {
   fontSize: 15,
-  fontWeight: 700,
+  fontWeight: 600,
   lineHeight: 1.45,
   color: ERROR,
 }
@@ -2315,7 +2292,7 @@ const PAGE_TOOLBAR_LEFT_STYLE: CSSProperties = {
 }
 const PAGE_TOOLBAR_ACTION_STYLE: CSSProperties = {
   ...linkButtonStyle,
-  fontSize: 11.5,
+  fontSize: 12,
   whiteSpace: 'nowrap',
 }
 const PAGE_TOOLBAR_ACTION_DISABLED_STYLE: CSSProperties = {
@@ -2324,7 +2301,7 @@ const PAGE_TOOLBAR_ACTION_DISABLED_STYLE: CSSProperties = {
   cursor: 'default',
 }
 const PAGE_TOOLBAR_COUNT_STYLE: CSSProperties = {
-  fontSize: 11.5,
+  fontSize: 12,
   color: 'var(--ls-ink-3)',
   whiteSpace: 'nowrap',
 }
@@ -2332,11 +2309,11 @@ const PAGE_SORT_LABEL_STYLE: CSSProperties = {
   display: 'flex',
   alignItems: 'center',
   gap: 4,
-  fontSize: 11.5,
+  fontSize: 12,
   color: 'var(--ls-ink-2)',
 }
 const PAGE_SORT_SELECT_STYLE: CSSProperties = {
-  fontSize: 11.5,
+  fontSize: 12,
   padding: '2px 4px',
   borderRadius: 4,
   border: '1px solid var(--ls-line-strong)',

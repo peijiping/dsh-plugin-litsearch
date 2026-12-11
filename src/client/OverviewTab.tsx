@@ -1173,7 +1173,7 @@ function Donut({
 
 const WRAP_STYLE: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 2 }
 const SCOPED_STYLE: CSSProperties = {
-  fontSize: 11,
+  fontSize: 12,
   color: C.violet,
   background: tint(C.violet, 0.08),
   borderRadius: 4,
@@ -1196,7 +1196,7 @@ const SECTION_HEAD_STYLE: CSSProperties = {
   alignItems: 'center',
   gap: 6,
   fontSize: 15,
-  fontWeight: 700,
+  fontWeight: 600,
   opacity: 0.9,
   margin: '0 0 6px',
 }
@@ -1216,7 +1216,7 @@ const SECTION_MARK_STYLE: CSSProperties = {
 const TEXT_STYLE: CSSProperties = { fontSize: 12.5, lineHeight: 1.55 }
 const CAPTION_STYLE: CSSProperties = {
   margin: '5px 0 0',
-  fontSize: 10.5,
+  fontSize: 12,
   lineHeight: 1.5,
   opacity: 0.62,
   fontVariantNumeric: 'tabular-nums',
@@ -1227,10 +1227,10 @@ const SUB_HEAD_STYLE: CSSProperties = {
   gap: 6,
   margin: '9px 0 3px',
   fontSize: 13,
-  fontWeight: 700,
+  fontWeight: 600,
   opacity: 0.85,
 }
-const SUB_TOTAL_STYLE: CSSProperties = { fontSize: 10, opacity: 0.75 }
+const SUB_TOTAL_STYLE: CSSProperties = { fontSize: 12, opacity: 0.75 }
 
 const ROW_STYLE: CSSProperties = {
   display: 'flex',
@@ -1241,7 +1241,7 @@ const ROW_STYLE: CSSProperties = {
   border: 'none',
   background: 'transparent',
   color: 'inherit',
-  fontSize: 11,
+  fontSize: 12,
   lineHeight: 1.35,
   textAlign: 'left',
   cursor: 'pointer',
@@ -1272,7 +1272,7 @@ const NUM_STYLE: CSSProperties = {
 const DROP_STYLE: CSSProperties = {
   flex: '0 0 34px',
   textAlign: 'right',
-  fontSize: 10,
+  fontSize: 12,
   opacity: 0.5,
   fontVariantNumeric: 'tabular-nums',
 }
@@ -1304,7 +1304,7 @@ const LEGEND_ITEM_STYLE: CSSProperties = {
   ...ROW_STYLE,
   gap: 4,
   padding: '1px 0',
-  fontSize: 10.5,
+  fontSize: 12,
   minWidth: 0,
 }
 const LEGEND_WIDE_STYLE: CSSProperties = { width: '100%' }
@@ -1325,12 +1325,12 @@ const LEGEND_LABEL_STYLE: CSSProperties = {
 const LEGEND_VALUE_STYLE: CSSProperties = {
   flex: '0 0 auto',
   fontVariantNumeric: 'tabular-nums',
-  fontSize: 11,
+  fontSize: 12,
 }
 const LEGEND_PCT_STYLE: CSSProperties = {
   flex: '0 0 30px',
   textAlign: 'right',
-  fontSize: 10,
+  fontSize: 12,
   opacity: 0.55,
   fontVariantNumeric: 'tabular-nums',
 }
@@ -1373,7 +1373,7 @@ const RING_WRAP_STYLE: CSSProperties = {
   gap: 1,
   flex: '0 0 auto',
 }
-const RING_LABEL_STYLE: CSSProperties = { fontSize: 10, opacity: 0.72, whiteSpace: 'nowrap' }
+const RING_LABEL_STYLE: CSSProperties = { fontSize: 12, opacity: 0.72, whiteSpace: 'nowrap' }
 const KPI_STYLE: CSSProperties = {
   display: 'flex',
   alignItems: 'baseline',
@@ -1381,7 +1381,7 @@ const KPI_STYLE: CSSProperties = {
   gap: 8,
 }
 const KPI_LABEL_STYLE: CSSProperties = {
-  fontSize: 10.5,
+  fontSize: 12,
   opacity: 0.72,
   minWidth: 0,
   overflow: 'hidden',
@@ -1407,7 +1407,7 @@ const SHARE_CELL_HEAD_STYLE: CSSProperties = { textAlign: 'right', flex: '0 0 au
 const SHARE_CELL_STYLE: CSSProperties = {
   flex: '0 0 auto',
   textAlign: 'right',
-  fontSize: 10.5,
+  fontSize: 12,
   fontVariantNumeric: 'tabular-nums',
   fontWeight: 500,
 }
@@ -1441,12 +1441,12 @@ const RANK_LABEL_STYLE: CSSProperties = {
 }
 const RANK_VALUE_STYLE: CSSProperties = {
   flex: '0 0 auto',
-  fontSize: 10.5,
+  fontSize: 12,
   fontVariantNumeric: 'tabular-nums',
 }
 
 const QUICK_FILTER_STYLE: CSSProperties = {
-  fontSize: 11,
+  fontSize: 12,
   padding: '2px 8px',
   borderRadius: 10,
   border: `1px solid ${tint(C.teal, 0.5)}`,

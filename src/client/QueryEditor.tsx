@@ -104,7 +104,7 @@ export function QueryEditor({
           {draft.enabled ? '●' : '○'}
         </button>
         <span style={nameLabelStyle}>{t('search.nameLabel')}</span>
-        <Input
+        <Input className="ls-input"
           value={draft.name}
           placeholder={t('search.namePlaceholder')}
           aria-label={t('search.namePlaceholder')}
@@ -113,7 +113,7 @@ export function QueryEditor({
         />
         <button
           type="button"
-          style={linkButtonStyle}
+          style={{ ...linkButtonStyle, flexShrink: 0, whiteSpace: 'nowrap' }}
           title={t('search.perSourceHint')}
           aria-expanded={showOverrides}
           onClick={() => setShowOverrides((previous) => !previous)}
@@ -134,7 +134,7 @@ export function QueryEditor({
           </button>
         )}
       </div>
-      <Input
+      <Input className="ls-input"
         value={draft.text}
         placeholder={
           index === 0
@@ -152,7 +152,7 @@ export function QueryEditor({
         <div style={overridePanelStyle}>
           <div style={sourceRowStyle}>
             {SOURCE_IDS.map((id) => (
-              <Pill
+              <Pill className="ls-pill-source"
                 key={id}
                 type="button"
                 active={draft.perSource[id] !== undefined}
@@ -168,7 +168,7 @@ export function QueryEditor({
               <span style={overrideLabelStyle} title={t(`source.${id}`)}>
                 {t(`source.${id}`)}
               </span>
-              <Input
+              <Input className="ls-input"
                 value={draft.perSource[id] ?? ''}
                 placeholder={t('search.perSourcePlaceholder')}
                 aria-label={tpl(t('search.perSourceLabel'), { source: t(`source.${id}`) })}
@@ -214,7 +214,7 @@ const enableButtonStyle: CSSProperties = {
 
 const nameLabelStyle: CSSProperties = {
   flex: '0 0 auto',
-  fontSize: 11,
+  fontSize: 12,
   color: 'var(--ls-ink-2)',
   whiteSpace: 'nowrap',
 }
@@ -222,7 +222,7 @@ const nameLabelStyle: CSSProperties = {
 const nameInputStyle: CSSProperties = {
   flex: 1,
   minWidth: 0,
-  fontSize: 11.5,
+  fontSize: 12,
 }
 
 const overridePanelStyle: CSSProperties = {
@@ -242,7 +242,7 @@ const overrideRowStyle: CSSProperties = {
 const overrideLabelStyle: CSSProperties = {
   flex: '0 0 80px',
   fontSize: 13.5,
-  fontWeight: 700,
+  fontWeight: 600,
   color: 'var(--ls-ink-1)',
   overflow: 'hidden',
   textOverflow: 'ellipsis',

@@ -513,8 +513,8 @@ const FIELD_ICON_STYLE: CSSProperties = {
   flexShrink: 0,
   width: 14,
   marginTop: 2,
-  color: 'var(--ls-accent-ink)',
-  opacity: 0.75,
+  color: 'var(--ls-ink-2)',
+  opacity: 0.8,
 }
 const FIELD_BODY_STYLE: CSSProperties = { flex: 1, minWidth: 0 }
 
@@ -523,7 +523,7 @@ const FIELD_BODY_STYLE: CSSProperties = { flex: 1, minWidth: 0 }
  * 不必再白占 92px 固定宽度），内容列 `minmax(0, 1fr)` 保证长串徽章能正常换行。
  * 「状态与来源」用青绿、「快捷操作」用主题蓝，避免两行都是蓝字难以分辨。
  */
-const INFO_COLOR = 'var(--ls-info)'
+const INFO_COLOR = 'var(--ls-ink-2)'
 const CARD_ROWS_STYLE: CSSProperties = {
   display: 'grid',
   gridTemplateColumns: 'max-content minmax(0, 1fr)',
@@ -533,30 +533,30 @@ const CARD_ROWS_STYLE: CSSProperties = {
 }
 const ROW_LABEL_STYLE: CSSProperties = {
   paddingTop: 1,
-  fontSize: 13.5,
+  fontSize: 12,
   lineHeight: '18px',
-  fontWeight: 700,
+  fontWeight: 600,
   whiteSpace: 'nowrap',
 }
 const INFO_LABEL_STYLE: CSSProperties = { ...ROW_LABEL_STYLE, color: INFO_COLOR }
-const ACTION_LABEL_STYLE: CSSProperties = { ...ROW_LABEL_STYLE, color: 'var(--ls-accent-ink)' }
+const ACTION_LABEL_STYLE: CSSProperties = { ...ROW_LABEL_STYLE, color: INFO_COLOR }
 const INFO_BADGE_STYLE: CSSProperties = {
   ...badgeStyle,
   padding: '1px 5px',
-  fontSize: 10.5,
+  fontSize: 12,
   lineHeight: 1.3,
   color: INFO_COLOR,
-  border: '1px solid rgba(18,131,108,0.45)',
+  border: '1px solid var(--ls-line)',
 }
 const SUPPLEMENT_BADGE_STYLE: CSSProperties = {
   ...INFO_BADGE_STYLE,
-  color: '#733c08',
-  background: '#ffe6af',
-  borderColor: '#d19437',
+  color: 'var(--ls-warn)',
+  background: 'var(--ls-warn-soft)',
+  borderColor: 'var(--ls-warn)',
   fontWeight: 600,
 }
 const SELECT_STYLE: CSSProperties = {
-  fontSize: 11,
+  fontSize: 12,
   padding: '2px 4px',
   borderRadius: 4,
   border: '1px solid var(--ls-line-strong)',

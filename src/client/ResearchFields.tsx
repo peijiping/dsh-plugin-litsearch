@@ -6,8 +6,8 @@ import type { QueryDraft } from './QueryEditor'
 import type { Translate } from './locales'
 
 const fieldStyle = { display: 'grid', gap: 4, minWidth: 0 } as const
-const modeTitleStyle = { fontSize: 14, fontWeight: 700, color: 'var(--ls-ink-1)' } as const
-const optionTitleStyle = { display: 'block', fontSize: 13.5, fontWeight: 700 } as const
+const modeTitleStyle = { fontSize: 14, fontWeight: 600, color: 'var(--ls-ink-1)' } as const
+const optionTitleStyle = { display: 'block', fontSize: 13.5, fontWeight: 600 } as const
 const modeOptionStyle = (checked: boolean) => ({
   display: 'grid',
   gridTemplateColumns: 'auto minmax(0, 1fr)',

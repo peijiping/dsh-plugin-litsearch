@@ -254,7 +254,7 @@ export function PaperPane({
     return (
       <div className="ls-root" style={panelStyle}>
         <div style={{ ...statusStyle, color: ERROR }}>{error ?? t('paperTab.notFound')}</div>
-        <Button variant="outline" size="sm" type="button" onClick={() => setNonce((n) => n + 1)}>
+        <Button className="ls-btn ls-btn-ghost ls-btn-compact" variant="outline" size="sm" type="button" onClick={() => setNonce((n) => n + 1)}>
           {t('paperTab.retry')}
         </Button>
       </div>
@@ -522,7 +522,7 @@ export function PaperPane({
             <div style={metaStyle}>
               {tpl(t('material.confirm'), { name: pdfCandidate.name })}
               {' '}
-              <Button type="button" variant="outline" size="sm" disabled={changingMaterial}
+              <Button className="ls-btn ls-btn-ghost ls-btn-compact" type="button" variant="outline" size="sm" disabled={changingMaterial}
                 onClick={() => { void updateMaterial(pdfCandidate) }}
               >{t('material.attach')}</Button>
             </div>
@@ -531,7 +531,7 @@ export function PaperPane({
             <div style={metaStyle} title={state.pdfMaterial.path}>
               {tpl(t('material.linked'), { date: new Date(state.pdfMaterial.acquiredAt).toLocaleDateString() })}
               {' '}
-              <Button type="button" variant="outline" size="sm" disabled={changingMaterial}
+              <Button className="ls-btn ls-btn-ghost ls-btn-compact" type="button" variant="outline" size="sm" disabled={changingMaterial}
                 onClick={() => { void updateMaterial() }}
               >{t('material.detach')}</Button>
             </div>
@@ -742,8 +742,8 @@ const HTML_ANCHOR_STYLE: CSSProperties = { scrollMarginTop: 8 }
 /** 独立论文页是整页主视图，标题比结果卡片再大一级。 */
 const PAPER_TITLE_STYLE: CSSProperties = {
   ...titleStyle,
-  fontSize: 18,
-  fontWeight: 700,
+  fontSize: 21,
+  fontWeight: 600,
   lineHeight: 1.5,
 }
 
@@ -752,7 +752,7 @@ const HERO_STYLE: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
   gap: 8,
-  padding: '13px 14px',
+  padding: '18px',
 }
 
 const STATUS_ROW_STYLE: CSSProperties = {
@@ -763,7 +763,7 @@ const STATUS_ROW_STYLE: CSSProperties = {
 }
 
 const SOURCE_LINE_STYLE: CSSProperties = {
-  fontSize: 11,
+  fontSize: 12,
   lineHeight: 1.6,
   color: 'var(--ls-ink-3)',
 }
@@ -783,13 +783,13 @@ const SECTION_STYLE: CSSProperties = {
 
 const HEAD_STYLE: CSSProperties = {
   fontSize: 15,
-  fontWeight: 700,
+  fontWeight: 600,
   color: 'var(--ls-ink-1)',
   margin: 0,
 }
 
 const ABSTRACT_TEXT_STYLE: CSSProperties = {
-  fontSize: 12.5,
+  fontSize: 14,
   lineHeight: 1.75,
   color: 'var(--ls-ink-2)',
 }
@@ -810,12 +810,12 @@ const ID_ROW_STYLE: CSSProperties = {
 
 const ID_LABEL_STYLE: CSSProperties = {
   fontSize: 13.5,
-  fontWeight: 700,
+  fontWeight: 600,
   color: 'var(--ls-ink-2)',
 }
 
 const ID_VALUE_STYLE: CSSProperties = {
-  fontSize: 11.5,
+  fontSize: 12,
   color: 'var(--ls-accent-ink)',
   textDecoration: 'none',
   overflow: 'hidden',
@@ -836,11 +836,11 @@ const GHOST_PILL_STYLE: CSSProperties = {
   alignItems: 'center',
   gap: 4,
   padding: '4px 10px',
-  borderRadius: 999,
+  borderRadius: 6,
   border: '1px solid var(--ls-line)',
   background: 'var(--ls-surface)',
   color: 'var(--ls-ink-2)',
-  fontSize: 11.5,
+  fontSize: 12,
   lineHeight: 1.4,
   textDecoration: 'none',
   cursor: 'pointer',
@@ -854,7 +854,7 @@ const STATE_ROW_STYLE: CSSProperties = {
   gap: 6,
 }
 const SELECT_STYLE: CSSProperties = {
-  fontSize: 11.5,
+  fontSize: 12,
   padding: '4px 8px',
   borderRadius: 8,
   border: '1px solid var(--ls-line)',

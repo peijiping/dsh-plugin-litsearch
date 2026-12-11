@@ -333,7 +333,7 @@ export function TaskFilters({
   const authorOptions = facetOptions(stats?.topAuthors, value.author)
 
   return (
-    <Modal
+    <Modal className="ls-root ls-modal"
       open={open}
       onClose={() => onOpenChange(false)}
       title={t('filter.title')}
@@ -703,11 +703,11 @@ const TOGGLE_STYLE: CSSProperties = {
   alignItems: 'center',
   gap: 4,
   padding: '3px 10px',
-  borderRadius: 999,
+  borderRadius: 6,
   border: '1px solid var(--ls-accent-line)',
   background: 'var(--ls-accent-soft)',
   color: 'var(--ls-accent-ink)',
-  fontSize: 11.5,
+  fontSize: 12,
   cursor: 'pointer',
   whiteSpace: 'nowrap',
 }
@@ -741,7 +741,7 @@ const SECTION_STYLE: CSSProperties = {
 }
 const SECTION_TITLE_STYLE: CSSProperties = {
   fontSize: 15,
-  fontWeight: 700,
+  fontWeight: 600,
   letterSpacing: '0.02em',
   color: 'var(--ls-ink-1)',
 }
@@ -752,7 +752,7 @@ const SUB_GROUP_STYLE: CSSProperties = {
 }
 const SUB_LABEL_STYLE: CSSProperties = {
   fontSize: 13.5,
-  fontWeight: 700,
+  fontWeight: 600,
   color: 'var(--ls-ink-1)',
 }
 const DIVIDER_STYLE: CSSProperties = {
@@ -787,10 +787,10 @@ const PILL_STYLE: CSSProperties = {
   display: 'inline-flex',
   alignItems: 'center',
   gap: 6,
-  fontSize: 11.5,
+  fontSize: 12,
   lineHeight: 1.4,
   padding: '4px 10px',
-  borderRadius: 999,
+  borderRadius: 6,
   border: '1px solid var(--ls-line)',
   background: 'var(--ls-surface-2)',
   color: 'var(--ls-ink-2)',
@@ -806,7 +806,7 @@ const PILL_ACTIVE_STYLE: CSSProperties = {
   fontWeight: 500,
 }
 const PILL_COUNT_STYLE: CSSProperties = {
-  fontSize: 10.5,
+  fontSize: 12,
   fontVariantNumeric: 'tabular-nums',
   color: 'var(--ls-ink-3)',
 }
@@ -823,10 +823,10 @@ const CHECK_STYLE: CSSProperties = {
   display: 'inline-flex',
   alignItems: 'center',
   gap: 6,
-  fontSize: 11.5,
+  fontSize: 12,
   lineHeight: 1.4,
   padding: '4px 10px',
-  borderRadius: 999,
+  borderRadius: 6,
   border: '1px solid var(--ls-line)',
   background: 'var(--ls-surface)',
   color: 'var(--ls-ink-2)',
@@ -875,9 +875,9 @@ const CHIP_STYLE: CSSProperties = {
   display: 'inline-flex',
   alignItems: 'center',
   gap: 4,
-  fontSize: 11.5,
+  fontSize: 12,
   padding: '2px 9px',
-  borderRadius: 999,
+  borderRadius: 6,
   border: '1px solid var(--ls-accent-line)',
   background: 'var(--ls-accent-soft)',
   color: 'var(--ls-accent-ink)',

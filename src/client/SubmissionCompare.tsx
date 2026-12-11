@@ -88,7 +88,7 @@ export function SubmissionCompare({
           </label>
           <SubmissionRounds t={t} initialTaskId={taskId} initialRoundId={activeRound?.id} selected={rounds} locked={busy}
             onChange={(selection) => { setRounds(selection); setReport(null) }} />
-          <Button type="button" size="sm" disabled={busy || baseline === '' || rounds.length === 0} onClick={() => void run()}>{t('submission.runCompare')}</Button>
+          <Button className="ls-btn ls-btn-ghost ls-btn-compact" type="button" size="sm" disabled={busy || baseline === '' || rounds.length === 0} onClick={() => void run()}>{t('submission.runCompare')}</Button>
         </>
       )}
       {busy && <div role="status">{t('submission.loading')}</div>}
@@ -98,7 +98,7 @@ export function SubmissionCompare({
           <Strategy t={t} report={report} />
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }} aria-label={t('submission.compare')}>
             {categories.map((key) => (
-              <Button type="button" key={key} size="sm" aria-pressed={category === key}
+              <Button className={`ls-btn ls-btn-compact ${(category === key ? 'primary' : 'outline') === 'primary' ? 'ls-btn-primary' : 'ls-btn-ghost'}`} type="button" key={key} size="sm" aria-pressed={category === key}
                 variant={category === key ? 'primary' : 'outline'} onClick={() => setCategory(key)}>
                 {t('submission.diff.' + key)} · {report[key].length}
               </Button>

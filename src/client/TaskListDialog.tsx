@@ -164,7 +164,7 @@ export function TaskListDialog({
   if (open && showArchive) return <SubmissionDialog t={t} onClose={() => setShowArchive(false)} />
 
   return (
-    <Modal
+    <Modal className="ls-root ls-modal"
       open={open}
       onClose={onClose}
       title={t('taskList.title')}
@@ -173,10 +173,10 @@ export function TaskListDialog({
       footer={
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           <span style={statusStyle}>{tpl(t('taskList.count'), { n: tasks.length })}</span>
-          <Button variant="outline" size="sm" type="button" onClick={() => setShowArchive(true)}>
+          <Button className="ls-btn ls-btn-ghost ls-btn-compact" variant="outline" size="sm" type="button" onClick={() => setShowArchive(true)}>
             {t('submission.library')}
           </Button>
-          <Button variant="outline" size="sm" type="button" onClick={onClose}>
+          <Button className="ls-btn ls-btn-ghost ls-btn-compact" variant="outline" size="sm" type="button" onClick={onClose}>
             {t('taskList.close')}
           </Button>
         </div>
@@ -207,7 +207,7 @@ export function TaskListDialog({
                         }
                       }}
                     />
-                    <Button
+                    <Button className="ls-btn ls-btn-primary ls-btn-compact"
                       variant="primary"
                       size="sm"
                       type="button"
@@ -331,7 +331,7 @@ const titleButtonStyle = {
 } as const
 
 const currentBadgeStyle = {
-  fontSize: 10.5,
+  fontSize: 12,
   lineHeight: 1.4,
   padding: '0 5px',
   borderRadius: 4,

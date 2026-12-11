@@ -72,15 +72,16 @@ const PAGER_STYLE: CSSProperties = {
   justifyContent: 'center',
   flexWrap: 'wrap',
   gap: 6,
-  fontSize: 11.5,
+  fontSize: 12,
 }
 const PAGER_BUTTON: CSSProperties = {
-  padding: '2px 8px',
-  borderRadius: 10,
+  minHeight: 30,
+  padding: '4px 9px',
+  borderRadius: 8,
   border: '1px solid var(--ls-line-strong)',
   background: 'transparent',
   color: 'inherit',
-  fontSize: 11.5,
+  fontSize: 12,
   cursor: 'pointer',
   whiteSpace: 'nowrap',
 }

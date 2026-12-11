@@ -109,7 +109,7 @@ export class LitsearchCardController {
 }
 
 const GROUP_STYLE = { marginTop: 4 }
-const GROUP_HEAD_STYLE = { fontSize: 15, fontWeight: 700, color: 'var(--ls-ink-1)', margin: '0 0 6px' }
+const GROUP_HEAD_STYLE = { fontSize: 15, fontWeight: 600, color: 'var(--ls-ink-1)', margin: '0 0 6px' }
 
 /** 行摘要返回一句话；行「配置」页返回完整表单。 */
 export function ConfigCard(props: CardProps): ReactElement | string {
@@ -138,6 +138,7 @@ export function ConfigCard(props: CardProps): ReactElement | string {
   )
 
   return (
+    <div className="ls-root">
     <SettingsForm
       labels={{
         unavailable: t('form.unavailable'),
@@ -155,5 +156,6 @@ export function ConfigCard(props: CardProps): ReactElement | string {
         {FIELDS.map(renderField)}
       </section>
     </SettingsForm>
+    </div>
   )
 }

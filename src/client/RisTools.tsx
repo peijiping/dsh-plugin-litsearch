@@ -36,7 +36,7 @@ export function RisTools({ t, taskId, onCommitted, onSupplement }: {
   return (
     <>
       <Menu open={menuOpen} portal align="end" onClose={() => setMenuOpen(false)}
-        anchor={<Button className="ls-btn ls-btn-ghost" type="button" variant="outline" size="sm"
+        anchor={<Button className="ls-btn ls-btn-ghost ls-btn-compact" type="button" variant="outline" size="sm"
           aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((value) => !value)}>{t('results.addLiterature')} ▾</Button>}
         items={[
           { id: 'import', label: t('ris.open') },
@@ -110,7 +110,7 @@ function ImportDialog({ t, taskId, onClose, onCommitted }: {
   const canConfirm = preview !== null && preview.added + preview.matched > 0
   const title = t(preview?.alreadyImported ? 'ris.existing' : committed ? 'ris.complete' : 'ris.open')
   return (
-    <Modal open headless={done} title={title} contentClassName="ls-root" onClose={() => { if (!busy && !done) onClose() }}>
+    <Modal className="ls-root ls-modal" open headless={done} title={title} contentClassName="ls-root" onClose={() => { if (!busy && !done) onClose() }}>
       <form
         style={done ? { ...FORM_STYLE, padding: '14px 18px 16px' } : FORM_STYLE}
         onSubmit={(event) => {
@@ -163,10 +163,10 @@ function ImportDialog({ t, taskId, onClose, onCommitted }: {
         </div>
         <div style={BUTTONS_STYLE}>
           {done ? (
-            <Button type="button" variant="primary" data-modal-autofocus onClick={onClose}>{t('ris.ok')}</Button>
+            <Button className="ls-btn ls-btn-primary" type="button" variant="primary" data-modal-autofocus onClick={onClose}>{t('ris.ok')}</Button>
           ) : <>
-            <Button type="button" variant="outline" disabled={busy} onClick={onClose}>{t('ris.cancel')}</Button>
-            <Button
+            <Button className="ls-btn ls-btn-ghost" type="button" variant="outline" disabled={busy} onClick={onClose}>{t('ris.cancel')}</Button>
+            <Button className="ls-btn ls-btn-primary"
               type="submit"
               variant="primary"
               disabled={busy || file === undefined || !meta.database.trim() || (preview !== null && !canConfirm)}
@@ -203,7 +203,7 @@ function BatchDialog({ t, taskId, onClose }: { t: Translate; taskId: string; onC
     return () => controller.abort()
   }, [taskId])
   return (
-    <Modal open title={t('ris.batches')} contentClassName="ls-root" onClose={onClose}>
+    <Modal className="ls-root ls-modal" open title={t('ris.batches')} contentClassName="ls-root" onClose={onClose}>
       <div style={FORM_STYLE}>
         <div style={{ ...FORM_STYLE, ...SCROLL_STYLE }}>
           {error ? <p role="alert" style={{ margin: 0 }}>{error}</p> :
@@ -221,7 +221,7 @@ function BatchDialog({ t, taskId, onClose }: { t: Translate; taskId: string; onC
             ))}
         </div>
         <div style={BUTTONS_STYLE}>
-          <Button type="button" variant="primary" onClick={onClose}>{t('ris.ok')}</Button>
+          <Button className="ls-btn ls-btn-primary" type="button" variant="primary" onClick={onClose}>{t('ris.ok')}</Button>
         </div>
       </div>
     </Modal>

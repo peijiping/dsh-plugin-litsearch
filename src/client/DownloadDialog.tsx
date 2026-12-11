@@ -147,18 +147,18 @@ export function DownloadDialog({
       onClose={onClose}
       title={origin === 'model' ? t('batch.modelTitle') : t('batch.title')}
       description={description}
-      className={WIDE_MODAL_CLASS}
+      className={`${WIDE_MODAL_CLASS} ls-modal`}
       footer={
         started ? (
           <div style={FOOTER_STYLE}>
             <span style={statusStyle}>{tpl(t('batch.progress'), { done, total })}</span>
             <div style={FOOTER_ACTIONS_STYLE}>
               {onCancel !== undefined && !cancelled && !complete && (
-                <Button variant="outline" size="sm" type="button" onClick={onCancel}>
+                <Button className="ls-btn ls-btn-ghost ls-btn-compact" variant="outline" size="sm" type="button" onClick={onCancel}>
                   {t('batch.cancel')}
                 </Button>
               )}
-              <Button variant="outline" size="sm" type="button" onClick={onClose}>
+              <Button className="ls-btn ls-btn-ghost ls-btn-compact" variant="outline" size="sm" type="button" onClick={onClose}>
                 {t('batch.close')}
               </Button>
             </div>
@@ -167,10 +167,10 @@ export function DownloadDialog({
           <div style={FOOTER_STYLE}>
             <span style={statusStyle}>{tpl(t('batch.total'), { n: total })}</span>
             <div style={FOOTER_ACTIONS_STYLE}>
-              <Button variant="outline" size="sm" type="button" onClick={onClose}>
+              <Button className="ls-btn ls-btn-ghost ls-btn-compact" variant="outline" size="sm" type="button" onClick={onClose}>
                 {t('batch.close')}
               </Button>
-              <Button variant="primary" size="sm" type="button" onClick={onConfirm}>
+              <Button className="ls-btn ls-btn-primary ls-btn-compact" variant="primary" size="sm" type="button" onClick={onConfirm}>
                 {tpl(t('batch.start'), { n: total })}
               </Button>
             </div>
@@ -195,7 +195,7 @@ export function DownloadDialog({
           }}
         />
         {!started && (
-          <Button
+          <Button className="ls-btn ls-btn-ghost ls-btn-compact"
             variant="outline"
             size="sm"
             type="button"
@@ -316,7 +316,7 @@ const DIR_ROW_STYLE: CSSProperties = {
 const DIR_LABEL_STYLE: CSSProperties = {
   flexShrink: 0,
   fontSize: 13.5,
-  fontWeight: 700,
+  fontWeight: 600,
   color: 'var(--ls-ink-1)',
 }
 
@@ -328,7 +328,7 @@ const DIR_INPUT_STYLE: CSSProperties = {
   border: '1px solid var(--ls-line)',
   background: 'var(--ls-surface)',
   color: 'var(--ls-ink-1)',
-  fontSize: 11.5,
+  fontSize: 12,
   fontFamily: 'inherit',
   lineHeight: 1.5,
 }
@@ -340,7 +340,7 @@ const DIR_INPUT_DISABLED_STYLE: CSSProperties = {
 
 const DIR_HINT_STYLE: CSSProperties = {
   margin: '0 0 8px',
-  fontSize: 10.5,
+  fontSize: 12,
   lineHeight: 1.4,
   color: 'var(--ls-ink-3)',
   overflow: 'hidden',
@@ -406,7 +406,7 @@ const ROW_STYLE: CSSProperties = {
 const INDEX_STYLE: CSSProperties = {
   flexShrink: 0,
   minWidth: 18,
-  fontSize: 11,
+  fontSize: 12,
   lineHeight: '18px',
   opacity: 0.5,
   textAlign: 'right',
@@ -423,7 +423,7 @@ const ROW_MAIN_STYLE: CSSProperties = {
 const ROW_TITLE_STYLE: CSSProperties = {
   fontSize: 14,
   lineHeight: 1.45,
-  fontWeight: 700,
+  fontWeight: 600,
   overflow: 'hidden',
   display: '-webkit-box',
   WebkitLineClamp: 2,
@@ -432,7 +432,7 @@ const ROW_TITLE_STYLE: CSSProperties = {
 }
 
 const ROW_ERROR_STYLE: CSSProperties = {
-  fontSize: 11,
+  fontSize: 12,
   lineHeight: 1.4,
   color: ERROR,
   overflow: 'hidden',
@@ -450,7 +450,7 @@ const STATUS_CHIP_STYLE: CSSProperties = {
   padding: '1px 6px',
   borderRadius: 4,
   border: '1px solid currentColor',
-  fontSize: 11,
+  fontSize: 12,
   lineHeight: 1.5,
   whiteSpace: 'nowrap',
 }
@@ -479,7 +479,7 @@ const MODEL_TAG_STYLE: CSSProperties = {
   border: `1px solid ${ACCENT}`,
   color: 'var(--ls-accent-ink)',
   fontWeight: 500,
-  fontSize: 11,
+  fontSize: 12,
 }
 
 const REASON_STYLE: CSSProperties = {
@@ -491,7 +491,7 @@ const REASON_STYLE: CSSProperties = {
 }
 
 const ROW_META_STYLE: CSSProperties = {
-  fontSize: 11,
+  fontSize: 12,
   lineHeight: 1.4,
   color: 'var(--ls-ink-3)',
   overflow: 'hidden',

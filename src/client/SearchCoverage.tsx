@@ -81,10 +81,10 @@ export function SearchCoverage({ detail, active, t, open, onOpenChange, onEditCo
       </div>
     </section>
     {error && <p role="alert" className="ls-task-error">{error}</p>}
-    {open && <Modal open className="ls-root ls-search-details-modal" title={t('coverage.dialogTitle')}
+    {open && <Modal open className="ls-root ls-search-details-modal ls-modal" title={t('coverage.dialogTitle')}
       closeLabel={t('rounds.close')} onClose={close}
       footer={<div className="ls-search-modal-footer">
-        <Button className="ls-btn ls-btn-ghost" type="button" size="sm" variant="outline" onClick={close}>{t('coverage.backToResults')}</Button>
+        <Button className="ls-btn ls-btn-ghost ls-btn-compact" type="button" size="sm" variant="outline" onClick={close}>{t('coverage.backToResults')}</Button>
       </div>}>
       <div className="ls-search-details-body">
         <div className="ls-search-detail-flow">

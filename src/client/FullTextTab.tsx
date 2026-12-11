@@ -233,7 +233,7 @@ export function FullTextTab({
   const clearSelection = (): void => setSelected(new Set())
 
   const filterDialog = (
-    <Modal
+    <Modal className="ls-root ls-modal"
       open={filterOpen}
       onClose={() => setFilterOpen(false)}
       title={t('fulltext.filterTitle')}
@@ -645,7 +645,7 @@ function statusKey(status: PdfStatus): keyof NonNullable<TaskStatsReport['fullTe
 
 const WRAP_STYLE: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 6, paddingTop: 6 }
 const TEXT_STYLE: CSSProperties = { fontSize: 12.5, lineHeight: 1.6 }
-const HINT_STYLE: CSSProperties = { fontSize: 11, color: 'var(--ls-ink-3)', lineHeight: 1.6 }
+const HINT_STYLE: CSSProperties = { fontSize: 12, color: 'var(--ls-ink-3)', lineHeight: 1.6 }
 const TOP_ROW_STYLE: CSSProperties = {
   display: 'flex',
   alignItems: 'flex-start',
@@ -654,7 +654,7 @@ const TOP_ROW_STYLE: CSSProperties = {
 }
 const CHIP_ROW_STYLE: CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 4 }
 const CHIP_BUTTON_STYLE: CSSProperties = {
-  fontSize: 11,
+  fontSize: 12,
   letterSpacing: 0,
   padding: '2px 9px',
   borderRadius: 999,
@@ -679,7 +679,7 @@ const ROW_HEAD_STYLE: CSSProperties = {
   gap: 8,
   marginTop: 4,
   fontSize: 15,
-  fontWeight: 700,
+  fontWeight: 600,
   color: 'var(--ls-ink-1)',
 }
 const ROW_HEAD_LEFT_STYLE: CSSProperties = {
@@ -690,7 +690,7 @@ const ROW_HEAD_LEFT_STYLE: CSSProperties = {
   minWidth: 0,
 }
 const PAGER_WRAP_STYLE: CSSProperties = {
-  fontSize: 11.5,
+  fontSize: 12,
   fontWeight: 400,
 }
 const ROW_HEAD_ACTIONS_STYLE: CSSProperties = {
@@ -710,14 +710,14 @@ const SCOPED_STYLE: CSSProperties = {
   borderRadius: 6,
   background: 'var(--ls-accent-soft)',
   color: 'var(--ls-accent-ink)',
-  fontSize: 11,
+  fontSize: 12,
 }
 const LINK_STYLE: CSSProperties = {
   padding: 0,
   border: 'none',
   background: 'transparent',
   color: 'var(--ls-accent-ink)',
-  fontSize: 11,
+  fontSize: 12,
   cursor: 'pointer',
   whiteSpace: 'nowrap',
 }
@@ -761,7 +761,7 @@ const DIALOG_FIELD_STYLE: CSSProperties = {
 }
 const DIALOG_LABEL_STYLE: CSSProperties = {
   fontSize: 13.5,
-  fontWeight: 700,
+  fontWeight: 600,
   lineHeight: 1.5,
   color: 'var(--ls-ink-1)',
 }
@@ -783,7 +783,7 @@ const PILL_STYLE: CSSProperties = {
   display: 'inline-flex',
   alignItems: 'center',
   gap: 6,
-  fontSize: 11.5,
+  fontSize: 12,
   lineHeight: 1.4,
   padding: '4px 10px',
   borderRadius: 999,
@@ -801,7 +801,7 @@ const PILL_ACTIVE_STYLE: CSSProperties = {
   fontWeight: 500,
 }
 const PILL_COUNT_STYLE: CSSProperties = {
-  fontSize: 10.5,
+  fontSize: 12,
   fontVariantNumeric: 'tabular-nums',
   color: 'var(--ls-ink-3)',
 }
@@ -826,13 +826,13 @@ const ROW_MAIN_STYLE: CSSProperties = {
 }
 const ROW_TITLE_STYLE: CSSProperties = {
   fontSize: 14,
-  fontWeight: 700,
+  fontWeight: 600,
   lineHeight: 1.5,
   color: 'var(--ls-ink-1)',
   textDecoration: 'none',
 }
-const ROW_META_STYLE: CSSProperties = { fontSize: 11, color: 'var(--ls-ink-3)' }
-const ROW_ERROR_STYLE: CSSProperties = { fontSize: 11, color: 'var(--ls-warn)' }
+const ROW_META_STYLE: CSSProperties = { fontSize: 12, color: 'var(--ls-ink-3)' }
+const ROW_ERROR_STYLE: CSSProperties = { fontSize: 12, color: 'var(--ls-warn)' }
 /** 三个操作横铺在副标题下一行，长条目自动换行。 */
 const ROW_ACTIONS_STYLE: CSSProperties = {
   display: 'flex',

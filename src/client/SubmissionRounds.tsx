@@ -75,7 +75,7 @@ export function SubmissionRounds({
             <li key={ref.taskId + ':' + ref.roundId} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '8px 10px', background: 'var(--ls-surface)', border: '1px solid var(--ls-line)', borderRadius: 8, fontSize: 12.5 }}>
               <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
               {roundLabel(t, ref)}</span>
-              <Button variant="outline" size="sm" style={{ flexShrink: 0 }} type="button" disabled={locked} onClick={() => onChange(selected.filter((other) => other !== ref))}>
+              <Button className="ls-btn ls-btn-ghost ls-btn-compact" variant="outline" size="sm" style={{ flexShrink: 0 }} type="button" disabled={locked} onClick={() => onChange(selected.filter((other) => other !== ref))}>
                 {t('submission.remove')}
               </Button>
             </li>
@@ -97,7 +97,7 @@ export function SubmissionRounds({
             {rounds.map((entry) => <option key={entry.id} value={entry.id}>{entry.index === 0 ? t('submission.legacyRound') : tpl(t('submission.roundNumber'), { round: entry.index })} · {t('task.status.' + entry.status)}</option>)}
           </select>
         </label>
-        <Button type="button" size="sm" variant="outline" disabled={locked || !round || already || selected.length >= 50}
+        <Button className="ls-btn ls-btn-ghost ls-btn-compact" type="button" size="sm" variant="outline" disabled={locked || !round || already || selected.length >= 50}
           onClick={() => {
             if (round) onChange([...selected, { taskId, roundId, index: round.index, taskTitle: task?.title ?? t('submission.currentTask') }])
           }}

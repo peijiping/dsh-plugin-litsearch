@@ -343,7 +343,7 @@ export function GroupsTab({
       {error !== null ? (
         <div style={STATUS_ROW_STYLE}>
           <span className="ls-status-dot" data-tone="error" />
-          <span style={{ color: 'var(--ls-error)', fontSize: 11.5 }}>{error}</span>
+          <span style={{ color: 'var(--ls-error)', fontSize: 12 }}>{error}</span>
           <button type="button" className="ls-btn ls-btn-text" onClick={() => persist(draft)}>
             {t('groups.retry')}
           </button>
@@ -413,7 +413,7 @@ const ROW_STYLE: CSSProperties = {
 }
 
 const INDEX_STYLE: CSSProperties = {
-  fontSize: 11,
+  fontSize: 12,
   lineHeight: '20px',
   fontVariantNumeric: 'tabular-nums',
   color: 'var(--ls-ink-3)',

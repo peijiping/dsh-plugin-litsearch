@@ -39,28 +39,30 @@ const STYLE_MARK = 'dsh-plugin-litsearch'
 
 export const THEME_CSS = `
 :root {
-  --ls-canvas: #f4f6f9;
+  --ls-canvas: #f5f6f9;
   --ls-surface: #ffffff;
-  --ls-surface-2: #f1f3f7;
-  --ls-ink-1: #101828;
-  --ls-ink-2: #5a6478;
-  --ls-ink-3: #8b95a7;
-  --ls-placeholder: #b4bbc8;
-  --ls-line: #e4e8f0;
-  --ls-line-strong: #d5dae3;
-  --ls-accent: #5b5bf5;
-  --ls-accent-2: #4f7cf7;
-  --ls-accent-ink: #4a4ae8;
-  --ls-accent-soft: #eeeefe;
-  --ls-accent-soft-2: #e3e3fd;
-  --ls-accent-line: #c7c7fb;
-  --ls-accent-line-strong: #a5a5f8;
-  --ls-success: #12805c;
-  --ls-success-soft: #e7f6f0;
-  --ls-warn: #b26a00;
-  --ls-warn-soft: #fff4e0;
-  --ls-error: #c0392b;
-  --ls-error-soft: #fdecec;
+  --ls-surface-2: #f8f9fc;
+  --ls-ink-1: #202535;
+  --ls-ink-2: #606a7d;
+  --ls-ink-3: #606a7d;
+  --ls-placeholder: #687286;
+  --ls-line: #e2e5ee;
+  --ls-line-strong: #c6ccdb;
+  --ls-accent: #5058d6;
+  --ls-accent-hover: #4149bd;
+  --ls-accent-on: #ffffff;
+  --ls-accent-2: #4149bd;
+  --ls-accent-ink: #454dc4;
+  --ls-accent-soft: #eff0ff;
+  --ls-accent-soft-2: #e3e5ff;
+  --ls-accent-line: #bfc3f5;
+  --ls-accent-line-strong: #8a92e8;
+  --ls-success: #187450;
+  --ls-success-soft: #eaf6ef;
+  --ls-warn: #935d13;
+  --ls-warn-soft: #fff5df;
+  --ls-error: #bb3b4a;
+  --ls-error-soft: #fff0f2;
   --ls-info: #0e7c86;
   --ls-info-soft: #e2f4f5;
   --ls-shadow-1: 0 1px 2px rgba(16, 24, 40, 0.04);
@@ -70,9 +72,9 @@ export const THEME_CSS = `
     "Hiragino Sans GB", "Microsoft YaHei", sans-serif);
   --ls-r-6: 6px;
   --ls-r-8: 8px;
-  --ls-r-12: 12px;
-  --ls-r-16: 16px;
-  --ls-chart-1: #5b5bf5;
+  --ls-r-12: 10px;
+  --ls-r-16: 14px;
+  --ls-chart-1: #5058d6;
   --ls-chart-2: #0e7c86;
   --ls-chart-3: #8a63e8;
   --ls-chart-4: #d9862e;
@@ -82,27 +84,29 @@ export const THEME_CSS = `
 }
 
 [data-ds-dark-theme] {
-  --ls-canvas: #0e1014;
-  --ls-surface: #16191f;
-  --ls-surface-2: #1c2029;
-  --ls-ink-1: #edeff5;
-  --ls-ink-2: #a6aec0;
-  --ls-ink-3: #7b8496;
-  --ls-placeholder: #5c6474;
-  --ls-line: rgba(255, 255, 255, 0.08);
-  --ls-line-strong: rgba(255, 255, 255, 0.16);
-  --ls-accent: #7c7cff;
-  --ls-accent-2: #6fa0ff;
-  --ls-accent-ink: #a5a5ff;
+  --ls-canvas: #11141b;
+  --ls-surface: #191d27;
+  --ls-surface-2: #202532;
+  --ls-ink-1: #e9ecf5;
+  --ls-ink-2: #a3adc3;
+  --ls-ink-3: #a3adc3;
+  --ls-placeholder: #a3adc3;
+  --ls-line: #313849;
+  --ls-line-strong: #515d74;
+  --ls-accent: #858cff;
+  --ls-accent-hover: #979dff;
+  --ls-accent-on: #11152a;
+  --ls-accent-2: #979dff;
+  --ls-accent-ink: #b0b5ff;
   --ls-accent-soft: rgba(124, 124, 255, 0.16);
   --ls-accent-soft-2: rgba(124, 124, 255, 0.26);
   --ls-accent-line: rgba(124, 124, 255, 0.38);
   --ls-accent-line-strong: rgba(124, 124, 255, 0.62);
-  --ls-success: #4fd1a5;
+  --ls-success: #7bd6a6;
   --ls-success-soft: rgba(79, 209, 165, 0.14);
-  --ls-warn: #f0b357;
+  --ls-warn: #ebc37c;
   --ls-warn-soft: rgba(240, 179, 87, 0.14);
-  --ls-error: #f2777a;
+  --ls-error: #ffa3ae;
   --ls-error-soft: rgba(242, 119, 122, 0.14);
   --ls-info: #4fb3b8;
   --ls-info-soft: rgba(79, 179, 184, 0.14);
@@ -122,6 +126,8 @@ export const THEME_CSS = `
 
 .ls-root {
   font-family: var(--ls-font);
+  font-size: 13px;
+  line-height: 1.6;
   color: var(--ls-ink-1);
 }
 
@@ -198,14 +204,14 @@ export const THEME_CSS = `
 
 .ls-eyebrow {
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0.06em;
   color: var(--ls-accent-ink);
 }
 
 .ls-page-title {
-  font-size: 19px;
-  font-weight: 700;
+  font-size: 21px;
+  font-weight: 600;
   line-height: 1.35;
   letter-spacing: -0.01em;
   color: var(--ls-ink-1);
@@ -213,32 +219,32 @@ export const THEME_CSS = `
 
 .ls-section-title {
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.45;
   color: var(--ls-ink-1);
 }
 
 .ls-card-title {
-  font-size: 14px;
-  font-weight: 700;
-  line-height: 1.45;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.5;
   color: var(--ls-ink-1);
 }
 
 .ls-body {
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.65;
   color: var(--ls-ink-2);
 }
 
 .ls-sub {
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.6;
   color: var(--ls-ink-3);
 }
 
 .ls-micro {
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.5;
   color: var(--ls-ink-3);
 }
@@ -247,29 +253,24 @@ export const THEME_CSS = `
   font-variant-numeric: tabular-nums;
 }
 
-/* ---- 标题强化（全局）----------------------------------------------------
- * 各类标题统一加大加粗：组件里大量标题用内联小字号，这里用 !important 兜底，
- * 保证主面板与各弹窗里的语义标题（h1~h6、summary）都一致放大。字段/区块标签
- * 等非语义标题在各自组件的内联样式里单独调整。
- */
-.ls-root h1,
-.ls-root h2,
-.ls-root h3,
-.ls-root h4,
-.ls-root h5,
-.ls-root h6,
+/* ---- 标题层级：共享尺度，保留各组件的语义与结构 -------------------------- */
+.ls-root :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: 600 !important;
+  line-height: 1.5;
+  color: var(--ls-ink-1);
+  overflow-wrap: anywhere;
+}
+.ls-root h1 { font-size: 21px !important; }
+.ls-root h2 { font-size: 17px !important; }
+.ls-root :is(h3, h4) { font-size: 15px !important; }
+.ls-root :is(h5, h6) { font-size: 14px !important; }
 .ls-root summary {
-  font-weight: 700 !important;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.6;
+  cursor: pointer;
   color: var(--ls-ink-1);
 }
-
-.ls-root h1 { font-size: 22px !important; }
-.ls-root h2 { font-size: 18px !important; }
-.ls-root h3 { font-size: 16px !important; }
-.ls-root h4 { font-size: 15px !important; }
-.ls-root h5 { font-size: 14.5px !important; }
-.ls-root h6 { font-size: 14px !important; }
-.ls-root summary { font-size: 14px !important; }
 
 /* ---- 卡片 -------------------------------------------------------------- */
 
@@ -277,14 +278,14 @@ export const THEME_CSS = `
   background: var(--ls-surface);
   border: 1px solid var(--ls-line);
   border-radius: var(--ls-r-12);
-  padding: 11px 12px;
+  padding: 16px;
 }
 
 .ls-card-quiet {
   background: var(--ls-surface-2);
   border: 1px solid transparent;
   border-radius: var(--ls-r-12);
-  padding: 10px 12px;
+  padding: 14px;
 }
 
 .ls-card-hover {
@@ -301,7 +302,7 @@ export const THEME_CSS = `
   border-radius: var(--ls-r-12);
   padding: 18px 14px;
   text-align: center;
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.7;
   color: var(--ls-ink-3);
 }
@@ -331,11 +332,11 @@ export const THEME_CSS = `
   align-items: center;
   gap: 3px;
   padding: 5px 9px;
-  border-radius: 9px;
+  border-radius: 6px;
   border: 1px solid var(--ls-line);
   background: var(--ls-surface);
   color: var(--ls-ink-2);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 1.4;
   white-space: nowrap;
@@ -350,9 +351,9 @@ export const THEME_CSS = `
 }
 
 .ls-seg-item[aria-current='page'] {
-  background: #111318;
-  border-color: #111318;
-  color: #ffffff;
+  background: var(--ls-accent-soft);
+  border-color: var(--ls-accent-line);
+  color: var(--ls-accent-ink);
 }
 
 .ls-seg-item:focus-visible {
@@ -370,11 +371,11 @@ export const THEME_CSS = `
 /* ---- 胶囊 / 徽章 ------------------------------------------------------- */
 
 .ls-root .ls-pill-source {
-  border-radius: 999px;
+  border-radius: 6px;
   border: 1px solid var(--ls-line);
   background: var(--ls-surface);
   color: var(--ls-ink-2);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.4;
   padding: 3px 9px;
 }
@@ -389,9 +390,9 @@ export const THEME_CSS = `
 .ls-count-pill {
   display: inline-flex;
   align-items: center;
-  border-radius: 999px;
+  border-radius: 6px;
   padding: 1px 7px;
-  font-size: 10.5px;
+  font-size: 12px;
   line-height: 1.55;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -410,26 +411,29 @@ export const THEME_CSS = `
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  border-radius: 999px;
-  font-size: 12.5px;
+  gap: 7px;
+  min-height: 36px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  font-size: 13px;
   font-weight: 500;
   line-height: 1.4;
-  padding: 6px 14px;
+  padding: 7px 12px;
   cursor: pointer;
   transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease,
     box-shadow 0.15s ease;
 }
 
 .ls-root .ls-btn.ls-btn-primary {
-  background: linear-gradient(135deg, #5b5bf5, #4f7cf7);
-  border: 1px solid transparent;
-  color: #ffffff;
-  box-shadow: 0 1px 2px rgba(63, 63, 220, 0.28);
+  background: var(--ls-accent);
+  border: 1px solid var(--ls-accent);
+  color: var(--ls-accent-on);
+  box-shadow: none;
 }
 
 .ls-root .ls-btn.ls-btn-primary:hover:not(:disabled) {
-  filter: brightness(1.06);
+  background: var(--ls-accent-hover);
+  border-color: var(--ls-accent-hover);
 }
 
 .ls-root .ls-btn.ls-btn-primary:disabled {
@@ -449,17 +453,19 @@ export const THEME_CSS = `
   color: var(--ls-ink-1);
 }
 
-/** 头部等紧凑区域用的胶囊。 */
+/** 头部与弹窗等紧凑区域用的按钮。 */
 .ls-root .ls-btn.ls-btn-compact {
-  padding: 4px 10px;
-  font-size: 11.5px;
+  min-height: 30px;
+  padding: 4px 9px;
+  font-size: 12px;
 }
 
 .ls-root .ls-btn.ls-btn-text {
   background: transparent;
   border: none;
   color: var(--ls-accent-ink);
-  padding: 2px 0;
+  min-height: 30px;
+  padding: 4px 0;
   font-size: 12px;
 }
 
@@ -472,8 +478,10 @@ export const THEME_CSS = `
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  min-width: 24px;
+  min-height: 24px;
+  width: 30px;
+  height: 30px;
   padding: 0;
   border-radius: var(--ls-r-6);
   background: var(--ls-surface-2);
@@ -483,8 +491,8 @@ export const THEME_CSS = `
 }
 
 .ls-root .ls-icon-btn:hover:not(:disabled) {
-  background: var(--ls-ink-1);
-  color: var(--ls-surface);
+  background: var(--ls-accent-soft);
+  color: var(--ls-accent-ink);
 }
 
 .ls-root .ls-icon-btn[data-active='true'] {
@@ -544,13 +552,13 @@ export const THEME_CSS = `
   align-items: center;
   gap: 6px 12px;
   min-width: 0;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--ls-ink-2);
 }
 .ls-task-condition-line > span { overflow-wrap: anywhere; }
 .ls-task-collection-mode {
   padding: 3px 8px;
-  border-radius: 999px;
+  border-radius: 6px;
   background: var(--ls-accent-soft);
   color: var(--ls-accent-ink);
   white-space: nowrap;
@@ -560,9 +568,10 @@ export const THEME_CSS = `
   align-items: center;
   flex-wrap: wrap;
   gap: 6px 10px;
-  padding: 8px 10px;
+  padding: 11px 13px;
+  border: 1px solid var(--ls-line);
   border-radius: 8px;
-  background: var(--ls-accent-soft);
+  background: var(--ls-surface-2);
   min-width: 0;
 }
 .ls-search-status-copy {
@@ -583,7 +592,7 @@ export const THEME_CSS = `
   max-height: calc(100dvh - 32px);
   box-sizing: border-box;
   border: 1px solid var(--ls-line);
-  border-radius: 16px;
+  border-radius: var(--ls-r-16);
   background: var(--ls-surface);
   color: var(--ls-ink-1);
   font-family: var(--ls-font);
@@ -605,7 +614,7 @@ export const THEME_CSS = `
 .ls-search-source strong { font-weight: 500; }
 .ls-search-detail-actions, .ls-search-modal-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .ls-search-modal-footer { justify-content: flex-end; }
-.ls-search-detail-meta { color: var(--ls-ink-2); font-size: 11px; }
+.ls-search-detail-meta { color: var(--ls-ink-2); font-size: 12px; }
 .ls-search-report { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; margin: 0 0 16px; }
 .ls-results-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-left: auto; min-width: 0; }
 .ls-draft-tools { display: flex; justify-content: flex-end; padding: 8px 0; }
@@ -615,12 +624,13 @@ export const THEME_CSS = `
 .ls-root .ls-input {
   width: 100%;
   box-sizing: border-box;
-  font-size: 12px;
-  line-height: 1.5;
-  padding: 6px 9px;
+  font-size: 13px;
+  line-height: 1.6;
+  min-height: 36px;
+  padding: 7px 10px;
   border-radius: var(--ls-r-8);
-  border: 1px solid transparent;
-  background: var(--ls-surface-2);
+  border: 1px solid var(--ls-line-strong);
+  background: var(--ls-surface);
   color: var(--ls-ink-1);
   transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
 }
@@ -660,7 +670,7 @@ export const THEME_CSS = `
 }
 
 .ls-root .ls-inline-sub {
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 400;
   color: var(--ls-ink-3);
 }
@@ -703,6 +713,110 @@ export const THEME_CSS = `
   background: var(--ls-surface-2);
 }
 
+/* Forms inside condition, download, sync and settings panels share the same surface.
+ * Do not target checkbox/radio/switch controls or change field widths. */
+.ls-root :is(select, textarea, input[type='text'], input[type='number'], input[type='password'], input[type='url']):not(.ls-input):not(.ls-inline-input) {
+  box-sizing: border-box;
+  min-height: 30px;
+  border: 1px solid var(--ls-line-strong);
+  border-radius: var(--ls-r-8);
+  background: var(--ls-surface);
+  color: var(--ls-ink-1);
+  font-size: 13px;
+  line-height: 1.6;
+  padding: 5px 8px;
+}
+.ls-root :is(button, a, [role='tab'], summary, input, textarea, select):focus-visible {
+  outline: 2px solid var(--ls-accent) !important;
+  outline-offset: 2px;
+}
+.ls-root :is(button, [role='tab']) { touch-action: manipulation; }
+.ls-root button:disabled { opacity: 0.5; cursor: default; }
+.ls-root .ls-btn:active:not(:disabled) { filter: brightness(0.94); }
+/* Keep native Switch behavior and ARIA state; align only its track and thumb. */
+.ls-root button[role='switch'] {
+  position: relative;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 22px;
+  min-height: 22px;
+  padding: 0;
+  border: 1px solid var(--ls-line-strong);
+  border-radius: 999px;
+  background: var(--ls-surface-2);
+}
+.ls-root button[role='switch'] > span {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--ls-ink-2);
+  transform: translateX(0);
+  transition: transform 0.15s ease;
+}
+.ls-root button[role='switch'][aria-checked='true'] {
+  background: var(--ls-accent);
+  border-color: var(--ls-accent);
+}
+.ls-root button[role='switch'][aria-checked='true'] > span {
+  background: var(--ls-accent-on);
+  transform: translateX(14px);
+}
+
+.ls-root .ls-btn.ls-btn-ghost { border-color: var(--ls-line-strong); }
+.ls-root .ls-btn.ls-btn-ghost:hover:not(:disabled) { background: var(--ls-surface-2); }
+.ls-root :is([role='menu'], .ls-menu) { font-size: 13px; }
+.ls-root.ls-modal {
+  background: var(--ls-surface);
+  color: var(--ls-ink-1);
+  border: 1px solid var(--ls-line);
+  border-radius: var(--ls-r-16);
+  box-shadow: var(--ls-shadow-2);
+}
+.ls-root.ls-task-panel { container-type: inline-size; }
+.ls-root .ls-task-tabs {
+  gap: 20px;
+  padding: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--ls-line);
+  background: transparent;
+}
+.ls-root .ls-task-tabs .ls-seg-item {
+  position: relative;
+  min-height: 38px;
+  padding: 6px 0 12px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  font-size: 13px;
+  color: var(--ls-ink-2);
+}
+.ls-root .ls-task-tabs .ls-seg-item[aria-current='page'] {
+  background: transparent !important;
+  border: none !important;
+  color: var(--ls-accent-ink) !important;
+  font-weight: 600;
+}
+.ls-task-tabs .ls-seg-item[aria-current='page']::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--ls-accent);
+}
+@container (max-width: 500px) {
+  .ls-task-panel .ls-page-title { font-size: 19px; }
+  .ls-task-panel .ls-task-tabs { gap: 16px; }
+}
+@media (pointer: coarse) {
+  .ls-root :is(.ls-btn, .ls-icon-btn, .ls-pill-source, .ls-seg-item) { min-height: 36px; }
+  .ls-root .ls-icon-btn { min-width: 36px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .ls-root * {
     transition: none !important;
