@@ -350,7 +350,7 @@ const searchFormStyle = {
   ...formStyle,
   flexDirection: 'column',
   alignItems: 'stretch',
-  gap: 16,
+  gap: 10,
 } as const
 
 const queryListStyle = {
@@ -365,7 +365,7 @@ const sectionTitleStyle = {
   fontSize: 15,
   fontWeight: 600,
   color: 'var(--ls-ink-1)',
-  margin: '10px 0 8px',
+  margin: '6px 0',
 } as const
 
 const historyListStyle = {

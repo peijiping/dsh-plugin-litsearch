@@ -16,12 +16,12 @@ export const ERROR = LS.error
 /** 卡片类名：底色、发丝边、圆角、hover 都在 CSS 里，内联表达不了 hover。 */
 export const CARD_CLASS = 'ls-card'
 
-/** 面板根容器（主页 / 任务页 / 论文页共用）：上下 20px、左右 20px 页面边距。 */
+/** 面板根容器（主页 / 任务页 / 论文页共用）：10px 页面边距，优先为右侧栏内容留空间。 */
 export const panelStyle = {
   display: 'flex',
   flexDirection: 'column',
-  gap: 16,
-  padding: '20px',
+  gap: 10,
+  padding: '10px',
   minHeight: 0,
   fontSize: 13,
 } as const
@@ -56,19 +56,19 @@ export const statusStyle = {
   lineHeight: 1.75,
 } as const
 
-/** 结果列表：卡片之间留出呼吸感，不再用顶部分割线。 */
+/** 结果列表：以紧凑间距区分卡片。 */
 export const listStyle = {
   listStyle: 'none',
   margin: 0,
   padding: 0,
   display: 'flex',
   flexDirection: 'column',
-  gap: 12,
+  gap: 8,
 } as const
 
 /** 单条结果的卡片内边距；外观（底色 / 边框 / 圆角）由 {@link CARD_CLASS} 提供。 */
 export const cardStyle = {
-  padding: '16px',
+  padding: '10px',
 } as const
 
 /** 标题。 */
@@ -111,7 +111,7 @@ export const badgeStyle = {
 
 /** 摘要。 */
 export const abstractStyle = {
-  marginTop: 12,
+  marginTop: 8,
   fontSize: 13,
   color: LS.ink2,
   lineHeight: 1.75,

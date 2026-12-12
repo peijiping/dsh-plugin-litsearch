@@ -1123,7 +1123,7 @@ function Donut({
 
 /* ---- 样式 --------------------------------------------------------------- */
 
-const WRAP_STYLE: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0, padding: '8px 0 20px', color: 'var(--ls-ink-1)' }
+const WRAP_STYLE: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0, padding: '4px 0 10px', color: 'var(--ls-ink-1)' }
 const SUMMARY_STYLE: CSSProperties = {
   margin: 0,
   fontSize: 12,
@@ -1132,7 +1132,7 @@ const SUMMARY_STYLE: CSSProperties = {
   fontVariantNumeric: 'tabular-nums',
 }
 const SECTION_STYLE: CSSProperties = {
-  padding: 20,
+  padding: 12,
   border: '1px solid var(--ls-line)',
   borderRadius: 14,
   background: 'var(--ls-surface)',
@@ -1145,7 +1145,7 @@ const SECTION_HEAD_STYLE: CSSProperties = {
   fontSize: 15,
   fontWeight: 600,
   opacity: 0.9,
-  margin: '0 0 18px',
+  margin: '0 0 10px',
 }
 const SECTION_HINT_STYLE: CSSProperties = {
   marginLeft: 'auto',
@@ -1275,7 +1275,7 @@ const LEGEND_PCT_STYLE: CSSProperties = {
 const DONUT_ROW_STYLE: CSSProperties = {
   display: 'flex',
   alignItems: 'center',
-  gap: 20,
+  gap: 12,
   flexWrap: 'wrap',
 }
 const DONUT_LEGEND_STYLE: CSSProperties = {

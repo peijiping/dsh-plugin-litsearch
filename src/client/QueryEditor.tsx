@@ -189,8 +189,8 @@ export function QueryEditor({
 const queryCardStyle: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
-  gap: 12,
-  padding: '16px',
+  gap: 8,
+  padding: '10px',
   border: '1px solid var(--ls-line)',
   borderRadius: 10,
   minWidth: 0,

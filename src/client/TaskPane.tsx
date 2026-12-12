@@ -1650,7 +1650,7 @@ export function TaskPane({
 const HEADER_STYLE: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
-  gap: 14,
+  gap: 8,
 }
 
 /** 首行显示任务名称和切换按钮，其余操作放在下一行。 */
@@ -2217,7 +2217,7 @@ const COVERAGE_WRAP_STYLE: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
   gap: 8,
-  padding: '0 0 12px',
+  padding: '0 0 8px',
   borderBottom: '1px solid var(--ls-line)',
   fontSize: 12,
   color: 'var(--ls-ink-2)',
@@ -2239,7 +2239,7 @@ const TASK_PANEL_STYLE: CSSProperties = {
 const SCROLL_BODY_STYLE: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
-  gap: 16,
+  gap: 10,
   flex: 1,
   minHeight: 0,
   overflowY: 'auto',
