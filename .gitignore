@@ -20,5 +20,6 @@ local/
 # 本地工具目录（不纳入版本控制）
 .trae/
 .workbuddy/
+.trae-html-share-packages/
 
 参考代码/
