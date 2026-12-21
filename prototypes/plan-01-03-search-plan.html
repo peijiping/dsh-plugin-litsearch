@@ -1,0 +1,1398 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>原型 · 统一新建检索方案（01–03）</title>
+<style>
+:root{
+  --ls-canvas:#f5f6f9; --ls-surface:#ffffff; --ls-surface-2:#f8f9fc;
+  --ls-ink-1:#202535; --ls-ink-2:#5d6779; --ls-ink-3:#6b7588;
+  --ls-line:#e2e5ee; --ls-line-strong:#c6ccdb;
+  --ls-accent:#5058d6; --ls-accent-hover:#4149bd; --ls-accent-on:#ffffff;
+  --ls-accent-ink:#454dc4; --ls-accent-soft:#eff0ff; --ls-accent-soft-2:#e3e5ff;
+  --ls-accent-line:#bfc3f5; --ls-accent-line-strong:#8a92e8;
+  --ls-success:#187450; --ls-success-soft:#eaf6ef;
+  --ls-warn:#8a5510; --ls-warn-soft:#fff5df; --ls-warn-line:#ecd39a;
+  --ls-error:#b73545; --ls-error-soft:#fff0f2;
+  --ls-info:#0e6f78; --ls-info-soft:#e2f4f5;
+  --ls-shadow-1:0 1px 2px rgba(16,24,40,.05);
+  --ls-shadow-2:0 1px 2px rgba(16,24,40,.05),0 18px 46px -22px rgba(16,24,40,.35);
+  --ls-font:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  --ls-mono:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+  --app-bg:#e9ecf2; --chat-bg:#f1f3f7; --overlay:rgba(17,24,39,.42);
+}
+[data-theme="dark"]{
+  --ls-canvas:#11141b; --ls-surface:#191d27; --ls-surface-2:#202532;
+  --ls-ink-1:#e9ecf5; --ls-ink-2:#a3adc3; --ls-ink-3:#909bb1;
+  --ls-line:#313849; --ls-line-strong:#515d74;
+  --ls-accent:#858cff; --ls-accent-hover:#979dff; --ls-accent-on:#11152a;
+  --ls-accent-ink:#b0b5ff; --ls-accent-soft:rgba(124,124,255,.16); --ls-accent-soft-2:rgba(124,124,255,.26);
+  --ls-accent-line:rgba(124,124,255,.38); --ls-accent-line-strong:rgba(124,124,255,.62);
+  --ls-success:#7bd6a6; --ls-success-soft:rgba(79,209,165,.14);
+  --ls-warn:#ebc37c; --ls-warn-soft:rgba(240,179,87,.14); --ls-warn-line:rgba(240,179,87,.35);
+  --ls-error:#ffa3ae; --ls-error-soft:rgba(242,119,122,.14);
+  --ls-info:#4fb3b8; --ls-info-soft:rgba(79,179,184,.14);
+  --ls-shadow-1:none; --ls-shadow-2:0 24px 60px -20px rgba(0,0,0,.65);
+  --app-bg:#0b0d12; --chat-bg:#11141b; --overlay:rgba(0,0,0,.58);
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--app-bg);color:var(--ls-ink-1);font-family:var(--ls-font);font-size:13px;line-height:1.55;-webkit-font-smoothing:antialiased}
+button,input,textarea,select{font-family:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--ls-accent-line-strong);outline-offset:2px}
+code,pre{font-family:var(--ls-mono)}
+.demo-bar{position:sticky;top:0;z-index:60;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 16px;background:color-mix(in srgb,var(--ls-surface) 92%,transparent);border-bottom:1px solid var(--ls-line);backdrop-filter:blur(8px)}
+.demo-brand{display:flex;align-items:center;gap:8px;margin-right:6px;font-weight:650;font-size:13px;white-space:nowrap}
+.demo-brand .badge{font-size:11px;font-weight:600;color:var(--ls-accent-ink);background:var(--ls-accent-soft);border:1px solid var(--ls-accent-line);border-radius:999px;padding:1px 8px}
+.demo-scenarios{display:flex;gap:6px;flex-wrap:wrap}
+.demo-scenarios button,.theme-btn{border:1px solid var(--ls-line-strong);background:var(--ls-surface);color:var(--ls-ink-2);border-radius:999px;padding:4px 11px;font-size:12px;line-height:1.4;transition:border-color .15s,background .15s,color .15s}
+.demo-scenarios button:hover,.theme-btn:hover{border-color:var(--ls-accent-line-strong);color:var(--ls-ink-1)}
+.demo-scenarios button[aria-pressed="true"]{background:var(--ls-accent);border-color:var(--ls-accent);color:var(--ls-accent-on)}
+.demo-note{margin-left:auto;color:var(--ls-ink-3);font-size:12px}
+.theme-btn{margin-left:auto}
+.demo-note + .theme-btn{margin-left:0}
+.app-frame{position:relative;max-width:1320px;height:calc(100vh - 51px);min-height:620px;margin:0 auto;background:var(--ls-canvas);display:grid;grid-template-columns:minmax(0,1fr) 430px;overflow:hidden;border-left:1px solid var(--ls-line);border-right:1px solid var(--ls-line)}
+.chat-mock{background:var(--chat-bg);padding:26px 30px;display:flex;flex-direction:column;gap:14px;overflow:hidden;position:relative}
+.chat-mock .watermark{position:absolute;left:30px;bottom:22px;color:var(--ls-ink-3);font-size:11.5px;letter-spacing:.02em}
+.mock-msg{max-width:86%;border:1px solid var(--ls-line);background:var(--ls-surface);border-radius:12px;padding:10px 12px;color:var(--ls-ink-2);font-size:12.5px;box-shadow:var(--ls-shadow-1)}
+.mock-msg.user{align-self:flex-end;background:var(--ls-accent-soft);border-color:var(--ls-accent-line);color:var(--ls-ink-1)}
+.mock-msg strong{display:block;color:var(--ls-ink-1);font-size:13px;margin-bottom:4px}
+.mock-lines{display:grid;gap:6px;margin-top:8px}
+.mock-lines span{height:7px;border-radius:99px;background:var(--ls-line);display:block}
+.mock-lines span:nth-child(2){width:82%}
+.mock-lines span:nth-child(3){width:64%}
+.side-panel{background:var(--ls-canvas);border-left:1px solid var(--ls-line);display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.panel-scroll{overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
+.panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.eyebrow{font-size:11px;font-weight:650;letter-spacing:.08em;text-transform:uppercase;color:var(--ls-ink-3)}
+.page-title{font-size:18px;font-weight:680;line-height:1.35;margin-top:1px}
+.card{background:var(--ls-surface);border:1px solid var(--ls-line);border-radius:10px;padding:11px;box-shadow:var(--ls-shadow-1)}
+.card-soft{background:var(--ls-surface-2);border:1px solid var(--ls-line);border-radius:10px;padding:10px}
+.card-title{font-size:13px;font-weight:650;color:var(--ls-ink-1)}
+.muted{color:var(--ls-ink-2)}
+.small{font-size:12px}
+.tiny{font-size:11px}
+.stack{display:flex;flex-direction:column;gap:8px}
+.row{display:flex;align-items:center;gap:8px}
+.row-wrap{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.spread{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:5px 11px;border-radius:8px;border:1px solid var(--ls-line-strong);background:var(--ls-surface);color:var(--ls-ink-1);font-size:12.5px;font-weight:550;line-height:1.3;transition:background .15s,border-color .15s,color .15s,transform .08s}
+.btn:hover{border-color:var(--ls-accent-line-strong);background:var(--ls-surface-2)}
+.btn:active{transform:translateY(1px)}
+.btn.primary{background:var(--ls-accent);border-color:var(--ls-accent);color:var(--ls-accent-on)}
+.btn.primary:hover{background:var(--ls-accent-hover);border-color:var(--ls-accent-hover)}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--ls-accent-ink);min-height:28px;padding:3px 6px}
+.btn.ghost:hover{background:var(--ls-accent-soft)}
+.btn.danger-ghost{background:transparent;border-color:transparent;color:var(--ls-error);min-height:28px;padding:3px 6px}
+.btn.danger-ghost:hover{background:var(--ls-error-soft)}
+.btn.icon{width:28px;min-height:28px;padding:0;border-color:transparent;background:transparent;color:var(--ls-ink-2)}
+.btn.icon:hover{background:var(--ls-surface-2);color:var(--ls-ink-1)}
+.btn.sm{min-height:28px;padding:3px 8px;font-size:12px}
+.btn[disabled]{opacity:.5;cursor:not-allowed;transform:none}
+.badge{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border-radius:999px;border:1px solid var(--ls-line);background:var(--ls-surface-2);color:var(--ls-ink-2);font-size:11px;line-height:1.55;white-space:nowrap}
+.badge.accent{color:var(--ls-accent-ink);background:var(--ls-accent-soft);border-color:var(--ls-accent-line)}
+.badge.success{color:var(--ls-success);background:var(--ls-success-soft);border-color:color-mix(in srgb,var(--ls-success) 32%,transparent)}
+.badge.warn{color:var(--ls-warn);background:var(--ls-warn-soft);border-color:var(--ls-warn-line)}
+.badge.error{color:var(--ls-error);background:var(--ls-error-soft);border-color:color-mix(in srgb,var(--ls-error) 32%,transparent)}
+.badge.info{color:var(--ls-info);background:var(--ls-info-soft);border-color:color-mix(in srgb,var(--ls-info) 32%,transparent)}
+.pill-source{border:1px solid var(--ls-line);background:var(--ls-surface);color:var(--ls-ink-2);border-radius:999px;padding:2px 9px;font-size:11.5px;line-height:1.5;transition:border-color .15s,background .15s,color .15s}
+.pill-source:hover{border-color:var(--ls-accent-line-strong)}
+.pill-source[aria-pressed="true"]{border-color:var(--ls-accent-line-strong);background:var(--ls-accent-soft);color:var(--ls-accent-ink);font-weight:600}
+.input,.select,.textarea{width:100%;border:1px solid var(--ls-line-strong);border-radius:7px;background:var(--ls-surface);color:var(--ls-ink-1);padding:6px 8px;font-size:12.5px;line-height:1.5}
+.textarea{resize:vertical;min-height:64px}
+.input:focus,.select:focus,.textarea:focus{outline:2px solid var(--ls-accent-line);outline-offset:1px;border-color:var(--ls-accent-line-strong)}
+.input::placeholder,.textarea::placeholder{color:var(--ls-ink-3);opacity:.9}
+.ai-entry{border:1px solid var(--ls-accent-line);background:linear-gradient(180deg,var(--ls-accent-soft),var(--ls-surface) 88%);border-radius:12px;padding:12px;display:grid;gap:9px}
+.ai-entry h3{margin:0;font-size:14.5px;font-weight:680;display:flex;align-items:center;gap:7px}
+.spark{display:inline-flex;width:22px;height:22px;border-radius:7px;background:var(--ls-accent);color:var(--ls-accent-on);align-items:center;justify-content:center;flex:0 0 auto}
+.overlay{position:absolute;inset:0;z-index:40;background:var(--overlay);display:flex;align-items:center;justify-content:center;padding:20px}
+.modal{width:min(860px,100%);max-height:calc(100% - 12px);background:var(--ls-surface);border:1px solid var(--ls-line);border-radius:14px;box-shadow:var(--ls-shadow-2);display:flex;flex-direction:column;overflow:hidden;animation:rise .18s ease-out}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.modal-head{padding:14px 18px 10px;border-bottom:1px solid var(--ls-line);display:grid;gap:10px;background:var(--ls-surface)}
+.modal-title-row{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.modal-title{font-size:16px;font-weight:680;line-height:1.35;margin-top:1px}
+.quote-box{display:flex;gap:10px;align-items:flex-start;background:var(--ls-surface-2);border:1px solid var(--ls-line);border-radius:9px;padding:8px 10px}
+.quote-box .label{font-size:11px;font-weight:650;color:var(--ls-ink-3);white-space:nowrap;padding-top:1px}
+.quote-text{font-size:12.5px;color:var(--ls-ink-1);min-width:0;flex:1}
+.stepper{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.step-btn{display:flex;align-items:center;gap:6px;border:1px solid transparent;background:transparent;color:var(--ls-ink-2);padding:4px 8px;border-radius:8px;font-size:12px;line-height:1.4}
+.step-btn:hover{background:var(--ls-surface-2);color:var(--ls-ink-1)}
+.step-btn[aria-current="step"]{background:var(--ls-accent-soft);border-color:var(--ls-accent-line);color:var(--ls-accent-ink);font-weight:650}
+.step-num{width:19px;height:19px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--ls-line-strong);font-size:11px;font-weight:650;color:var(--ls-ink-2);background:var(--ls-surface);flex:0 0 auto}
+.step-btn[aria-current="step"] .step-num{background:var(--ls-accent);border-color:var(--ls-accent);color:var(--ls-accent-on)}
+.step-btn.done .step-num{border-color:var(--ls-accent-line-strong);color:var(--ls-accent-ink);background:var(--ls-accent-soft)}
+.step-sep{width:16px;height:1px;background:var(--ls-line-strong);flex:0 0 auto}
+.modal-body{padding:14px 18px 16px;overflow-y:auto;min-height:0;display:flex;flex-direction:column;gap:12px}
+.modal-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 18px;border-top:1px solid var(--ls-line);background:var(--ls-surface-2);flex-wrap:wrap}
+.foot-note{font-size:11.5px;color:var(--ls-ink-2);display:flex;align-items:center;gap:6px;min-width:0}
+.foot-actions{display:flex;gap:8px;margin-left:auto}
+.section-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.section-title{font-size:13.5px;font-weight:670;display:flex;align-items:center;gap:6px}
+.section-hint{font-size:11.5px;color:var(--ls-ink-3)}
+.grid-2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:start}
+.grid-concept{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.92fr);gap:12px;align-items:start}
+.item-card{border:1px solid var(--ls-line);border-radius:9px;background:var(--ls-surface);padding:8px 9px;display:grid;gap:5px;transition:border-color .15s,background .15s}
+.item-card:hover{border-color:var(--ls-line-strong)}
+.item-card.removed{opacity:.72;background:var(--ls-surface-2)}
+.item-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.item-label{font-size:11.5px;font-weight:650;color:var(--ls-ink-3)}
+.item-value{font-size:13px;color:var(--ls-ink-1);font-weight:550;line-height:1.5;overflow-wrap:anywhere}
+.item-actions{margin-left:auto;display:flex;gap:2px}
+.origin{display:inline-flex;align-items:center;gap:3px;border-radius:999px;padding:0 6px;font-size:10.5px;line-height:1.6;border:1px solid var(--ls-line);color:var(--ls-ink-2);background:var(--ls-surface-2);white-space:nowrap}
+.origin.ai{color:var(--ls-accent-ink);border-color:var(--ls-accent-line);background:var(--ls-accent-soft)}
+.origin.user{color:var(--ls-info);border-color:color-mix(in srgb,var(--ls-info) 30%,transparent);background:var(--ls-info-soft)}
+.origin.edited::after{content:" · 已修改";font-size:10px;opacity:.85}
+.add-row{display:flex;gap:6px;margin-top:2px}
+.add-row .input{flex:1}
+.question-card{border:1px solid var(--ls-line);border-radius:9px;padding:8px 9px;background:var(--ls-surface);display:grid;gap:7px}
+.q-text{font-size:12.5px;font-weight:600;line-height:1.5}
+.option-row{display:flex;gap:6px;flex-wrap:wrap}
+.option-btn{border:1px solid var(--ls-line-strong);background:var(--ls-surface);color:var(--ls-ink-2);border-radius:999px;padding:3px 9px;font-size:11.5px;line-height:1.45;text-align:left}
+.option-btn:hover{border-color:var(--ls-accent-line-strong)}
+.option-btn[aria-pressed="true"]{border-color:var(--ls-accent-line-strong);background:var(--ls-accent-soft);color:var(--ls-accent-ink);font-weight:650}
+.mapping-strip{border:1px dashed var(--ls-line-strong);border-radius:9px;padding:8px 10px;background:var(--ls-surface-2);font-size:12px;color:var(--ls-ink-2);display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
+.mapping-strip b{color:var(--ls-ink-1);font-weight:650}
+.concept-card{border:1px solid var(--ls-line);border-radius:10px;background:var(--ls-surface);overflow:hidden}
+.concept-head{display:flex;align-items:center;gap:7px;padding:8px 10px;background:var(--ls-surface-2);border-bottom:1px solid var(--ls-line)}
+.concept-name{font-size:13px;font-weight:670}
+.concept-head .logic{margin-left:auto;font-size:10.5px;color:var(--ls-ink-3)}
+.term-list{display:flex;flex-direction:column}
+.term-row{display:flex;align-items:center;gap:7px;padding:6px 10px;border-bottom:1px solid var(--ls-line);min-width:0}
+.term-row:last-child{border-bottom:none}
+.term-row.disabled{background:var(--ls-surface-2)}
+.term-toggle{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:5px;border:1px solid var(--ls-line-strong);background:var(--ls-surface);color:transparent;flex:0 0 auto;padding:0}
+.term-toggle[aria-pressed="true"]{background:var(--ls-accent);border-color:var(--ls-accent);color:var(--ls-accent-on)}
+.term-toggle[aria-pressed="false"]{color:transparent}
+.term-text{font-size:12.5px;font-weight:550;min-width:0;overflow-wrap:anywhere}
+.term-row.disabled .term-text{text-decoration:line-through;color:var(--ls-ink-3);font-weight:500}
+.term-meta{margin-left:auto;display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.term-add{display:flex;gap:6px;padding:7px 10px;border-top:1px solid var(--ls-line);background:var(--ls-surface-2)}
+.term-add .input{flex:1;min-height:28px;padding:3px 7px}
+.expr-panel{position:sticky;top:0;display:flex;flex-direction:column;gap:9px}
+.expr-block{border:1px solid var(--ls-line);border-radius:9px;background:var(--ls-surface);padding:9px;display:grid;gap:6px}
+.expr-block.manual{border-color:var(--ls-accent-line)}
+.expr-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.expr-name{font-size:12.5px;font-weight:670}
+.codebox{margin:0;padding:7px 8px;border-radius:7px;background:var(--ls-surface-2);border:1px solid var(--ls-line);font-size:11.5px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ls-ink-1)}
+.expr-edit{width:100%;min-height:62px;font-family:var(--ls-mono);font-size:11.5px;line-height:1.55}
+.warn-box{border:1px solid var(--ls-warn-line);background:var(--ls-warn-soft);color:var(--ls-warn);border-radius:8px;padding:7px 8px;font-size:11.5px;display:grid;gap:5px}
+.warn-box .actions{display:flex;gap:5px;flex-wrap:wrap}
+.info-box{border:1px solid var(--ls-line);background:var(--ls-surface-2);border-radius:8px;padding:7px 9px;font-size:11.5px;color:var(--ls-ink-2)}
+.strategy-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.strategy-card{text-align:left;border:1px solid var(--ls-line);border-radius:10px;background:var(--ls-surface);padding:9px 10px;display:grid;gap:3px;color:var(--ls-ink-1)}
+.strategy-card:hover{border-color:var(--ls-accent-line-strong)}
+.strategy-card[aria-pressed="true"]{border-color:var(--ls-accent-line-strong);background:var(--ls-accent-soft);box-shadow:inset 0 0 0 1px var(--ls-accent-line)}
+.strategy-card .name{font-size:12.5px;font-weight:670;display:flex;align-items:center;gap:5px}
+.strategy-card .desc{font-size:11px;color:var(--ls-ink-2);line-height:1.5}
+.source-row{display:flex;align-items:flex-start;gap:8px;padding:8px 9px;border:1px solid var(--ls-line);border-radius:9px;background:var(--ls-surface)}
+.source-row.off{background:var(--ls-surface-2);opacity:.78}
+.source-check{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:5px;border:1px solid var(--ls-line-strong);background:var(--ls-surface);color:transparent;padding:0;flex:0 0 auto;margin-top:2px}
+.source-check[aria-pressed="true"]{background:var(--ls-accent);border-color:var(--ls-accent);color:var(--ls-accent-on)}
+.source-main{min-width:0;flex:1;display:grid;gap:3px}
+.source-name{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:12.5px;font-weight:650}
+.source-reason{font-size:11.5px;color:var(--ls-ink-2);line-height:1.5}
+.source-limit{font-size:11px;color:var(--ls-warn);line-height:1.45}
+.cap-row{display:flex;flex-wrap:wrap;gap:4px;margin-top:1px}
+.cap{font-size:10.5px;padding:0 5px;border-radius:5px;border:1px solid var(--ls-line);background:var(--ls-surface-2);color:var(--ls-ink-3);white-space:nowrap}
+.cap.no{color:var(--ls-warn);border-color:var(--ls-warn-line);background:var(--ls-warn-soft)}
+.block-card{border:1px solid var(--ls-line);border-radius:10px;background:var(--ls-surface);padding:10px;display:grid;gap:8px}
+.block-card.manual{border-color:var(--ls-accent-line)}
+.block-tabs{display:flex;gap:5px;flex-wrap:wrap}
+.block-tab{border:1px solid var(--ls-line);background:var(--ls-surface);color:var(--ls-ink-2);border-radius:8px;padding:4px 9px;font-size:12px;line-height:1.45;display:flex;align-items:center;gap:5px}
+.block-tab:hover{border-color:var(--ls-accent-line-strong)}
+.block-tab[aria-pressed="true"]{border-color:var(--ls-accent-line-strong);background:var(--ls-accent-soft);color:var(--ls-accent-ink);font-weight:650}
+.block-sources{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+.block-sources .lbl{font-size:11px;color:var(--ls-ink-3);margin-right:2px}
+.preview-list{display:grid;gap:8px}
+.preview-card{border:1px solid var(--ls-line);border-radius:9px;background:var(--ls-surface);padding:9px;display:grid;gap:6px}
+.preview-card.manual{border-color:var(--ls-accent-line)}
+.preview-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.preview-source{font-size:12.5px;font-weight:670}
+.preview-actions{margin-left:auto;display:flex;gap:3px}
+.mark{font-size:10.5px;padding:1px 6px;border-radius:5px;border:1px solid var(--ls-line);color:var(--ls-ink-2);background:var(--ls-surface-2);white-space:nowrap}
+.mark.ok{color:var(--ls-success);border-color:color-mix(in srgb,var(--ls-success) 30%,transparent);background:var(--ls-success-soft)}
+.mark.rewrite{color:var(--ls-info);border-color:color-mix(in srgb,var(--ls-info) 30%,transparent);background:var(--ls-info-soft)}
+.mark.warn{color:var(--ls-warn);border-color:var(--ls-warn-line);background:var(--ls-warn-soft)}
+.mark.pass{color:var(--ls-ink-2)}
+.risk-list{margin:0;padding:0;list-style:none;display:grid;gap:3px}
+.risk-list li{display:flex;gap:5px;align-items:flex-start;font-size:11.5px;color:var(--ls-warn);line-height:1.45}
+.risk-list li svg{flex:0 0 auto;margin-top:2px}
+.save-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:12px;align-items:start}
+.summary-line{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px dashed var(--ls-line);font-size:12px}
+.summary-line:last-child{border-bottom:none}
+.summary-line .k{color:var(--ls-ink-2);white-space:nowrap}
+.summary-line .v{color:var(--ls-ink-1);font-weight:550;text-align:right;overflow-wrap:anywhere}
+.save-option{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--ls-line);border-radius:9px;padding:8px 9px;background:var(--ls-surface);cursor:pointer}
+.save-option.selected{border-color:var(--ls-accent-line-strong);background:var(--ls-accent-soft)}
+.save-option input{margin-top:3px;accent-color:var(--ls-accent)}
+.save-option .t{font-size:12.5px;font-weight:650}
+.save-option .d{font-size:11.5px;color:var(--ls-ink-2);line-height:1.45}
+.saved-banner{border:1px solid color-mix(in srgb,var(--ls-success) 35%,transparent);background:var(--ls-success-soft);color:var(--ls-success);border-radius:10px;padding:10px 12px;display:flex;align-items:center;gap:9px}
+.saved-banner .t{font-weight:680;font-size:13.5px}
+.saved-banner .d{font-size:12px;color:var(--ls-ink-2);margin-top:1px}
+.metric-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.metric{border:1px solid var(--ls-line);border-radius:9px;padding:8px;background:var(--ls-surface);display:grid;gap:1px}
+.metric .num{font-size:17px;font-weight:700;line-height:1.2}
+.metric .lbl{font-size:11px;color:var(--ls-ink-2)}
+.plan-banner{border:1px solid var(--ls-accent-line);background:var(--ls-accent-soft);border-radius:10px;padding:9px 10px;display:grid;gap:5px}
+.plan-banner .quote{font-size:12px;color:var(--ls-ink-1);line-height:1.5}
+.loading{display:flex;align-items:center;gap:8px;color:var(--ls-ink-2);font-size:12.5px;padding:12px 2px}
+.spinner{width:15px;height:15px;border-radius:50%;border:2px solid var(--ls-line-strong);border-top-color:var(--ls-accent);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.toast-wrap{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:80;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
+.toast{background:var(--ls-ink-1);color:var(--ls-surface);border-radius:9px;padding:7px 12px;font-size:12px;box-shadow:var(--ls-shadow-2);max-width:min(560px,90vw);text-align:center}
+.mobile-only{display:none}
+@media (max-width:900px){
+  .app-frame{grid-template-columns:1fr;height:calc(100vh - 51px);border-left:none;border-right:none}
+  .chat-mock{display:none}
+  .side-panel{border-left:none}
+  .overlay{padding:8px}
+  .modal{width:100%;max-height:calc(100% - 4px);border-radius:11px}
+  .modal-head{padding:12px 13px 9px}
+  .modal-body{padding:12px 13px 14px}
+  .modal-foot{padding:9px 13px}
+  .grid-2,.grid-concept,.save-grid{grid-template-columns:1fr}
+  .expr-panel{position:static}
+  .strategy-grid{grid-template-columns:1fr}
+  .demo-note{display:none}
+  .chat-mock{display:none}
+}
+@media (max-width:560px){
+  .metric-row{grid-template-columns:1fr}
+  .step-btn .step-label{display:none}
+  .step-btn{padding:3px 5px}
+  .step-sep{width:8px}
+}
+/* 统一新建页：直接嵌在右侧栏，不再使用弹窗 */
+.plan-root{display:flex;flex-direction:column;min-height:0;height:100%;background:var(--ls-canvas)}
+.plan-scroll{flex:1;min-height:0;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:11px}
+.plan-foot{padding:9px 12px;border-top:1px solid var(--ls-line);background:var(--ls-surface);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.plan-foot .foot-note{flex:1 1 150px;min-width:0}
+.plan-foot .foot-actions{display:flex;gap:8px;margin-left:auto;flex-wrap:wrap}
+.plan-page .grid-2,.plan-page .grid-concept,.plan-page .save-grid,.plan-page .strategy-grid{grid-template-columns:1fr}
+.plan-page .expr-panel{position:static}
+.plan-page .stepper{gap:3px;flex-wrap:wrap}
+.plan-page .step-sep{width:8px}
+.plan-page .step-btn{padding:3px 6px;font-size:11.5px}
+.plan-page .quote-box{flex-wrap:wrap}
+.plan-page .modal-title-row{align-items:center}
+.plan-page .section-title{font-size:13px}
+.plan-page .card,.plan-page .block-card{padding:10px}
+.plan-page .preview-head{gap:5px}
+.plan-page .preview-actions{margin-left:0;width:100%;justify-content:flex-end}
+.plan-entry-intro{border:1px solid var(--ls-accent-line);background:linear-gradient(180deg,var(--ls-accent-soft),var(--ls-surface) 92%);border-radius:12px;padding:12px;display:grid;gap:8px}
+.plan-entry-intro h3{margin:0;font-size:14.5px;font-weight:680;display:flex;align-items:center;gap:7px}
+.history-card{border:1px solid var(--ls-line);border-radius:10px;background:var(--ls-surface);padding:10px;display:grid;gap:8px}
+.history-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--ls-line);font-size:12px}
+.history-row:first-of-type{border-top:none}
+.history-row .ht{font-weight:600;min-width:0;overflow-wrap:anywhere}
+.history-row .hm{font-size:11px;color:var(--ls-ink-3)}
+.side-panel>.panel-scroll{flex:1;min-height:0}
+</style>
+</head>
+<body>
+<header class="demo-bar" role="banner">
+  <div class="demo-brand">文献检索插件 · 统一新建原型 <span class="badge">01–03</span></div>
+  <div class="demo-scenarios" id="scenario-bar" role="group" aria-label="示例研究需求"></div>
+  <span class="demo-note">原型数据为演示样例 · 不发起真实检索或模型请求</span>
+  <button class="theme-btn" type="button" onclick="toggleTheme()" id="theme-btn" aria-label="切换深浅色主题">切换深色</button>
+</header>
+<main class="app-frame">
+  <section class="chat-mock" aria-hidden="true">
+    <div class="mock-msg"><strong>研究同学</strong>帮我先看看大语言模型在临床决策支持里的应用，近五年、多中心外部验证优先，先出检索方案再检索。<div class="mock-lines"><span></span><span></span><span></span></div></div>
+    <div class="mock-msg user">先给我检索方案，我确认后再开始查。</div>
+    <div class="mock-msg"><strong>DSH 助手</strong>右侧栏「新建检索」已经统一成检索方案页：修改拆解项、核对中英文词表和每个库的表达式，再决定仅保存草稿还是开始检索。<div class="mock-lines"><span></span><span></span><span></span></div></div>
+    <div class="watermark">对话区仅为场景示意；右侧栏为统一后的新建检索方案页</div>
+  </section>
+  <aside class="side-panel" id="panel" aria-label="文献检索面板"></aside>
+</main>
+<div id="overlay-host"></div>
+<div class="toast-wrap" id="toast-host" aria-live="polite"></div>
+<script>
+/* ---------- 基础工具 ---------- */
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const escReg = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+let toastTimer = null;
+function toast(msg) {
+  const host = document.getElementById('toast-host');
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.textContent = msg;
+  host.appendChild(el);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.remove(); }, 2600);
+}
+const ICON = {
+  edit: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
+  trash: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>',
+  plus: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+  check: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>',
+  warn: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17.5v.01"/></svg>',
+  close: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+  arrow: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+  back: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>',
+  spark: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M12 2.5 14 9l6.5 2-6.5 2-2 6.5-2-6.5L3.5 11 10 9l2-6.5Z"/></svg>'
+};
+
+/* ---------- 数据源目录（能力文案为演示用，与当前 Provider 能力方向一致） ---------- */
+const SOURCE_ORDER = ['pubmed','europepmc','openalex','crossref','semanticscholar','arxiv','pubtator','doaj','openreview','openaire','googlescholar'];
+const SOURCES = {
+  pubmed: { name:'PubMed', reason:'生物医学与临床研究主库，支持字段标签、布尔与通配符', limit:'临床以外学科覆盖有限；当前可连续翻页', caps:[['字段','ok'],['布尔','ok'],['通配符','ok'],['分页','连续'],['凭证','免密钥'],['日期','年份']] },
+  europepmc: { name:'Europe PMC', reason:'补充 PubMed 的生物医学与预印本，可连续翻页', limit:'包含 PubMed 字段标签时语法等价性未核实', caps:[['字段','ok'],['布尔','ok'],['通配符','ok'],['分页','连续'],['凭证','免密钥'],['日期','年份']] },
+  openalex: { name:'OpenAlex', reason:'多学科与开放获取元数据，覆盖广', limit:'仅元数据，字段被去除、布尔语义未核实；当前仅取首页', caps:[['字段','no'],['布尔','no'],['通配符','no'],['分页','仅首页'],['凭证','免密钥'],['日期','年份']] },
+  crossref: { name:'Crossref', reason:'DOI 与期刊题录全面，适合补全', limit:'仅题录元数据；当前仅取首页', caps:[['字段','no'],['布尔','no'],['通配符','no'],['分页','仅首页'],['凭证','免密钥'],['日期','年份']] },
+  semanticscholar: { name:'Semantic Scholar', reason:'语义相关度较好，适合发现相近研究', limit:'有速率额度；当前仅取首页', caps:[['字段','no'],['布尔','no'],['通配符','no'],['分页','仅首页'],['凭证','可选 Key'],['日期','年份']] },
+  arxiv: { name:'arXiv', reason:'计算机、工程与多模态预印本必查', limit:'以预印本为主，需核对正式版；当前仅取首页', caps:[['字段','转化'],['布尔','ok'],['通配符','no'],['分页','仅首页'],['凭证','免密钥'],['日期','年份']] },
+  pubtator: { name:'PubTator', reason:'生物医学实体与关系补充', limit:'仅纯文本匹配，布尔与字段被移除；当前仅取首页', caps:[['字段','no'],['布尔','no'],['通配符','no'],['分页','仅首页'],['凭证','免密钥'],['日期','无']] },
+  doaj: { name:'DOAJ', reason:'开放获取期刊补充，适合核对 OA 版本', limit:'仅开放获取期刊；当前仅取首页', caps:[['字段','no'],['布尔','no'],['通配符','no'],['分页','仅首页'],['凭证','免密钥'],['日期','年份']] },
+  openreview: { name:'OpenReview', reason:'计算机顶会与评审内容，可补充临床 AI 交叉研究', limit:'仅纯文本匹配，字段、布尔、NOT 与通配符会被移除；当前仅取首页', caps:[['字段','no'],['布尔','no'],['通配符','no'],['分页','仅首页'],['凭证','免密钥'],['日期','无']] },
+  openaire: { name:'OpenAIRE', reason:'欧洲仓储与跨库成果补充', limit:'字段被去除，布尔语义未核实；当前仅取首页', caps:[['字段','no'],['布尔','no'],['通配符','no'],['分页','仅首页'],['凭证','免密钥'],['日期','年份']] },
+  googlescholar: { name:'Google Scholar', reason:'广度补充（可选）', limit:'需自备 SerpAPI Key，未配置时不可用；当前仅取首页', caps:[['字段','no'],['布尔','no'],['通配符','no'],['分页','仅首页'],['凭证','需 Key'],['日期','无']] }
+};
+
+/* ---------- 场景数据 ---------- */
+const T = (id, text, lang, kind, source, enabled = true, extra = {}) => ({ id, text, lang, kind, source, enabled, ...extra });
+const KIND_LABEL = { word:'词', fullName:'全称', abbreviation:'缩写', spellingVariant:'拼写变体' };
+const LANG_LABEL = { zh:'中文', en:'英文' };
+
+const scenarios = {
+  clinical: {
+    key: 'clinical', short: '临床 · 大模型', tabLabel: '临床 · 大模型',
+    title: '大语言模型在临床决策支持中的应用',
+    request: '我想看大语言模型在临床决策支持中的真实应用，关注近五年、多中心外部验证。先给我检索方案，我确认后再检索。',
+    defaultStrategy: 'review',
+    taskContext: { id: 't-clinical-01', rev: 12, currentRound: 2, existingResults: 128 },
+    goal: { value: '了解大语言模型在临床决策支持中的真实临床应用与外部验证证据', origin: 'ai', editedByUser: false },
+    population: { id: 'pop', label: '研究对象', value: '临床决策支持场景中的大语言模型应用', origin: 'ai' },
+    constraints: [
+      { id: 'c_time', field: 'time', label: '时间范围', value: '近五年', origin: 'user' },
+      { id: 'c_type', field: 'type', label: '文献类型', value: '研究论文（综述是否排除待确认）', origin: 'ai' }
+    ],
+    preferences: [
+      { id: 'p_multi', field: 'studyDesign', label: '研究设计', value: '多中心外部验证', origin: 'user' },
+      { id: 'p_real', field: 'application', label: '研究场景', value: '真实临床应用，而不是纯算法研究', origin: 'ai' }
+    ],
+    exclusions: [],
+    removed: [{ id: 'r_adult', field: 'population', label: '研究人群', value: '仅成人住院患者', origin: 'ai', prev: 'preferences' }],
+    questions: [
+      { id: 'q_time', text: '“近五年”如何换算为可执行的时间范围？', options: ['自然年 2022–2026（含今年）', '滚动最近 60 个月'], answer: 0 },
+      { id: 'q_multi', effect: 'studyDesign', text: '“多中心”作为必须满足还是优先考虑？', options: ['优先考虑：不排除单中心（推荐）', '必须满足：仅多中心研究'], answer: 0 }
+    ],
+    yearRange: { from: 2022, to: 2026 }, timeText: '近五年',
+    concepts: [
+      { id: 'c_llm', name: '大语言模型', role: 'core', terms: [
+        T('t_llm_zh','大语言模型','zh','word','user'),
+        T('t_llm_en','large language model','en','fullName','ai'),
+        T('t_llm_abbr','LLM','en','abbreviation','ai', true, { note: '在部分学科也指法学硕士（Master of Laws）' }),
+        T('t_llm_var','大模型','zh','word','ai')
+      ]},
+      { id: 'c_cdss', name: '临床决策支持', role: 'core', terms: [
+        T('t_cdss_zh','临床决策支持','zh','word','user'),
+        T('t_cdss_en','clinical decision support','en','fullName','ai'),
+        T('t_cdss_abbr','CDSS','en','abbreviation','ai'),
+        T('t_cdss_amb','CDS','en','abbreviation','ai', false, { ambiguous: true, note: '含义模糊：也可能指临床决策系统、编码序列等，默认关闭' })
+      ]},
+      { id: 'c_ext', name: '外部验证', role: 'core', terms: [
+        T('t_ext_zh','外部验证','zh','word','user'),
+        T('t_ext_en','external validation','en','fullName','ai'),
+        T('t_ext_var','validation study','en','word','ai')
+      ]},
+      { id: 'c_multi', name: '多中心', role: 'supplement', terms: [
+        T('t_multi_zh','多中心','zh','word','user'),
+        T('t_multi_en','multicenter','en','fullName','ai'),
+        T('t_multi_var','multi-centre','en','spellingVariant','ai')
+      ]}
+    ],
+    blocks: [
+      { id: 'b_broad', name: '宽泛 · 了解全貌', role: 'broad', roleLabel: '宽泛', conceptIds: ['c_llm','c_cdss'], tags: true, manualText: null, perSource: {}, sources: null, enabled: true },
+      { id: 'b_precise', name: '精准 · 外部验证', role: 'precise', roleLabel: '精准', conceptIds: ['c_llm','c_cdss','c_ext'], tags: true, manualText: '("large language model"[tiab] OR LLM[tiab]) AND ("clinical decision support"[tiab] OR CDSS[tiab]) AND "external validation"[tiab] NOT (protocol[ti] OR animal*)', perSource: {}, sources: null, enabled: true, ackDisabled: [] },
+      { id: 'b_supp', name: '补充 · 多中心', role: 'supplement', roleLabel: '补充', conceptIds: ['c_multi','c_llm'], tags: false, manualText: null, perSource: {}, sources: null, enabled: true }
+    ],
+    sourcesByStrategy: {
+      quick: ['pubmed','europepmc','openalex'],
+      review: ['pubmed','europepmc','openalex','semanticscholar','arxiv','openreview'],
+      exhaustive: ['pubmed','europepmc','openalex','crossref','semanticscholar','arxiv','pubtator','doaj','openreview','openaire']
+    }
+  },
+  cs: {
+    key: 'cs', short: '计算机 · 多模态', tabLabel: '计算机 · 多模态',
+    title: '多模态大模型医学影像分割鲁棒性',
+    request: '近三年多模态大模型在医学影像分割中的鲁棒性研究，优先顶会论文，也看预印本。先出检索方案。',
+    defaultStrategy: 'review',
+    taskContext: null,
+    goal: { value: '评估多模态大模型在医学影像分割中的鲁棒性与泛化能力', origin: 'ai', editedByUser: false },
+    population: { id: 'pop', label: '研究对象', value: '多模态大模型（视觉-语言模型）用于医学影像分割', origin: 'ai' },
+    constraints: [
+      { id: 'c_time', field: 'time', label: '时间范围', value: '近三年', origin: 'user' },
+      { id: 'c_scope', field: 'scope', label: '文献范围', value: '同行评审论文与预印本', origin: 'user' }
+    ],
+    preferences: [
+      { id: 'p_venue', field: 'venue', label: '发表场所', value: '优先计算机视觉 / 机器学习顶会论文', origin: 'user' },
+      { id: 'p_repro', field: 'method', label: '方法偏好', value: '有公开数据或代码、可复现的实验', origin: 'ai' }
+    ],
+    exclusions: [],
+    removed: [{ id: 'r_journal', field: 'type', label: '文献类型', value: '仅期刊论文', origin: 'ai', prev: 'constraints' }],
+    questions: [
+      { id: 'q_time', text: '“近三年”如何换算为可执行的时间范围？', options: ['自然年 2024–2026（含今年）', '滚动最近 36 个月'], answer: 0 },
+      { id: 'q_venue', effect: 'venue', text: '“优先顶会”是否要变成硬性限制？', options: ['优先考虑，不排除期刊（推荐）', '仅限计算机顶会'], answer: 0 }
+    ],
+    yearRange: { from: 2024, to: 2026 }, timeText: '近三年',
+    concepts: [
+      { id: 'c_mllm', name: '多模态大模型', role: 'core', terms: [
+        T('t_mllm_zh','多模态大模型','zh','word','user'),
+        T('t_mllm_en','multimodal large language model','en','fullName','ai'),
+        T('t_mllm_abbr','MLLM','en','abbreviation','ai'),
+        T('t_mllm_vlm','vision-language model','en','word','ai'),
+        T('t_mllm_vlm_abbr','VLM','en','abbreviation','ai', true, { ambiguous: true, note: '也可能指其他视觉语言任务缩写，使用时留意' })
+      ]},
+      { id: 'c_seg', name: '医学影像分割', role: 'core', terms: [
+        T('t_seg_zh','医学影像分割','zh','word','user'),
+        T('t_seg_en','medical image segmentation','en','fullName','ai'),
+        T('t_seg_lesion','lesion segmentation','en','word','ai'),
+        T('t_seg_abbr','MIS','en','abbreviation','ai', false, { ambiguous: true, note: '含义模糊：也可能指管理信息系统，默认关闭' })
+      ]},
+      { id: 'c_robust', name: '鲁棒性', role: 'core', terms: [
+        T('t_rob_zh','鲁棒性','zh','word','user'),
+        T('t_rob_en','robustness','en','word','ai'),
+        T('t_rob_gen','generalization','en','word','ai'),
+        T('t_rob_ood','out-of-distribution','en','word','ai'),
+        T('t_rob_ood_abbr','OOD','en','abbreviation','ai')
+      ]}
+    ],
+    blocks: [
+      { id: 'b_broad', name: '宽泛 · 领域概览', role: 'broad', roleLabel: '宽泛', conceptIds: ['c_mllm','c_seg'], tags: false, manualText: null, perSource: {}, sources: null, enabled: true },
+      { id: 'b_precise', name: '精准 · 鲁棒性评估', role: 'precise', roleLabel: '精准', conceptIds: ['c_mllm','c_seg','c_robust'], tags: true, manualText: '("multimodal large language model"[tiab] OR MLLM[tiab]) AND "medical image segmentation"[tiab] AND (robustness[tiab] OR generalization[tiab]) NOT (review[pt] OR survey*)', perSource: {}, sources: null, enabled: true, ackDisabled: [] },
+      { id: 'b_supp', name: '补充 · 预印本优先', role: 'supplement', roleLabel: '补充', conceptIds: ['c_mllm','c_seg'], tags: false, manualText: null, perSource: {}, sources: null, enabled: true }
+    ],
+    sourcesByStrategy: {
+      quick: ['arxiv','openalex','semanticscholar'],
+      review: ['arxiv','openreview','openalex','semanticscholar','crossref','pubmed'],
+      exhaustive: ['pubmed','europepmc','openalex','crossref','semanticscholar','arxiv','pubtator','doaj','openreview','openaire']
+    }
+  },
+  zh: {
+    key: 'zh', short: '中文 · 跨学科', tabLabel: '中文 · 跨学科',
+    title: '老年人健康信息辨别与数字素养干预',
+    request: '社交媒体上老年人健康信息辨别能力与数字素养干预研究，近十年中英文文献，先给我检索方案。',
+    defaultStrategy: 'review',
+    taskContext: { id: 't-zh-02', rev: 7, currentRound: 1, existingResults: 64 },
+    goal: { value: '梳理社交媒体环境下老年人健康信息辨别能力与数字素养干预研究', origin: 'ai', editedByUser: false },
+    population: { id: 'pop', label: '研究对象', value: '使用社交媒体的老年人群体', origin: 'user' },
+    constraints: [
+      { id: 'c_time', field: 'time', label: '时间范围', value: '近十年', origin: 'user' },
+      { id: 'c_lang', field: 'language', label: '语种范围', value: '中英文文献', origin: 'user' }
+    ],
+    preferences: [
+      { id: 'p_interv', field: 'studyDesign', label: '研究类型', value: '优先干预研究或实证研究', origin: 'ai' },
+      { id: 'p_setting', field: 'setting', label: '研究场景', value: '社区、养老机构或线上平台', origin: 'ai' }
+    ],
+    exclusions: [],
+    removed: [],
+    questions: [
+      { id: 'q_time', text: '“近十年”如何换算为可执行的时间范围？', options: ['自然年 2017–2026（含今年）', '滚动最近 120 个月'], answer: 0 },
+      { id: 'q_lang', effect: 'language', text: '“中英文文献”在当前版本如何落地？', options: ['不限语言，词表同时保留中英文词（推荐）', '仅中文文献（chi）', '仅英文文献（eng）'], answer: 0 }
+    ],
+    yearRange: { from: 2017, to: 2026 }, timeText: '近十年',
+    concepts: [
+      { id: 'c_old', name: '老年人', role: 'core', terms: [
+        T('t_old_zh','老年人','zh','word','user'),
+        T('t_old_en','older adults','en','fullName','ai'),
+        T('t_old_elderly','elderly','en','word','ai'),
+        T('t_old_aged','aged','en','word','ai')
+      ]},
+      { id: 'c_lit', name: '健康信息辨别', role: 'core', terms: [
+        T('t_lit_zh','健康信息辨别','zh','word','user'),
+        T('t_lit_en','health information literacy','en','fullName','ai'),
+        T('t_lit_mis','health misinformation','en','word','ai'),
+        T('t_lit_ehealth','eHealth literacy','en','word','ai'),
+        T('t_lit_abbr','HIL','en','abbreviation','ai', false, { ambiguous: true, note: '缩写含义不稳定，默认关闭' })
+      ]},
+      { id: 'c_digital', name: '数字素养', role: 'core', terms: [
+        T('t_dig_zh','数字素养','zh','word','user'),
+        T('t_dig_en','digital literacy','en','fullName','ai'),
+        T('t_dig_health','digital health literacy','en','word','ai'),
+        T('t_dig_skill','digital skills','en','word','ai')
+      ]},
+      { id: 'c_social', name: '社交媒体', role: 'core', terms: [
+        T('t_soc_zh','社交媒体','zh','word','user'),
+        T('t_soc_en','social media','en','fullName','ai'),
+        T('t_soc_sns','social networking sites','en','word','ai'),
+        T('t_soc_abbr','SNS','en','abbreviation','ai', false, { ambiguous: true, note: '可能指社交网络服务，也可能指其他缩写，默认关闭' })
+      ]},
+      { id: 'c_interv', name: '干预', role: 'supplement', terms: [
+        T('t_int_zh','干预','zh','word','user'),
+        T('t_int_en','intervention','en','fullName','ai'),
+        T('t_int_study','intervention study','en','word','ai')
+      ]}
+    ],
+    blocks: [
+      { id: 'b_broad', name: '宽泛 · 问题全貌', role: 'broad', roleLabel: '宽泛', conceptIds: ['c_old','c_lit','c_social'], tags: false, manualText: null, perSource: {}, sources: null, enabled: true },
+      { id: 'b_precise', name: '精准 · 数字素养干预', role: 'precise', roleLabel: '精准', conceptIds: ['c_old','c_lit','c_social','c_digital'], tags: true, manualText: '("older adults"[tiab] OR elderly[tiab] OR aged[tiab]) AND ("health information literacy"[tiab] OR "health misinformation"[tiab] OR "eHealth literacy"[tiab]) AND ("social media"[tiab] OR SNS[tiab]) AND (intervention*[tiab] OR "digital literacy"[tiab]) NOT (children[tiab] OR adolescent*)', perSource: {}, sources: null, enabled: true, ackDisabled: [] },
+      { id: 'b_supp', name: '补充 · 数字素养', role: 'supplement', roleLabel: '补充', conceptIds: ['c_old','c_digital','c_interv'], tags: false, manualText: null, perSource: {}, sources: null, enabled: true }
+    ],
+    sourcesByStrategy: {
+      quick: ['pubmed','openalex','crossref'],
+      review: ['pubmed','europepmc','openalex','crossref','semanticscholar','doaj'],
+      exhaustive: ['pubmed','europepmc','openalex','crossref','semanticscholar','arxiv','pubtator','doaj','openreview','openaire']
+    }
+  }
+};
+/* ---------- 状态与纯逻辑 ---------- */
+let state = null;
+const ui = { editingItem: null, adding: null, editingGoal: false, editingRequest: false, addTerm: null, overrideEdit: null, generating: false, saved: false };
+
+function loadScenario(key) {
+  const raw = JSON.parse(JSON.stringify(scenarios[key]));
+  const strategy = raw.defaultStrategy;
+  const selected = {};
+  for (const id of raw.sourcesByStrategy[strategy]) selected[id] = true;
+  state = { key, data: raw, step: 0, strategy, selected, saveTarget: raw.taskContext ? 'round' : 'newTask', taskTitle: raw.title, saved: false, mode: 'ai', started: false, showHistory: false };
+  ui.editingItem = null; ui.adding = null; ui.editingGoal = false; ui.editingRequest = false; ui.addTerm = null; ui.overrideEdit = null; ui.generating = false;
+  render();
+}
+function selectedSourceIds() { return SOURCE_ORDER.filter((id) => state.selected[id] === true); }
+function strategySourceIds() { return state.data.sourcesByStrategy[state.strategy] || []; }
+function allTerms() { return state.data.concepts.flatMap((c) => c.terms); }
+
+function termExpression(term, tags) {
+  const quoted = /[\s\u4e00-\u9fff]/.test(term.text) ? `"${term.text}"` : term.text;
+  return (term.kind === 'abbreviation' ? term.text : quoted) + (tags ? '[tiab]' : '');
+}
+function groupExpression(concept, tags) {
+  if (!concept) return '';
+  const parts = [...new Set(concept.terms.filter((t) => t.enabled).map((t) => termExpression(t, tags)))];
+  if (!parts.length) return '';
+  return parts.length === 1 ? parts[0] : `(${parts.join(' OR ')})`;
+}
+function generatedText(block) {
+  const parts = block.conceptIds.map((id) => groupExpression(state.data.concepts.find((c) => c.id === id), block.tags)).filter(Boolean);
+  return parts.join(' AND ');
+}
+function blockText(block) { return block.manualText != null ? block.manualText : generatedText(block); }
+function blockSources(block) { return Array.isArray(block.sources) ? block.sources : selectedSourceIds(); }
+function blockAppliesSource(block, source) { return blockSources(block).includes(source); }
+function textHasTerm(text, term) {
+  if (!text) return false;
+  const needle = escReg(term.text).replace(/\s+/g, '\\s+');
+  if (/^[A-Za-z0-9-]+$/.test(term.text)) return new RegExp(`(^|[^A-Za-z0-9])${needle}([^A-Za-z0-9]|$)`, 'i').test(text);
+  return new RegExp(needle, 'i').test(text);
+}
+function manualConflicts(block) {
+  if (block.manualText == null) return [];
+  const acked = block.ackDisabled || [];
+  return allTerms().filter((t) => !t.enabled && textHasTerm(block.manualText, t) && !acked.includes(t.id));
+}
+function removeTermFromText(text, term) {
+  const body = escReg(term.text).replace(/\s+/g, '\\s+');
+  const cjk = /[\u4e00-\u9fff]/.test(term.text);
+  const word = term.kind === 'abbreviation' ? body : cjk ? `(?:"${body}"|${body})` : `(?:"${body}"|\\b${body}\\b)`;
+  const token = `(?:${word})(?:\\[[^\\]]+\\])?`;
+  let out = text.replace(new RegExp(`(?:\\s+OR\\s+)?${token}`, 'i'), '');
+  out = out.replace(/\(\s*OR\s+/g, '(').replace(/\s+OR\s*\)/g, ')').replace(/\(\s*\)/g, '');
+  return out.replace(/\s+/g, ' ').replace(/\(\s+/g, '(').replace(/\s+\)/g, ')').trim();
+}
+
+/* ---------- A04 适配与风险（对照 src/search/query-adapter.ts） ---------- */
+function stripFieldTags(text) { return text.replace(/\[[^\]]*\]/gu, ' ').replace(/\*/gu, '').replace(/\s+/gu, ' ').trim(); }
+function toPlainText(text) { return stripFieldTags(text).replace(/\b(?:and|or|andnot|not)\b/giu, ' ').replace(/\s+/gu, ' ').trim(); }
+function toArxivQuery(text) {
+  const cleaned = stripFieldTags(text);
+  if (/\b(?:all|ti|abs|au|cat|co|jr|rn):/iu.test(cleaned)) return cleaned;
+  const tokens = cleaned.split(/\s+/u).filter(Boolean);
+  const parts = [];
+  for (let i = 0; i < tokens.length; i += 1) {
+    const token = tokens[i];
+    if (/^(?:and|or|andnot|not)$/iu.test(token)) { parts.push(token.toUpperCase() === 'NOT' ? 'ANDNOT' : token.toUpperCase()); continue; }
+    const words = [token];
+    while (i + 1 < tokens.length && !/^(?:and|or|andnot|not)$/iu.test(tokens[i + 1])) { i += 1; words.push(tokens[i]); }
+    const phrase = words.join(' ');
+    parts.push(`all:${/\s/u.test(phrase) && !phrase.startsWith('"') ? `"${phrase}"` : phrase}`);
+  }
+  return parts.join(' ').trim();
+}
+function adaptQuery(source, block, text) {
+  const override = block.perSource && block.perSource[source];
+  if (typeof override === 'string' && override.trim() !== '') return override.trim();
+  const t = text.trim();
+  switch (source) {
+    case 'pubmed': case 'europepmc': return t;
+    case 'openalex': case 'crossref': case 'semanticscholar': case 'doaj': case 'openaire': return stripFieldTags(t);
+    case 'arxiv': return toArxivQuery(t);
+    case 'pubtator': case 'openreview': case 'googlescholar': return toPlainText(t);
+    default: return t;
+  }
+}
+function previewQuery(source, block, text) {
+  const manual = !!(block.perSource && block.perSource[source] && block.perSource[source].trim());
+  const adapted = adaptQuery(source, block, text);
+  const issues = [];
+  if (manual) issues.push('override');
+  if (!['pubmed','europepmc'].includes(source) && /\[[^\]]+\]/u.test(adapted)) issues.push('fields');
+  if (source === 'europepmc' && /\[[^\]]+\]/u.test(adapted)) issues.push('pubmedSyntax');
+  if (!manual && adapted !== text.trim()) {
+    if (/\[[^\]]+\]/u.test(text)) issues.push('fields');
+    if (text.includes('*')) issues.push('wildcard');
+    if (/\b(?:AND|OR|NOT)\b/iu.test(text) && !/\b(?:NOT|AND|OR|ANDNOT)\b/iu.test(adapted)) issues.push('boolean');
+  }
+  if (['openalex','crossref','semanticscholar','doaj','openaire','pubtator','openreview','googlescholar'].includes(source) && /\b(?:AND|OR|NOT)\b/iu.test(manual ? adapted : text)) issues.push('boolean');
+  const mode = manual ? 'manual' : adapted === text.trim() ? 'passthrough' : 'rewrite';
+  const unverified = manual || mode === 'rewrite' || issues.some((i) => i === 'boolean' || i === 'pubmedSyntax');
+  return { adapted, mode, unverified, issues: [...new Set(issues)] };
+}
+const ISSUE_TEXT = {
+  fields: '字段限制（[tiab] / [ti] 等）已移除，限定范围可能扩大。',
+  boolean: '布尔逻辑（AND / OR / NOT）被移除或语义未核实；NOT 排除可能失效。',
+  wildcard: '通配符 * 已移除，召回范围可能改变。',
+  pubmedSyntax: '含 PubMed 字段标签，Europe PMC 的语法等价性未核实。',
+  override: '使用手工覆写的来源专用式，语义等价性需人工核对。'
+};
+const MODE_LABEL = { passthrough: '原样传递', rewrite: '明确改写', manual: '手工覆写' };
+
+function mappingInfo() {
+  const d = state.data;
+  const hasTime = d.constraints.some((x) => x.field === 'time') || d.questions.some((q) => q.id === 'q_time');
+  const tq = d.questions.find((q) => q.id === 'q_time');
+  const time = !hasTime
+    ? '不限时间（沿用默认）'
+    : tq && tq.answer === 1
+      ? `${d.yearRange.from}–${d.yearRange.to}（首版仅支持年份范围；精确到日待 C02）`
+      : `${d.yearRange.from}–${d.yearRange.to}（自然年，含今年）`;
+  const lq = d.questions.find((q) => q.id === 'q_lang');
+  const lang = !lq ? '不限语言（沿用默认）' : lq.answer === 1 ? '仅中文（chi）' : lq.answer === 2 ? '仅英文（eng）' : '不限语言（词表同时保留中英文词）';
+  const prefCount = d.preferences.length;
+  return [
+    ['时间范围', time],
+    ['语种', lang],
+    ['偏好', `${prefCount} 项 → 仅作为方案目标与后续推荐依据，不转为硬过滤`]
+  ];
+}
+function summaryCounts() {
+  const d = state.data;
+  const enabled = allTerms().filter((t) => t.enabled).length;
+  return {
+    concepts: d.concepts.length,
+    terms: allTerms().length,
+    enabledTerms: enabled,
+    blocks: d.blocks.length,
+    sources: selectedSourceIds().length
+  };
+}
+
+/* ---------- 交互动作 ---------- */
+function scrollPlanTop() { const el = document.querySelector('.plan-scroll'); if (el) el.scrollTop = 0; }
+function startGenerate() {
+  if (ui.generating) return;
+  state.mode = 'ai'; ui.generating = true; render();
+  setTimeout(() => { ui.generating = false; state.step = 1; render(); scrollPlanTop(); }, 520);
+}
+function startManual() {
+  const d = state.data;
+  const seed = (d.blocks.find((b) => b.manualText != null)?.manualText) || (d.blocks[0] ? generatedText(d.blocks[0]) : '');
+  state.mode = 'manual'; state.step = 3; state.showHistory = false;
+  d.goal = { value: '手工创建检索方案', origin: 'user', editedByUser: false };
+  d.constraints = []; d.preferences = []; d.exclusions = []; d.removed = []; d.questions = [];
+  d.concepts = [];
+  d.blocks = [{ id: 'b_manual', name: '手工检索式', role: 'manual', roleLabel: '手工', conceptIds: [], tags: false, manualText: seed, perSource: {}, sources: null, enabled: true, ackDisabled: [] }];
+  ui.activeBlock = 'b_manual'; ui.overrideEdit = null;
+  render(); scrollPlanTop();
+  toast('手工模式：不调用模型，可直接编辑检索块并核对逐库预览');
+}
+function goStep(n) { if (n >= 0 && n <= 4) { state.step = n; render(); scrollPlanTop(); } }
+function closeModal() { state.step = 0; state.saved = false; state.started = false; state.showHistory = false; ui.editingItem = null; ui.adding = null; ui.addTerm = null; ui.overrideEdit = null; render(); }
+function toggleTheme() {
+  const root = document.documentElement;
+  const dark = root.dataset.theme === 'dark';
+  root.dataset.theme = dark ? '' : 'dark';
+  document.getElementById('theme-btn').textContent = dark ? '切换深色' : '切换浅色';
+}
+function render() {
+  document.getElementById('scenario-bar').innerHTML = Object.keys(scenarios).map((k) => `<button type="button" aria-pressed="${state && state.key === k}" onclick="loadScenario('${k}')">${esc(scenarios[k].short)}</button>`).join('');
+  document.getElementById('panel').innerHTML = state.step === 5 ? renderSavedPanel() : renderPlanPage();
+  document.getElementById('overlay-host').innerHTML = '';
+}
+
+/* ---------- 统一新建页：不再使用独立入口与弹窗 ---------- */
+function renderPlanPage() {
+  return `<div class="plan-root">
+    <div class="plan-scroll plan-page">
+      ${state.step === 0 ? renderStep0() : renderPlanHeader() + (state.step === 1 ? renderStep1() : state.step === 2 ? renderStep2() : state.step === 3 ? renderStep3() : renderStep4())}
+    </div>
+    ${state.step >= 1 && state.step <= 4 ? renderPlanFooter() : ''}
+  </div>`;
+}
+function renderStep0() {
+  const d = state.data;
+  const history = [
+    { title: '大语言模型在临床决策支持中的应用', status: '已完成 · 128 篇', at: '今天 14:20' },
+    { title: '老年人健康信息辨别与数字素养干预', status: '进行中 · 第 2 轮', at: '昨天 09:12' },
+    { title: '多模态大模型医学影像分割', status: '草稿 · 待检索 · 手工方案', at: '12-18' }
+  ];
+  return `
+    <div class="panel-head">
+      <div style="min-width:0"><div class="eyebrow">文献检索 · 新建任务</div><div class="page-title">新建检索方案</div></div>
+      <button class="btn sm" type="button" onclick="state.showHistory=!state.showHistory;render()" aria-expanded="${!!state.showHistory}">历史任务 (${history.length})</button>
+    </div>
+    <div class="plan-entry-intro">
+      <h3><span class="spark">${ICON.spark}</span>所有新建任务都从一份检索方案开始</h3>
+      <div class="small muted">输入一句研究需求让 AI 拆解为方案，或手工创建 / 粘贴检索式。两种起点都进入同一套结构：需求与范围 → 概念与词表 → 数据源与逐库预览 → 确认。</div>
+    </div>
+    <div class="card stack">
+      <label class="small" for="request-input" style="font-weight:650">研究需求（保留原话）</label>
+      <textarea id="request-input" class="textarea" rows="4" oninput="state.data.request=this.value" ${ui.generating ? 'disabled' : ''} placeholder="例如：近五年临床大模型，优先多中心外部验证…">${esc(d.request)}</textarea>
+      <div class="row-wrap">
+        <button class="btn primary" type="button" onclick="startGenerate()" ${ui.generating ? 'disabled' : ''}>${ui.generating ? '<span class="spinner"></span>正在生成方案…' : `${ICON.spark}生成检索方案`}</button>
+        <button class="btn" type="button" onclick="startManual()" ${ui.generating ? 'disabled' : ''}>手工创建 / 粘贴检索式</button>
+      </div>
+      <div class="tiny muted">AI 生成会调用一次宿主模型；手工模式不调用模型。两种方式保存后都带标准方案。</div>
+    </div>
+    <div class="card stack">
+      <div class="card-title">统一的任务形态</div>
+      <div class="summary-line"><span class="k">AI 生成方案</span><span class="v">生成后可修改拆解、词表与表达式；草稿保存不检索</span></div>
+      <div class="summary-line"><span class="k">手工方案</span><span class="v">直接编辑检索块、来源与逐库预览，零模型调用</span></div>
+      <div class="summary-line"><span class="k">派生方案</span><span class="v">轮次复制、导入、对话直查由 Host 自动包装为 derived / manual</span></div>
+    </div>
+    ${state.showHistory ? `<div class="history-card">
+      <div class="spread"><span class="card-title">历史任务</span><button class="btn ghost sm" type="button" onclick="state.showHistory=false;render()">收起</button></div>
+      ${history.map((h) => `<div class="history-row"><div style="min-width:0"><div class="ht">${esc(h.title)}</div><div class="hm">${esc(h.status)} · ${esc(h.at)}</div></div><button class="btn sm" type="button" onclick="toast('原型示意：打开历史任务「${esc(h.title)}」')">打开</button></div>`).join('')}
+    </div>` : ''}
+    ${d.taskContext ? `<div class="info-box">当前会话已有任务「${esc(d.title)}」（第 ${d.taskContext.currentRound} 轮 · ${d.taskContext.existingResults} 条结果）。你仍可从统一新建页创建新任务，旧任务保持不变。</div>` : ''}
+  `;
+}
+function renderPlanHeader() {
+  const d = state.data;
+  return `<div class="panel-head">
+      <div style="min-width:0">
+        <div class="eyebrow">文献检索 · 新建任务 · ${esc(state.mode === 'manual' ? '手工方案' : 'AI 方案')}</div>
+        <div class="page-title" id="modal-title">${esc(d.title)}</div>
+      </div>
+      <div class="row" style="flex:0 0 auto">
+        <span class="badge ${state.mode === 'manual' ? 'info' : 'accent'}">${state.mode === 'manual' ? '手工模式' : 'AI 生成'}</span>
+        <span class="badge">草稿 · 尚未检索</span>
+      </div>
+    </div>
+    <div class="quote-box">
+      <span class="label">原始需求</span>
+      ${ui.editingRequest
+        ? `<div style="flex:1;display:grid;gap:6px"><textarea id="request-edit" class="textarea" rows="2">${esc(d.request)}</textarea><div class="row"><button class="btn sm primary" type="button" onclick="saveRequestEdit()">保存原话</button><button class="btn sm" type="button" onclick="ui.editingRequest=false;render()">取消</button></div></div>`
+        : `<span class="quote-text">“${esc(d.request)}”</span><button class="btn ghost sm" type="button" onclick="ui.editingRequest=true;render()">${ICON.edit}编辑原话</button>`}
+    </div>
+    <nav class="stepper" aria-label="方案编辑步骤">
+      ${STEPS.map((label, i) => `<button type="button" class="step-btn ${i + 1 < state.step ? 'done' : ''}" aria-current="${state.step === i + 1 ? 'step' : 'false'}" onclick="goStep(${i + 1})"><span class="step-num">${i + 1 < state.step ? ICON.check : i + 1}</span><span class="step-label">${label}</span></button>`).join('<span class="step-sep" aria-hidden="true"></span>')}
+    </nav>`;
+}
+function renderPlanFooter() {
+  const notes = {
+    1: '修改保存在方案草稿中；确认前不发起检索',
+    2: '组内词用 OR，组间按检索块组合；手工表达式保留并提示差异',
+    3: '预览与实际执行共用同一套适配规则；未选来源零请求',
+    4: '仅保存草稿为 0 检索请求；开始检索才会显式执行'
+  };
+  const backLabel = state.step === 1 ? '返回新建' : '上一步';
+  const backAction = state.step === 1 ? 'closeModal()' : `goStep(${state.step - 1})`;
+  let actions;
+  if (state.step === 4) {
+    actions = `<button class="btn" type="button" onclick="saveDraft()">仅保存草稿</button><button class="btn primary" type="button" onclick="startSearch()">保存并开始检索${ICON.arrow}</button>`;
+  } else {
+    const nextLabel = state.step === 1 ? '继续：概念与词表' : state.step === 2 ? '继续：数据源与检索式' : '继续：确认';
+    actions = `<button class="btn" type="button" onclick="${backAction}">${ICON.back}${backLabel}</button><button class="btn primary" type="button" onclick="goStep(${state.step + 1})">${nextLabel}${ICON.arrow}</button>`;
+  }
+  return `<footer class="plan-foot"><div class="foot-note">${ICON.check}<span>${notes[state.step]}</span></div><div class="foot-actions">${actions}</div></footer>`;
+}
+function renderEntryPanel() {
+  const d = state.data;
+  return `<div class="panel-scroll">
+    <div class="panel-head"><div><div class="eyebrow">文献检索</div><div class="page-title">新建检索</div></div><span class="badge">右侧栏 · 示意</span></div>
+    <div class="ai-entry">
+      <h3><span class="spark">${ICON.spark}</span>AI 检索方案</h3>
+      <div class="small muted">用一句研究需求生成可编辑草稿：拆解条件、扩展中英文词、逐库核对检索式。保存草稿不会自动检索。</div>
+      <label class="small" for="request-input" style="font-weight:600">原始研究需求（保留原话）</label>
+      <textarea id="request-input" class="textarea" rows="3" oninput="state.data.request=this.value" ${ui.generating ? 'disabled' : ''}>${esc(d.request)}</textarea>
+      <div class="row-wrap">
+        <button class="btn primary" type="button" onclick="startGenerate()" ${ui.generating ? 'disabled' : ''}>${ui.generating ? '<span class="spinner"></span>正在生成方案…' : `${ICON.spark}生成检索方案`}</button>
+        <span class="tiny muted">不会自动发起检索</span>
+      </div>
+      <div class="tiny muted">也可以点下方「直接检索」沿用现有关键词检索路径。</div>
+    </div>
+    <div class="card stack">
+      <div class="spread"><span class="card-title">检索式（现有入口）</span><span class="badge">手工模式</span></div>
+      <div class="card-soft small muted">（现有 QueryEditor 示意：手工输入关键词、逐源覆写）</div>
+      <div class="row-wrap">${['PubMed','Europe PMC','OpenAlex','Crossref','Semantic Scholar'].map((n) => `<span class="badge">${n}</span>`).join('')}</div>
+      <button class="btn" type="button" onclick="toast('原型示意：直接检索沿用现有流程，不在此演示')">直接检索</button>
+    </div>
+    <div class="card stack">
+      <div class="card-title">历史任务</div>
+      <div class="tiny muted">${d.taskContext ? `当前任务：${esc(d.title)} · 第 ${d.taskContext.currentRound} 轮已有 ${d.taskContext.existingResults} 条结果` : '当前会话尚无检索任务；保存草稿将新建独立任务。'}</div>
+    </div>
+  </div>`;
+}
+
+/* ---------- 弹窗外壳 ---------- */
+const STEPS = ['需求拆解', '概念与词表', '数据源与检索式', '保存草稿'];
+function renderModal() {
+  const d = state.data;
+  return `<div class="overlay" role="presentation" onclick="if(event.target===this)closeModal()">
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" tabindex="-1">
+      <header class="modal-head">
+        <div class="modal-title-row">
+          <div style="min-width:0">
+            <div class="eyebrow">AI 检索方案 · ${esc(d.key === 'clinical' ? '临床研究' : d.key === 'cs' ? '计算机方向' : '中文跨学科')}</div>
+            <div class="modal-title" id="modal-title">${esc(d.title)}</div>
+          </div>
+          <div class="row" style="flex:0 0 auto">
+            <span class="badge accent">草稿 · 尚未检索</span>
+            <button class="btn icon" type="button" onclick="closeModal()" aria-label="关闭方案编辑">${ICON.close}</button>
+          </div>
+        </div>
+        <div class="quote-box">
+          <span class="label">原始需求</span>
+          ${ui.editingRequest
+            ? `<div style="flex:1;display:grid;gap:6px"><textarea id="request-edit" class="textarea" rows="2">${esc(d.request)}</textarea><div class="row"><button class="btn sm primary" type="button" onclick="saveRequestEdit()">保存原话</button><button class="btn sm" type="button" onclick="ui.editingRequest=false;render()">取消</button></div></div>`
+            : `<span class="quote-text">“${esc(d.request)}”</span><button class="btn ghost sm" type="button" onclick="ui.editingRequest=true;render()">${ICON.edit}编辑原话</button>`}
+        </div>
+        <nav class="stepper" aria-label="方案编辑步骤">
+          ${STEPS.map((label, i) => `<button type="button" class="step-btn ${i + 1 < state.step ? 'done' : ''}" aria-current="${state.step === i + 1 ? 'step' : 'false'}" onclick="goStep(${i + 1})"><span class="step-num">${i + 1 < state.step ? ICON.check : i + 1}</span><span class="step-label">${label}</span></button>`).join('<span class="step-sep" aria-hidden="true"></span>')}
+        </nav>
+      </header>
+      <div class="modal-body">${state.step === 1 ? renderStep1() : state.step === 2 ? renderStep2() : state.step === 3 ? renderStep3() : renderStep4()}</div>
+      ${renderFoot()}
+    </section>
+  </div>`;
+}
+function saveRequestEdit() {
+  const el = document.getElementById('request-edit');
+  if (el && el.value.trim()) state.data.request = el.value.trim();
+  ui.editingRequest = false; render();
+}
+function renderFoot() {
+  const notes = {
+    1: '修改会保存在方案草稿中；保存前不会发起检索',
+    2: '组内词用 OR，组间按检索块组合；关闭词条会同步更新自动生成式',
+    3: '预览与实际执行共用同一套适配规则；未选来源零请求',
+    4: '保存只写入任务草稿，不调用任何文献数据源'
+  };
+  const primary = state.step < 4
+    ? `<button class="btn primary" type="button" onclick="goStep(${state.step + 1})">${state.step === 3 ? '继续：保存草稿' : '继续：' + STEPS[state.step]}${ICON.arrow}</button>`
+    : `<button class="btn primary" type="button" onclick="saveDraft()">保存草稿（不检索）${ICON.check}</button>`;
+  const back = state.step > 1
+    ? `<button class="btn" type="button" onclick="goStep(${state.step - 1})">${ICON.back}上一步</button>`
+    : `<button class="btn" type="button" onclick="closeModal()">取消</button>`;
+  return `<footer class="modal-foot"><div class="foot-note">${ICON.infoSafe || ''}<span>${notes[state.step]}</span></div><div class="foot-actions">${back}${primary}</div></footer>`;
+}
+
+/* ---------- 步骤 1：A01 需求拆解 ---------- */
+function originBadge(item) {
+  return `<span class="origin ${item.origin} ${item.editedByUser ? 'edited' : ''}">${item.origin === 'user' ? '你指定' : 'AI 推断'}</span>`;
+}
+function renderItemCard(item, list) {
+  const editing = ui.editingItem && ui.editingItem.list === list && ui.editingItem.id === item.id;
+  return `<div class="item-card">
+    <div class="item-top"><span class="item-label">${esc(item.label)}</span>${originBadge(item)}<span class="item-actions">
+      ${editing ? '' : `<button class="btn icon" type="button" aria-label="编辑${esc(item.label)}" title="编辑" onclick="ui.editingItem={list:'${list}',id:'${item.id}'};render()">${ICON.edit}</button>`}
+      <button class="btn icon" type="button" aria-label="移除${esc(item.label)}" title="移除（可恢复）" onclick="removeItem('${list}','${item.id}')">${ICON.trash}</button>
+    </span></div>
+    ${editing
+      ? `<div class="add-row"><input id="edit-item-input" class="input" value="${esc(item.value)}" aria-label="修改${esc(item.label)}" onkeydown="if(event.key==='Enter')saveItemEdit('${list}','${item.id}')"><button class="btn sm primary" type="button" onclick="saveItemEdit('${list}','${item.id}')">保存</button><button class="btn sm" type="button" onclick="ui.editingItem=null;render()">取消</button></div>`
+      : `<div class="item-value">${esc(item.value)}</div>`}
+  </div>`;
+}
+function renderItemSection(list, title, hint) {
+  const d = state.data;
+  const items = d[list];
+  return `<div class="stack">
+    <div class="section-head"><span class="section-title">${title}</span><span class="section-hint">${hint}</span></div>
+    <div class="stack">${items.length ? items.map((it) => renderItemCard(it, list)).join('') : `<div class="info-box">暂无条目，可点击下方添加。</div>`}</div>
+    ${ui.adding === list
+      ? `<div class="add-row"><input id="add-item-input" class="input" placeholder="输入内容，例如：排除纯算法研究" aria-label="添加${title}" onkeydown="if(event.key==='Enter')addItem('${list}')"><button class="btn sm primary" type="button" onclick="addItem('${list}')">添加</button><button class="btn sm" type="button" onclick="ui.adding=null;render()">取消</button></div>`
+      : `<button class="btn ghost sm" type="button" style="align-self:flex-start" onclick="ui.adding='${list}';render();setTimeout(()=>document.getElementById('add-item-input')?.focus(),30)">${ICON.plus}添加</button>`}
+  </div>`;
+}
+function renderStep1() {
+  const d = state.data;
+  const mapping = mappingInfo();
+  return `
+    <div class="card stack">
+      <div class="section-head"><span class="section-title">核心问题与研究对象</span><span class="section-hint">非医学课题使用通用字段，可修改</span></div>
+      <div class="item-card">
+        <div class="item-top"><span class="item-label">核心问题</span>${originBadge(d.goal)}<span class="item-actions"><button class="btn icon" type="button" aria-label="编辑核心问题" onclick="ui.editingGoal=!ui.editingGoal;render()">${ICON.edit}</button></span></div>
+        ${ui.editingGoal
+          ? `<div class="add-row"><input id="goal-input" class="input" value="${esc(d.goal.value)}" aria-label="核心问题" onkeydown="if(event.key==='Enter')saveGoal()"><button class="btn sm primary" type="button" onclick="saveGoal()">保存</button><button class="btn sm" type="button" onclick="ui.editingGoal=false;render()">取消</button></div>`
+          : `<div class="item-value">${esc(d.goal.value)}</div>`}
+      </div>
+      <div class="item-card">
+        <div class="item-top"><span class="item-label">${esc(d.population.label)}</span>${originBadge(d.population)}</div>
+        <div class="item-value">${esc(d.population.value)}</div>
+        <div class="tiny muted">研究对象字段是通用概念：医学课题可填人群，计算机课题可填模型、数据或任务。</div>
+      </div>
+    </div>
+    <div class="grid-2">
+      ${renderItemSection('constraints', '必须满足与范围', '会映射为可执行的检索条件')}
+      <div class="stack">
+        ${renderItemSection('preferences', '优先考虑', '不作为硬过滤；例如多中心不排除单中心')}
+        ${renderItemSection('exclusions', '排除条件', '写入排除式前会在逐库预览中提示风险')}
+      </div>
+    </div>
+    <div class="section-head"><span class="section-title">待确认项</span><span class="section-hint">先确认再保存，避免把你的原话理解成硬限制</span></div>
+    <div class="stack">
+      ${d.questions.map((q) => `<div class="question-card">
+        <div class="q-text">${esc(q.text)}</div>
+        <div class="option-row" role="group" aria-label="${esc(q.text)}">
+          ${q.options.map((o, i) => `<button type="button" class="option-btn" aria-pressed="${q.answer === i}" onclick="answerQuestion('${q.id}',${i})">${esc(o)}</button>`).join('')}
+        </div>
+      </div>`).join('')}
+    </div>
+    <div class="mapping-strip"><span><b>将写入检索条件：</b></span>${mapping.map(([k, v]) => `<span>${esc(k)}：<b>${esc(v)}</b></span>`).join('')}</div>
+    ${d.removed.length ? `<details class="card" style="padding:8px 10px"><summary class="small" style="cursor:pointer;color:var(--ls-ink-2)">已移除条目 (${d.removed.length}) · 可恢复</summary><div class="stack" style="margin-top:8px">${d.removed.map((it) => `<div class="item-card removed"><div class="item-top"><span class="item-label">${esc(it.label)}</span>${originBadge(it)}<span class="item-actions"><button class="btn ghost sm" type="button" onclick="restoreItem('${it.id}')">恢复</button></span></div><div class="item-value">${esc(it.value)}</div></div>`).join('')}</div></details>` : ''}
+  `;
+}
+function saveGoal() {
+  const el = document.getElementById('goal-input');
+  if (el && el.value.trim()) { state.data.goal.value = el.value.trim(); state.data.goal.editedByUser = true; state.data.goal.origin = 'user'; }
+  ui.editingGoal = false; render();
+}
+function saveItemEdit(list, id) {
+  const el = document.getElementById('edit-item-input');
+  const item = state.data[list].find((x) => x.id === id);
+  if (el && item && el.value.trim()) { item.value = el.value.trim(); item.editedByUser = true; if (item.origin === 'ai') item.origin = 'user'; }
+  ui.editingItem = null; render();
+}
+function removeItem(list, id) {
+  const arr = state.data[list];
+  const idx = arr.findIndex((x) => x.id === id);
+  if (idx < 0) return;
+  const [item] = arr.splice(idx, 1);
+  state.data.removed.push({ ...item, prev: list });
+  render();
+}
+function restoreItem(id) {
+  const idx = state.data.removed.findIndex((x) => x.id === id);
+  if (idx < 0) return;
+  const [item] = state.data.removed.splice(idx, 1);
+  const prev = item.prev || 'constraints'; delete item.prev;
+  (state.data[prev] || state.data.constraints).push(item);
+  render();
+}
+function addItem(list) {
+  const el = document.getElementById('add-item-input');
+  const value = el ? el.value.trim() : '';
+  if (!value) return;
+  const label = list === 'constraints' ? '补充范围' : list === 'preferences' ? '补充偏好' : '排除条件';
+  state.data[list].push({ id: 'u' + Date.now(), field: 'other', label, value, origin: 'user' });
+  ui.adding = null; render();
+}
+function moveFieldItem(field, toList, forceOriginUser) {
+  const d = state.data;
+  let item = null;
+  for (const list of ['constraints','preferences','exclusions']) {
+    const arr = d[list]; const idx = arr.findIndex((x) => x.field === field);
+    if (idx >= 0) { [item] = arr.splice(idx, 1); break; }
+  }
+  if (!item) return;
+  if (forceOriginUser) { item.origin = 'user'; item.editedByUser = true; }
+  d[toList].push(item);
+}
+function answerQuestion(qid, idx) {
+  const q = state.data.questions.find((x) => x.id === qid);
+  if (!q) return;
+  q.answer = idx;
+  if (q.effect === 'studyDesign') moveFieldItem('studyDesign', idx === 1 ? 'constraints' : 'preferences', true);
+  if (q.effect === 'venue') moveFieldItem('venue', idx === 1 ? 'constraints' : 'preferences', true);
+  render();
+}
+/* ---------- 步骤 2：A02 概念、缩写与同义词 ---------- */
+function renderStep2() {
+  const d = state.data;
+  if (state.mode === 'manual' || !d.concepts.length) {
+    return `<div class="card stack">
+      <div class="section-head"><span class="section-title">手工模式 · 概念与词表</span><span class="badge info">不调用模型</span></div>
+      <div class="info-box">手工模式不自动扩展中英文词表。你可以在「数据源与检索式」中直接编辑手工检索块、逐库覆写并查看预览；也可以让 AI 生成一份带概念词表的方案。</div>
+      <div class="row-wrap"><button class="btn primary" type="button" onclick="goStep(3)">继续：数据源与检索式${ICON.arrow}</button><button class="btn" type="button" onclick="loadScenario(state.key);startGenerate()">${ICON.spark}改为 AI 生成方案</button></div>
+    </div>`;
+  }
+  return `<div class="grid-concept">
+    <div class="stack">
+      <div class="info-box">按概念分组：组内词条用 <b>OR</b>，组间按检索块组合。关闭含义模糊的词不会删除记录，可随时重新启用；手工改写过的表达式会保留并提示差异。</div>
+      ${d.concepts.map((c) => `<div class="concept-card">
+        <div class="concept-head"><span class="concept-name">${esc(c.name)}</span><span class="badge ${c.role === 'core' ? 'accent' : ''}">${c.role === 'core' ? '核心概念' : '补充概念'}</span><span class="logic">组内 OR</span></div>
+        <div class="term-list">
+          ${c.terms.map((t) => `<div class="term-row ${t.enabled ? '' : 'disabled'}">
+            <button type="button" class="term-toggle" aria-pressed="${t.enabled}" aria-label="${t.enabled ? '关闭' : '启用'}词条 ${esc(t.text)}" title="${t.enabled ? '点击关闭' : '点击启用'}" onclick="toggleTerm('${c.id}','${t.id}')">${ICON.check}</button>
+            <span class="term-text">${esc(t.text)}</span>
+            ${t.ambiguous ? `<span class="badge warn" title="${esc(t.note || '含义模糊')}">含义模糊</span>` : ''}
+            <span class="term-meta">
+              <span class="badge">${LANG_LABEL[t.lang] || '其他'}</span><span class="badge">${KIND_LABEL[t.kind] || '词'}</span><span class="badge ${t.source === 'user' ? 'info' : ''}">${t.source === 'user' ? '你添加' : 'AI 扩展'}</span>
+            </span>
+          </div>`).join('')}
+        </div>
+        ${ui.addTerm === c.id
+          ? `<div class="term-add"><input id="add-term-input" class="input" placeholder="输入同义词或缩写，回车添加" aria-label="为${esc(c.name)}添加词条" onkeydown="if(event.key==='Enter')addTerm('${c.id}')"><button class="btn sm primary" type="button" onclick="addTerm('${c.id}')">添加</button><button class="btn sm" type="button" onclick="ui.addTerm=null;render()">取消</button></div>`
+          : `<div class="term-add"><button class="btn ghost sm" type="button" onclick="ui.addTerm='${c.id}';render();setTimeout(()=>document.getElementById('add-term-input')?.focus(),30)">${ICON.plus}添加词条</button></div>`}
+        ${c.terms.some((t) => t.ambiguous && !t.enabled) ? `<div class="tiny muted" style="padding:0 10px 7px">${esc(c.terms.find((t) => t.ambiguous && !t.enabled).note || '')}</div>` : ''}
+      </div>`).join('')}
+    </div>
+    <aside class="expr-panel" aria-label="实时表达式预览">
+      <div class="spread"><span class="section-title">表达式实时预览</span><span class="tiny muted">取决于已启用的词条</span></div>
+      ${renderExprBlocks()}
+      <div class="info-box">手工改写块会持续保留；关闭词条后，自动块立即移除该词，手工块若仍含该词会给出差异提示，恢复词条不会重复添加。</div>
+    </aside>
+  </div>`;
+}
+function renderExprBlocks() {
+  const d = state.data;
+  return d.blocks.map((b) => {
+    const gen = generatedText(b);
+    const manual = b.manualText != null;
+    const conflicts = manualConflicts(b);
+    const empty = !blockText(b).trim();
+    return `<div class="expr-block ${manual ? 'manual' : ''}">
+      <div class="expr-head">
+        <span class="expr-name">${esc(b.name)}</span>
+        <span class="badge">${esc(b.roleLabel)}</span>
+        ${manual ? `<span class="badge accent">手工改写</span>` : `<span class="badge success">自动生成</span>`}
+        ${manual ? `<button class="btn ghost sm" type="button" style="margin-left:auto" onclick="resetManual('${b.id}')">恢复自动</button>` : `<button class="btn ghost sm" type="button" style="margin-left:auto" onclick="makeManual('${b.id}')">改为手工式</button>`}
+      </div>
+      ${manual
+        ? `<textarea class="textarea expr-edit" aria-label="${esc(b.name)} 的手工检索式" oninput="setManual('${b.id}',this.value)">${esc(b.manualText)}</textarea>`
+        : `<pre class="codebox">${empty ? '（当前没有启用的词条）' : esc(gen)}</pre>`}
+      ${manual && conflicts.map((t) => `<div class="warn-box" role="status">
+        <div>${ICON.warn} 已关闭词条「${esc(t.text)}」仍保留在手工式中；自动生成式已同步移除。</div>
+        <div class="actions"><button class="btn sm" type="button" onclick="removeDisabledTerm('${b.id}','${t.id}')">从手工式移除 ${esc(t.text)}</button><button class="btn sm" type="button" onclick="ackDisabledTerm('${b.id}','${t.id}')">保留手工式</button></div>
+      </div>`).join('')}
+      ${manual && !conflicts.length ? `<details class="tiny muted"><summary style="cursor:pointer">查看自动生成式</summary><pre class="codebox" style="margin-top:5px">${esc(gen || '（空）')}</pre></details>` : ''}
+    </div>`;
+  }).join('');
+}
+function toggleTerm(cid, tid) {
+  const term = state.data.concepts.find((c) => c.id === cid)?.terms.find((t) => t.id === tid);
+  if (!term) return;
+  term.enabled = !term.enabled;
+  for (const b of state.data.blocks) b.ackDisabled = [];
+  render();
+  toast(term.enabled ? `已恢复「${term.text}」（不会重复添加）` : `已关闭「${term.text}」：自动生成式已同步移除`);
+}
+function addTerm(cid) {
+  const el = document.getElementById('add-term-input');
+  const text = el ? el.value.trim() : '';
+  if (!text) return;
+  const concept = state.data.concepts.find((c) => c.id === cid);
+  if (!concept) return;
+  const exists = allTerms().some((t) => t.text.trim().toLowerCase() === text.toLowerCase());
+  if (exists) { toast(`「${text}」已在词表中，不重复添加`); return; }
+  concept.terms.push({ id: 'u' + Date.now(), text, lang: /[\u4e00-\u9fff]/.test(text) ? 'zh' : 'en', kind: 'word', source: 'user', enabled: true });
+  ui.addTerm = null; render();
+}
+function makeManual(bid) {
+  const b = state.data.blocks.find((x) => x.id === bid);
+  if (!b) return;
+  b.manualText = generatedText(b); b.ackDisabled = []; render();
+}
+function resetManual(bid) {
+  const b = state.data.blocks.find((x) => x.id === bid);
+  if (!b) return;
+  b.manualText = null; b.ackDisabled = []; render(); toast('已恢复为自动生成式');
+}
+function setManual(bid, value) {
+  const b = state.data.blocks.find((x) => x.id === bid);
+  if (b) b.manualText = value;
+}
+function removeDisabledTerm(bid, tid) {
+  const b = state.data.blocks.find((x) => x.id === bid);
+  const t = allTerms().find((x) => x.id === tid);
+  if (!b || !t) return;
+  b.manualText = removeTermFromText(b.manualText || '', t);
+  b.ackDisabled = (b.ackDisabled || []).filter((id) => id !== tid);
+  render();
+}
+function ackDisabledTerm(bid, tid) {
+  const b = state.data.blocks.find((x) => x.id === bid);
+  if (!b) return;
+  b.ackDisabled = [...new Set([...(b.ackDisabled || []), tid])];
+  render();
+  toast('已保留手工式；可稍后在「恢复自动」中同步');
+}
+/* ---------- 步骤 3：A04 推荐来源与逐库表达式 ---------- */
+const STRATEGIES = [
+  { id: 'quick', name: '快速了解', desc: '少量高覆盖来源，先判断主题是否值得深入' },
+  { id: 'review', name: '专题调研', desc: '主库 + 互补来源，适合开题、综述与立项' },
+  { id: 'exhaustive', name: '尽量查全', desc: '纳入更多补充来源；后续可继续分页取全' }
+];
+function setStrategy(id) {
+  state.strategy = id;
+  state.sourceManual ||= {};
+  const next = {};
+  for (const s of strategySourceIds()) next[s] = true;
+  for (const [s, v] of Object.entries(state.sourceManual)) next[s] = v;
+  state.selected = next;
+  render();
+}
+function toggleSource(id) {
+  if (id === 'googlescholar') { toast('Google Scholar 为可选源：需在设置中配置 SerpAPI Key 后启用'); return; }
+  state.sourceManual ||= {};
+  state.selected[id] = !state.selected[id];
+  state.sourceManual[id] = state.selected[id];
+  render();
+}
+function resetSources() { state.sourceManual = {}; setStrategy(state.strategy); render(); }
+function setActiveBlock(id) { ui.activeBlock = id; ui.overrideEdit = null; render(); }
+function toggleBlockEnabled(id) { const b = state.data.blocks.find((x) => x.id === id); if (b) { b.enabled = !b.enabled; render(); } }
+function toggleBlockSource(bid, sid) {
+  const b = state.data.blocks.find((x) => x.id === bid); if (!b) return;
+  const selected = selectedSourceIds();
+  let cur = Array.isArray(b.sources) ? [...b.sources] : [...selected];
+  cur = cur.includes(sid) ? cur.filter((x) => x !== sid) : [...cur, sid];
+  cur = SOURCE_ORDER.filter((x) => cur.includes(x) && selected.includes(x));
+  if (!cur.length) { toast('至少保留一个来源；如需跳过整块可停用检索块'); return; }
+  b.sources = cur.length === selected.length ? null : cur;
+  render();
+}
+function applyOverride(bid, sid) {
+  const b = state.data.blocks.find((x) => x.id === bid); const el = document.getElementById('override-input');
+  if (!b || !el) return;
+  b.perSource = b.perSource || {};
+  if (el.value.trim()) b.perSource[sid] = el.value.trim(); else delete b.perSource[sid];
+  ui.overrideEdit = null; render();
+}
+function clearOverride(bid, sid) {
+  const b = state.data.blocks.find((x) => x.id === bid); if (!b || !b.perSource) return;
+  delete b.perSource[sid]; ui.overrideEdit = null; render();
+}
+function capClass(v) { return ['no', '仅首页', '需 Key', '无'].includes(v) ? 'cap no' : 'cap'; }
+function renderSourceRow(id) {
+  const meta = SOURCES[id]; const sel = state.selected[id] === true;
+  const rec = strategySourceIds().includes(id);
+  const keySource = id === 'googlescholar';
+  return `<div class="source-row ${sel ? '' : 'off'}">
+    <button type="button" class="source-check" aria-pressed="${sel}" aria-label="${sel ? '取消选择' : '选择'}来源 ${meta.name}" onclick="toggleSource('${id}')" ${keySource ? 'aria-disabled="true"' : ''}>${ICON.check}</button>
+    <div class="source-main">
+      <div class="source-name">${esc(meta.name)}
+        ${rec ? `<span class="badge accent">推荐</span>` : `<span class="badge">可选</span>`}
+        ${keySource ? `<span class="badge warn">需 SerpAPI Key</span>` : ''}
+        ${id === 'openreview' && state.key === 'clinical' ? `<span class="badge info">交叉补充</span>` : ''}
+      </div>
+      <div class="source-reason">${esc(meta.reason)}</div>
+      <div class="source-limit">局限：${esc(meta.limit)}</div>
+      <div class="cap-row">${meta.caps.map(([k, v]) => `<span class="${capClass(v)}">${esc(k)}：${esc(v)}</span>`).join('')}</div>
+    </div>
+  </div>`;
+}
+function renderPreviewCard(block, sourceId, text) {
+  const p = previewQuery(sourceId, block, text);
+  const meta = SOURCES[sourceId];
+  const editing = ui.overrideEdit && ui.overrideEdit.bid === block.id && ui.overrideEdit.sid === sourceId;
+  const hasOverride = !!(block.perSource && block.perSource[sourceId] && block.perSource[sourceId].trim());
+  const modeClass = p.mode === 'rewrite' ? 'rewrite' : p.mode === 'manual' ? 'warn' : 'pass';
+  return `<div class="preview-card ${hasOverride ? 'manual' : ''}">
+    <div class="preview-head">
+      <span class="preview-source">${esc(meta.name)}</span>
+      <span class="mark ${modeClass}">${MODE_LABEL[p.mode]}</span>
+      ${p.unverified ? `<span class="mark warn">等价性未核实</span>` : `<span class="mark ok">按原语法传递</span>`}
+      <span class="preview-actions">
+        ${hasOverride ? `<button class="btn ghost sm" type="button" onclick="clearOverride('${block.id}','${sourceId}')">恢复自动</button>` : ''}
+        <button class="btn ghost sm" type="button" onclick="ui.overrideEdit={bid:'${block.id}',sid:'${sourceId}'};render()">${ICON.edit}覆写该库式</button>
+      </span>
+    </div>
+    ${editing
+      ? `<textarea id="override-input" class="textarea expr-edit" aria-label="${esc(meta.name)} 的来源专用表达式">${esc(block.perSource?.[sourceId] ?? p.adapted)}</textarea>
+         <div class="row"><button class="btn sm primary" type="button" onclick="applyOverride('${block.id}','${sourceId}')">应用覆写</button><button class="btn sm" type="button" onclick="ui.overrideEdit=null;render()">取消</button></div>`
+      : `<pre class="codebox">${esc(p.adapted || '（空）')}</pre>`}
+    ${p.issues.length
+      ? `<ul class="risk-list">${p.issues.map((i) => `<li>${ICON.warn}<span>${esc(ISSUE_TEXT[i] || i)}</span></li>`).join('')}</ul>`
+      : `<div class="tiny muted">未改写：表达式按该库原语法传递。</div>`}
+  </div>`;
+}
+function renderStep3() {
+  const d = state.data;
+  const selected = selectedSourceIds();
+  if (!ui.activeBlock || !d.blocks.some((b) => b.id === ui.activeBlock)) ui.activeBlock = (d.blocks.find((b) => b.role === 'precise') || d.blocks[0]).id;
+  const block = d.blocks.find((b) => b.id === ui.activeBlock);
+  const text = blockText(block);
+  const applicable = selected.filter((s) => blockAppliesSource(block, s));
+  const order = ['pubmed','europepmc','openreview', ...SOURCE_ORDER.filter((s) => !['pubmed','europepmc','openreview'].includes(s))];
+  const shown = order.filter((s) => applicable.includes(s));
+  const firstThree = shown.slice(0, 3), more = shown.slice(3);
+  const recIds = strategySourceIds();
+  const orderedSources = [...SOURCE_ORDER.filter((s) => recIds.includes(s)), ...SOURCE_ORDER.filter((s) => !recIds.includes(s) && s !== 'googlescholar'), 'googlescholar'];
+  const manualCount = d.blocks.filter((b) => b.manualText != null).length;
+  return `
+    <div class="stack">
+      <div class="section-head"><span class="section-title">研究目标与检索策略</span><span class="section-hint">切换策略会重新应用推荐勾选；手动改动保留</span></div>
+      <div class="strategy-grid" role="group" aria-label="检索策略">
+        ${STRATEGIES.map((s) => `<button type="button" class="strategy-card" aria-pressed="${state.strategy === s.id}" onclick="setStrategy('${s.id}')">
+          <span class="name">${esc(s.name)}${state.strategy === s.id ? `<span class="badge accent">当前</span>` : ''}</span>
+          <span class="desc">${esc(s.desc)}</span>
+          <span class="tiny muted">${(d.sourcesByStrategy[s.id] || []).length} 个推荐来源</span>
+        </button>`).join('')}
+      </div>
+    </div>
+    <div class="stack">
+      <div class="section-head">
+        <span class="section-title">推荐数据源 <span class="badge">已选 ${selected.length} / ${SOURCE_ORDER.length}</span></span>
+        <span class="row"><button class="btn ghost sm" type="button" onclick="resetSources()">恢复推荐勾选</button><span class="section-hint">未选来源不会发出请求</span></span>
+      </div>
+      <div class="stack">${orderedSources.map(renderSourceRow).join('')}</div>
+    </div>
+    <div class="stack">
+      <div class="section-head"><span class="section-title">检索块与逐库表达式</span><span class="section-hint">${manualCount} 个手工块会保留改写，预览标注改动与风险</span></div>
+      <div class="block-tabs" role="group" aria-label="切换检索块">
+        ${d.blocks.map((b) => `<button type="button" class="block-tab" aria-pressed="${b.id === ui.activeBlock}" onclick="setActiveBlock('${b.id}')">${esc(b.name)}${b.manualText != null ? `<span class="badge accent">手工</span>` : ''}${b.enabled ? '' : '<span class="badge">停用</span>'}</button>`).join('')}
+      </div>
+      <div class="block-card ${block.manualText != null ? 'manual' : ''}">
+        <div class="expr-head">
+          <span class="expr-name">${esc(block.name)}</span>
+          <span class="badge">${esc(block.roleLabel)}</span>
+          ${block.manualText != null ? `<span class="badge accent">手工改写</span>` : `<span class="badge success">自动生成</span>`}
+          ${block.manualText == null && block.conceptIds.length ? `<button class="btn ghost sm" type="button" style="margin-left:auto" onclick="makeManual('${block.id}')">${ICON.edit}改为手工式</button>` : ''}
+          ${block.manualText != null && block.conceptIds.length ? `<button class="btn ghost sm" type="button" style="${block.conceptIds.length ? '' : 'margin-left:auto'}" onclick="resetManual('${block.id}')">恢复自动</button>` : ''}
+          <button class="btn ghost sm" type="button" style="margin-left:${block.manualText == null && block.conceptIds.length ? '0' : 'auto'}" onclick="toggleBlockEnabled('${block.id}')">${block.enabled ? '停用此块' : '启用此块'}</button>
+        </div>
+        ${block.manualText != null
+          ? `<textarea class="textarea expr-edit" aria-label="${esc(block.name)} 的手工检索式" oninput="setManual('${block.id}',this.value)">${esc(block.manualText)}</textarea>`
+          : `<pre class="codebox">${esc(text || '（空）')}</pre>`}
+        ${block.manualText != null ? `<div class="tiny muted">${block.conceptIds.length ? '此块已手工改写；修改词条不会覆盖它，差异会在「概念与词表」中提示。' : '手工模式：直接编辑表达式，不调用模型；下方逐库预览实时按适配规则生成。'}</div>` : `<div class="tiny muted">此块由启用词条自动生成；在「概念与词表」中增删词会实时更新。</div>`}
+        <div class="block-sources">
+          <span class="lbl">应用于来源：</span>
+          ${selected.length ? selected.map((s) => `<button type="button" class="pill-source" aria-pressed="${blockAppliesSource(block, s)}" onclick="toggleBlockSource('${block.id}','${s}')">${esc(SOURCES[s].name)}</button>`).join('') : '<span class="tiny muted">尚未选择来源</span>'}
+          ${Array.isArray(block.sources) ? `<button class="btn ghost sm" type="button" onclick="state.data.blocks.find(b=>b.id==='${block.id}').sources=null;render()">跟随全部已选</button>` : `<span class="tiny muted">跟随全部已选来源</span>`}
+        </div>
+        <div class="section-head" style="margin-top:2px">
+          <span class="section-title" style="font-size:12.5px">逐库预览</span>
+          <span class="section-hint">${block.enabled ? `本块应用于 ${applicable.length} / 已选 ${selected.length} 个来源` : '此块已停用，不发出任何请求'}</span>
+        </div>
+        ${!block.enabled
+          ? `<div class="info-box">此检索块已停用；启用后才会进入执行清单。</div>`
+          : !shown.length
+            ? `<div class="info-box">此块当前没有应用任何已选来源，不会发出请求。</div>`
+            : `<div class="preview-list">${firstThree.map((s) => renderPreviewCard(block, s, text)).join('')}</div>
+               ${more.length ? `<details><summary class="small" style="cursor:pointer;color:var(--ls-ink-2);padding:4px 0">其余来源预览 (${more.length})</summary><div class="preview-list" style="margin-top:7px">${more.map((s) => renderPreviewCard(block, s, text)).join('')}</div></details>` : ''}`}
+        <div class="info-box">实际执行时会按相同规则生成 <code>adaptedQuery</code> 并记录在轮次明细中；未选来源零请求，发出式与预览可逐条对照。</div>
+      </div>
+    </div>`;
+}
+/* ---------- 步骤 4：保存草稿 ---------- */
+function setSaveTarget(v) { state.saveTarget = v; render(); }
+function renderStep4() {
+  const d = state.data;
+  const c = summaryCounts();
+  const mapping = mappingInfo();
+  const manualCount = d.blocks.filter((b) => b.manualText != null).length;
+  const selectedNames = selectedSourceIds().map((s) => SOURCES[s].name).join('、') || '（未选择来源）';
+  const summary = [
+    ['核心问题', d.goal.value],
+    ['必须满足', d.constraints.map((x) => `${x.label}：${x.value}`).join('；') || '无'],
+    ['优先考虑', d.preferences.map((x) => `${x.label}：${x.value}`).join('；') || '无'],
+    ['排除条件', d.exclusions.map((x) => `${x.label}：${x.value}`).join('；') || '无'],
+    ['概念与词条', `${c.concepts} 个概念组 · 启用 ${c.enabledTerms} / ${c.terms} 个词条`],
+    ['检索块', `${c.blocks} 个（${d.blocks.filter((b) => b.enabled).length} 个启用，${manualCount} 个手工改写）`],
+    ['数据源', `${c.sources} 个：${selectedNames}`],
+    ['时间映射', mapping[0][1]],
+    ['语种映射', mapping[1][1]]
+  ];
+  return `<div class="save-grid">
+    <div class="stack">
+      <div class="card stack">
+        <div class="section-head"><span class="section-title">即将保存的方案摘要</span><span class="badge accent">方案 v1</span></div>
+        <div class="quote-box" style="align-items:flex-start"><span class="label">原始需求</span><span class="quote-text">“${esc(d.request)}”</span></div>
+        <div>${summary.map(([k, v]) => `<div class="summary-line"><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span></div>`).join('')}</div>
+      </div>
+      <div class="card stack">
+        <label class="small" for="task-title" style="font-weight:650">任务标题</label>
+        <input id="task-title" class="input" value="${esc(state.taskTitle)}" oninput="state.taskTitle=this.value" aria-label="任务标题">
+        <div class="tiny muted">标题可在保存后继续修改；不影响方案内容。</div>
+      </div>
+    </div>
+    <div class="stack">
+      <div class="card stack">
+        <div class="section-head"><span class="section-title">保存到哪里</span><span class="section-hint">不覆盖旧轮结果</span></div>
+        ${d.taskContext ? `
+          <label class="save-option ${state.saveTarget === 'round' ? 'selected' : ''}">
+            <input type="radio" name="save-target" ${state.saveTarget === 'round' ? 'checked' : ''} onchange="setSaveTarget('round')">
+            <span><span class="t">当前任务的新轮草稿</span><span class="d">${esc(d.taskContext.id)} · 第 ${d.taskContext.currentRound} 轮的 ${d.taskContext.existingResults} 条结果保持不变；新增一轮草稿，等待你确认后检索。</span></span>
+          </label>` : ''}
+        <label class="save-option ${state.saveTarget === 'newTask' ? 'selected' : ''}">
+          <input type="radio" name="save-target" ${state.saveTarget === 'newTask' ? 'checked' : ''} onchange="setSaveTarget('newTask')">
+          <span><span class="t">另存为独立任务草稿</span><span class="d">新建一个任务标签页，不加入当前任务历史；适合先保存一个备选方案。</span></span>
+        </label>
+        <div class="info-box" role="note">「<b>仅保存草稿</b>」只写入任务存储，<b>不会调用任何文献数据源 API</b>，也不自动检索；「<b>保存并开始检索</b>」会在你显式确认后创建并启动执行，发出式与上方预览逐条一致。</div>
+      </div>
+      <div class="card stack">
+        <div class="card-title">已知差异与限制</div>
+        <ul class="risk-list" style="color:var(--ls-ink-2)">
+          ${d.preferences.length ? `<li>${ICON.warn}<span>优先考虑项（如多中心）不会成为硬过滤；本批仅保存为方案目标，后续语义排序再使用。</span></li>` : ''}
+          ${manualCount ? `<li>${ICON.warn}<span>${manualCount} 个手工检索块会在保存时保留原文；逐库风险以「数据源与检索式」预览为准。</span></li>` : ''}
+          <li>${ICON.warn}<span>保存前会核对任务版本（rev ${d.taskContext ? d.taskContext.rev : '新建'}）；若另一会话已修改，将提示冲突并保留当前输入。</span></li>
+        </ul>
+      </div>
+    </div>
+  </div>`;
+}
+function finishSave(started) {
+  state.step = 5; state.saved = true; state.started = started;
+  const title = (state.taskTitle || '').trim(); if (title) state.data.title = title;
+  render();
+  setTimeout(() => toast(started ? '方案已保存并开始检索（原型仅示意，不发起真实网络请求）' : '草稿已保存：未发起任何文献数据源请求（0 次）'), 60);
+}
+function saveDraft() { finishSave(false); }
+function startSearch() { finishSave(true); }
+function reopenPlan() { state.step = 4; state.saved = false; render(); scrollPlanTop(); }
+
+/* ---------- 已保存后的任务面板（任务页示意） ---------- */
+function renderSavedPanel() {
+  const d = state.data; const c = summaryCounts(); const mapping = mappingInfo();
+  const modeLabel = state.mode === 'manual' ? '手工方案' : 'AI 检索方案';
+  const baseTarget = state.saveTarget === 'round' && d.taskContext
+    ? `已保存到当前任务 ${d.taskContext.id} 的第 ${d.taskContext.currentRound + 1} 轮`
+    : '已另存为独立任务';
+  const targetText = baseTarget + (state.started ? '，并已开始检索（原型仅示意）' : d.taskContext && state.saveTarget === 'round' ? '草稿；旧轮结果保持不变' : '草稿');
+  return `<div class="panel-scroll">
+    <div class="panel-head">
+      <div style="min-width:0"><div class="eyebrow">文献检索 · 任务</div><div class="page-title">${esc(state.taskTitle)}</div></div>
+      <span class="badge accent">${state.started ? '检索中 · 示意' : '草稿 · 待检索'}</span>
+    </div>
+    <div class="saved-banner">
+      <span class="spark" style="background:var(--ls-success);color:var(--ls-surface)">${ICON.check}</span>
+      <div><div class="t">${state.started ? '方案已保存并开始检索' : '草稿已保存'}</div><div class="d">${esc(targetText)}</div></div>
+    </div>
+    <div class="metric-row">
+      <div class="metric"><span class="num">${state.started ? '—' : '0'}</span><span class="lbl">${state.started ? '真实请求（原型不联网）' : '本次检索请求'}</span></div>
+      <div class="metric"><span class="num">v1</span><span class="lbl">方案版本</span></div>
+      <div class="metric"><span class="num">${c.sources}</span><span class="lbl">已选来源</span></div>
+    </div>
+    <div class="plan-banner">
+      <div class="row-wrap"><span class="badge accent">${modeLabel} v1</span><span class="badge">${state.started ? '运行中 · 示意' : '尚未检索'}</span></div>
+      <div class="quote">“${esc(d.request)}”</div>
+      <div class="tiny muted">核心问题：${esc(d.goal.value)}</div>
+    </div>
+    <div class="card stack">
+      <div class="spread"><span class="card-title">方案内容</span><button class="btn ghost sm" type="button" onclick="reopenPlan()">${ICON.edit}继续编辑方案</button></div>
+      <div class="summary-line"><span class="k">条件</span><span class="v">${c.concepts} 个概念组 · ${c.blocks} 个检索块</span></div>
+      <div class="summary-line"><span class="k">时间范围</span><span class="v">${esc(mapping[0][1])}</span></div>
+      <div class="summary-line"><span class="k">语种</span><span class="v">${esc(mapping[1][1])}</span></div>
+      <div class="summary-line"><span class="k">优先考虑</span><span class="v">${d.preferences.length} 项（不转为硬过滤）</span></div>
+    </div>
+    <div class="card stack">
+      <div class="card-title">下一步</div>
+      <div class="row-wrap">
+        ${state.started ? '' : `<button class="btn primary" type="button" onclick="startSearch()">开始检索${ICON.arrow}</button>`}
+        <button class="btn" type="button" onclick="closeModal()">返回新建检索</button>
+      </div>
+      <div class="tiny muted">${state.started ? '实际会沿用现有逐库执行流程并记录方案版本与 adaptedQuery；此处不发起真实请求。' : '「仅保存草稿」不发起检索；点「开始检索」才会显式创建并启动执行。'}</div>
+    </div>
+    <div class="info-box">${state.started ? '原型验收点：开始检索为显式动作；发出式与预览一致，方案版本写入轮次记录。' : '原型验收点：仅保存草稿后 <b>0 次检索请求</b>；重新打开方案，条件、词条、手工改写与逐库预览一致；“多中心”仍在优先考虑中，没有排除单中心。'}</div>
+  </div>`;
+}
+
+/* ---------- 启动 ---------- */
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && state && state.step >= 1 && state.step <= 4 && !ui.editingItem && !ui.adding && !ui.addTerm && !ui.editingRequest) closeModal();
+});
+loadScenario('clinical');
+
+
+
+
+
+</script>
+</body>
+</html>

@@ -4,6 +4,7 @@ import { summarizeSearch } from '../../search/completeness.js'
  */
 
 import { DEFAULT_TASK_MAX_ROUNDS } from '../../search/config.js'
+import { clonePlan, planIsStale } from '../../search/plan.js'
 import type { SearchRound, SearchTask, TaskStats, TaskSummary, TaskDetail } from '../../search/types.js'
 import { activeRoundOf, cloneConditions, cloneRound, roundsOf, trimRoundList } from './rounds.js'
 
@@ -40,6 +41,16 @@ export function toDetail(task: SearchTask): TaskDetail {
     ...toSummary(task),
     completeness: summarizeSearch(activeRoundOf(task)?.evidence),
     conditions: cloneConditions(task.conditions),
+    ...(task.plan === undefined
+      ? {}
+      : {
+          plan: clonePlan(task.plan),
+          planMetadata: {
+            version: task.plan.version,
+            mode: task.plan.mode,
+            stale: planIsStale(task.plan, task.conditions),
+          },
+        }),
     ...(task.steps === undefined ? {} : { steps: task.steps.map((step) => ({ ...step })) }),
     notes: task.notes,
     groups: task.groups.map((group) => ({ ...group })),

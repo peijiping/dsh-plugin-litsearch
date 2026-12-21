@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { SOURCE_CAPABILITIES } from '../search/source-capabilities'
 import type { TaskDetail } from '../search/types'
 import { collectTask, cancelTask, fetchSearchReport } from './api'
 import { SpinnerIcon } from './icons'
@@ -21,6 +22,7 @@ interface Props {
 export function SearchCoverage({ detail, active, t, open, onOpenChange, onEditConditions, onChange, statusLine, children }: Props): ReactElement {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [, bumpTick] = useState(0)
   const [report, setReport] = useState<string | null>(null)
   const requestVersion = useRef(0)
   const reportVersion = useRef(0)
@@ -54,10 +56,38 @@ export function SearchCoverage({ detail, active, t, open, onOpenChange, onEditCo
       if (version === reportVersion.current) setReportBusy(false)
     }
   }
-  const resumable = !!c && (c.saved < c.afterMergeFilter || c.runs.some((r) => ['ready', 'pageBudget', 'taskLimit', 'error', 'timeout', 'canceled', 'rateLimited'].includes(r.stopReason)))
+  const now = Date.now()
+  const runs = c?.runs ?? []
+  const coolingRuns = runs.filter((r) => r.stopReason === 'rateLimited' && r.retryAfter !== undefined && Date.parse(r.retryAfter) > now)
+  const nextExpiry = coolingRuns.length ? Math.min(...coolingRuns.map((r) => Date.parse(r.retryAfter!))) : 0
+  useEffect(() => {
+    const delay = nextExpiry - Date.now()
+    if (delay <= 0) return
+    const timer = setTimeout(() => bumpTick((n) => n + 1), Math.min(delay + 500, 2_147_483_647))
+    return () => clearTimeout(timer)
+  }, [nextExpiry])
+  const legacyUpgradeable = (run: (typeof runs)[number]): boolean =>
+    run.capability === 'firstPageOnly' && SOURCE_CAPABILITIES[run.source as keyof typeof SOURCE_CAPABILITIES]?.pagination === 'continuous'
+  const retryable = (run: (typeof runs)[number]): boolean => {
+    if (run.retryAfter !== undefined && Date.parse(run.retryAfter) > now) return false
+    if (run.stopReason === 'firstPageOnly') return legacyUpgradeable(run)
+    return ['ready', 'pageBudget', 'taskLimit', 'error', 'timeout', 'canceled', 'rateLimited'].includes(run.stopReason)
+  }
+  const resumable = !!c && (c.saved < c.afterMergeFilter || runs.some(retryable))
   const effectiveLimit = detail.conditions.collectionLimit ?? c?.limit
   const limitReached = !!c && c.saved >= (effectiveLimit ?? Infinity)
   const stateLabel = active ? statusLine ?? t('task.running') : t('coverage.' + (c?.state ?? 'unknown'))
+  const blockedParts = [
+    coolingRuns.length > 0
+      ? tpl(t('coverage.cooling'), {
+          sources: [...new Set(coolingRuns.map((r) => t('source.' + r.source)))].join(t('task.sourceListSeparator')),
+          time: new Date(nextExpiry).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }),
+        })
+      : '',
+    runs.some((r) => r.stopReason === 'firstPageOnly' && !legacyUpgradeable(r)) ? t('coverage.firstPageOnly') : '',
+  ].filter((part) => part !== '')
+  const blockedNote = blockedParts.join('；')
+  const showBlocked = !active && !limitReached && c !== undefined && c.state !== 'complete' && !resumable
   const close = () => {
     // 丢弃关闭后的日志响应；收集/暂停请求仍保持忙碌，避免重复提交。
     reportVersion.current += 1
@@ -70,12 +100,13 @@ export function SearchCoverage({ detail, active, t, open, onOpenChange, onEditCo
       <div className="ls-search-status-copy" role="status" aria-live="polite">
         <strong style={{ color: stateColor }}>{active && <SpinnerIcon />}{stateLabel}</strong>
         {c && <span>{tpl(t(effectiveLimit != null ? 'coverage.savedWithLimit' : 'coverage.savedSummary'), { n: c.saved, limit: effectiveLimit ?? '' })}{limitReached && ' · ' + t('coverage.limitReached')}</span>}
+        {showBlocked && <span className="ls-search-status-note">{blockedNote || t('coverage.continueDisabledHint')}</span>}
       </div>
       <div className="ls-search-detail-actions">
         {active ? <Button className="ls-btn ls-btn-ghost ls-btn-compact" type="button" size="sm" variant="outline"
           disabled={busy} onClick={() => void act('cancel')}>{t('coverage.pause')}</Button> : limitReached ?
           <Button className="ls-btn ls-btn-primary ls-btn-compact" type="button" size="sm" variant="primary" disabled={busy} onClick={onEditConditions}>{t('coverage.adjustLimit')}</Button> :
-          resumable && <Button className="ls-btn ls-btn-ghost ls-btn-compact" type="button" size="sm" variant="outline" title={t('coverage.continueHint')} disabled={busy} onClick={() => void act('collect')}>{t('coverage.continue')}</Button>}
+          (resumable || showBlocked) && <Button className="ls-btn ls-btn-ghost ls-btn-compact" type="button" size="sm" variant="outline" title={resumable ? t('coverage.continueHint') : blockedNote || t('coverage.continueDisabledHint')} disabled={busy || !resumable} onClick={() => void act('collect')}>{t('coverage.continue')}</Button>}
         <Button className="ls-btn ls-btn-text" type="button" size="sm" variant="outline"
           aria-haspopup="dialog" onClick={() => onOpenChange(true)}>{t('coverage.details')}</Button>
       </div>

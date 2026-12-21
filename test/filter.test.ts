@@ -1,14 +1,26 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { registerHooks } from 'node:module'
 
 import type { Paper, PaperState, SearchTask, Screening } from '../src/search/types.ts'
-import {
+
+const sourceRoot = new URL('../src/', import.meta.url).href
+const hook = registerHooks({
+  resolve(specifier, context, next) {
+    if (context.parentURL?.startsWith(sourceRoot) && specifier.startsWith('.') && specifier.endsWith('.js')) {
+      return next(specifier.slice(0, -3) + '.ts', context)
+    }
+    return next(specifier, context)
+  },
+})
+const {
   filterKey,
   filterPapers,
   matchesLanguage,
   pdfStatusOf,
   screeningOf,
-} from '../src/host/tasks/filter.ts'
+} = await import('../src/host/tasks/filter.ts')
+hook.deregister()
 
 function paper(paperId: string, overrides: Partial<Paper> = {}): Paper {
   return {
@@ -122,6 +134,20 @@ test('filterPapers combines keyword, year, source, access and screening filters'
   assert.deepEqual(
     filterPapers(current, { screening: 'excluded' }).map((p) => p.paperId),
     ['p2'],
+  )
+})
+
+test('onlyRelevant hides low relevance papers while keeping legacy unscored papers', () => {
+  const papers = [
+    paper('high', { relevance: { level: 'high', score: 6, matched: ['a'] } }),
+    paper('medium', { relevance: { level: 'medium', score: 3, matched: ['a'] } }),
+    paper('low', { relevance: { level: 'low', score: 0, matched: [] } }),
+    paper('legacy'),
+  ]
+  const current = task(papers)
+  assert.deepEqual(
+    filterPapers(current, { onlyRelevant: true }).map((p) => p.paperId),
+    ['high', 'medium', 'legacy'],
   )
 })
 

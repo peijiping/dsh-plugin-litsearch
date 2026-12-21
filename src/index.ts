@@ -18,8 +18,9 @@ import Schema from '@deepseek-ai/schemastery'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-import { createHandler, type WebServerLike } from './host/router.js'
+import { createHandler, type GeneratePlanFn, type WebServerLike } from './host/router.js'
 import { createTranslator } from './host/translate.js'
+import { PlanService } from './host/plan/service.js'
 import type { AttachmentStoreLike, SessionFilesLike } from './host/model-attachments.js'
 import { literatureTools, type ToolsService } from './host/tools.js'
 import { TaskService } from './host/tasks/service.js'
@@ -257,12 +258,16 @@ export function apply(ctx: Context, config: Schemastery.TypeT<typeof Config>): v
   }
   // 翻译器按需读取宿主 llm，面板与工具共享同一个缓存及引擎。
   const translate = createTranslator({ getLlm: () => getService('llm') })
+  // 方案生成复用宿主同一个 llm；只生成方案，不写任务、不调用数据源。
+  const planService = new PlanService({ getLlm: () => getService('llm') })
+  const generatePlan: GeneratePlanFn = (request, opts) => planService.generate(request, opts)
 
   // 模型侧：原生注册，不依赖外部 MCP。
   ctx.inject(['tools'], (toolCtx: Context) => {
     const toolsService = (toolCtx as unknown as { tools: ToolsService }).tools
     for (const definition of literatureTools(service, {
       translate,
+      generatePlan,
       attachments: () => getService<AttachmentStoreLike>('attachments'),
       sessionFiles: () => {
         const store = getService<SessionFilesLike>('sessionPersistence')
@@ -304,7 +309,7 @@ export function apply(ctx: Context, config: Schemastery.TypeT<typeof Config>): v
   // 人侧：右侧栏面板与设置页通过回环端点读写任务。
   ctx.inject(['webServer'], (hostCtx: Context) => {
     const webServer = (hostCtx as unknown as { webServer: WebServerLike }).webServer
-    const handler = createHandler(service, { translate })
+    const handler = createHandler(service, { translate, generatePlan })
     hostCtx.effect(
       () => webServer.register({ kind: 'prefix', path: ROUTE_MATCH, handler }),
       'dsh-plugin-litsearch: http routes',

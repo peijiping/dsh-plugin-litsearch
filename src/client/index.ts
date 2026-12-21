@@ -105,6 +105,10 @@ interface SidebarRightService {
     address: string,
     options?: { params?: unknown; replaceTab?: string; revealIfOpened?: boolean },
   ): void
+  openTab(
+    kind: string,
+    options?: { params?: unknown; replaceTab?: string; revealIfOpened?: boolean },
+  ): void
   close(tabId: string): void
   focus(tabId: string): void
   active(): SidebarRightOpenTab | undefined
@@ -365,6 +369,30 @@ export function apply(ctx: ClientContext): void {
     })
   }
 
+  /**
+   * 进入「新建检索任务」主页。
+   *
+   * 一个对话只保留一个检索页：当前是任务页时原位替换成主页，已经是主页则直接聚焦。
+   */
+  const openNewTask = (): void => {
+    const sessionId = ctx.sidebarRight.mounted.getSnapshot()
+    if (sessionId === undefined) return
+    const tabs = searchTabsIn(sessionId)
+    const activeId = ctx.sidebarRight.active()?.id
+    const current =
+      tabs.find((tab) => tab.id === activeId) ?? tabs[tabs.length - 1]
+    if (current !== undefined && current.kind === TAB_ID) {
+      ctx.sidebarRight.focus(current.id)
+      convergeSearchTabs()
+      return
+    }
+    ctx.sidebarRight.openTab(
+      TAB_ID,
+      current === undefined ? undefined : { replaceTab: current.id },
+    )
+    convergeSearchTabs()
+  }
+
   /** 关闭某个任务 tab；任务被删除且没有可切换的任务时用来清空窗口。 */
   const closeTask = (id: string): void => {
     const sessionId = ctx.sidebarRight.mounted.getSnapshot()
@@ -425,6 +453,7 @@ export function apply(ctx: ClientContext): void {
       onOpenPaper: openPaper,
       onOpenTask: (id: string, title: string) => openTask(id, title),
       onCloseTask: (id: string) => closeTask(id),
+      onNewTask: openNewTask,
       getPreviousTask: () => previousTask,
       currentSession: () => ctx.sidebarRight.mounted.getSnapshot(),
       onOpenLocal: openPdfPreview,

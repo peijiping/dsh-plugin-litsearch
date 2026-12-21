@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { SearchError } from '../../search/errors.js'
 import { inspectQuery, adaptQuery } from '../../search/query-adapter.js'
+import { searchConditionsFingerprint } from '../../search/plan.js'
 import { getSettings, MAX_LIMIT } from '../../search/config.js'
 import { PROVIDERS, resolveSources } from '../../search/providers/index.js'
 import type {
@@ -24,6 +25,12 @@ import { matchesLanguage } from './filter.js'
 
 export function digest(value: unknown): string {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex')
+}
+
+/** 当前实现是否支持该来源翻页（旧任务可能记录了过时的 firstPageOnly 能力）。 */
+export function providerPageable(source: SourceId): boolean {
+  const provider = PROVIDERS[source]
+  return provider.searchPage !== undefined && provider.firstPageOnly !== true
 }
 
 function makeRun(conditions: TaskConditions, query: QueryBlock, source: SourceId): SourceRun {
@@ -70,12 +77,19 @@ function makeRun(conditions: TaskConditions, query: QueryBlock, source: SourceId
     adaptedQuery,
     adaptation,
     pageSize,
-    capability:
-      PROVIDERS[source].searchPage && !PROVIDERS[source].firstPageOnly ? 'pageable' : 'firstPageOnly',
+    capability: providerPageable(source) ? 'pageable' : 'firstPageOnly',
     rankBasis: PROVIDERS[source].searchPage ? 'upstream' : 'providerOutput',
     progress: { lastCommittedPage: 0, next: null, stopReason: 'ready' },
     pages: [],
   }
+}
+
+/** 一个检索块实际适用的来源：块级范围与任务已选来源取交集。 */
+export function blockSources(q: Pick<QueryBlock, 'sources'>, conditions: TaskConditions): SourceId[] {
+  const taskSources = resolveSources(conditions.sources)
+  if (q.sources === undefined || q.sources.length === 0) return taskSources
+  const allowed = new Set(resolveSources(q.sources))
+  return taskSources.filter((source) => allowed.has(source))
 }
 
 export function newEvidence(conditions: TaskConditions): Evidence {
@@ -83,7 +97,7 @@ export function newEvidence(conditions: TaskConditions): Evidence {
   return {
     taskMaxPapers: conditions.collectionLimit ?? getSettings().taskMaxPapers,
     mergePolicyVersion: 1,
-    runs: queries.flatMap((q) => resolveSources(conditions.sources).map((s) => makeRun(conditions, q, s))),
+    runs: queries.flatMap((q) => blockSources(q, conditions).map((s) => makeRun(conditions, q, s))),
     groups: [],
     reviews: [],
     savedPaperIds: [],
@@ -93,7 +107,12 @@ export function newEvidence(conditions: TaskConditions): Evidence {
 
 export function sameConditions(round: SearchRound, task: SearchTask): boolean {
   const fingerprints = (runs: SourceRun[]) => runs.map((r) => r.conditionFingerprint).join(',')
-  return fingerprints(newEvidence(task.conditions).runs) === fingerprints(round.evidence?.runs ?? [])
+  if (fingerprints(newEvidence(task.conditions).runs) === fingerprints(round.evidence?.runs ?? [])) {
+    return true
+  }
+  // 兼容旧任务：适配器升级会让 adaptedQuery 变化，但检索条件本身未变时仍允许续取。
+  if (round.conditions === undefined) return false
+  return searchConditionsFingerprint(round.conditions) === searchConditionsFingerprint(task.conditions)
 }
 
 export function filterReasons(paper: Pick<PaperRecord, 'year' | 'openAccess' | 'type' | 'language'>, c: TaskConditions): string[] {
@@ -149,6 +168,23 @@ export function acceptPage(
   result: ProviderPage,
 ): void {
   const previous = run.pages.flatMap((p) => (p.committed ? [p.committed] : []))
+  // 旧轮次曾按 firstPageOnly 保存：重新请求首页只为换回分页游标，不重复计入结果。
+  if (run.capability === 'firstPageOnly' && previous.length > 0 && page.input === null) {
+    const anchor = run.pages.find((p) => p.committed === previous[0])
+    if (anchor?.committed) {
+      anchor.committed.next = result.next
+      anchor.attempts.push(attempt)
+      run.pages = run.pages.filter((p) => p !== page)
+      run.capability = 'pageable'
+      run.progress = {
+        lastCommittedPage: anchor.pageNo,
+        next: result.next,
+        stopReason: result.stopReason ?? (result.next ? 'ready' : 'exhausted'),
+      }
+      attempt.outcome = 'committed'
+      return
+    }
+  }
   // 游标偶尔变化但仍返回同一批记录，换序也不应重复计数。
   const identities = result.entries.map((entry) =>
     'record' in entry
@@ -198,6 +234,7 @@ export function acceptPage(
     ...(result.warnings?.length ? { warnings: result.warnings } : {}),
   }
   attempt.outcome = 'committed'
+  if (run.capability === 'firstPageOnly' && providerPageable(run.source)) run.capability = 'pageable'
   run.progress = {
     lastCommittedPage: page.pageNo,
     next,

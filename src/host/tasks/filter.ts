@@ -4,6 +4,7 @@
  * 任何新筛选条件都必须先加到这里，避免列表与统计出现两套过滤逻辑。
  */
 
+import { paperRelevance } from '../../search/relevance.js'
 import type {
   Paper,
   PdfStatus,
@@ -29,6 +30,8 @@ export interface PaperFilter {
   hasPdf?: boolean
   /** 只保留尚无可用全文（PDF 或 EPMC HTML）的论文。 */
   missingFullText?: boolean
+  /** 只保留非低相关论文（旧任务无相关性数据时不过滤）。 */
+  onlyRelevant?: boolean
   /** 只保留可获取全文（PDF 直链、已下载或仅 HTML）的论文，与 missingFullText 互补。 */
   hasFullText?: boolean
   /** 只保留有效全文状态恰为该值的论文（与覆盖率的 pdfStatusOf 同一口径）。 */
@@ -89,6 +92,10 @@ export function filterPapers(task: SearchTask, filter: PaperFilter = {}): Paper[
       if (base !== undefined && base.has(paper.paperId)) return false
     }
     if (filter.screening !== undefined && screeningOf(task, paper) !== filter.screening) return false
+    if (filter.onlyRelevant === true) {
+      const relevance = paperRelevance(task, paper)
+      if (relevance !== undefined && relevance.level === 'low') return false
+    }
     if (needle !== '') {
       const haystack = `${paper.title}\n${paper.abstract}`.toLowerCase()
       if (!haystack.includes(needle)) return false
@@ -198,5 +205,6 @@ export function filterKey(filter: PaperFilter): string {
     filter.author ?? '',
     filter.newOnly === true ? '1' : '',
     filter.supplementedOnly === true ? '1' : '',
+    filter.onlyRelevant === true ? '1' : '',
   ].join('|')
 }

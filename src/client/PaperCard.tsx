@@ -212,6 +212,18 @@ export function PaperCard({
           <span style={INFO_BADGE_STYLE}>{tpl(t('result.citedBy'), { n: paper.citedBy })}</span>
         )}
         {paper.openAccess && <span style={INFO_BADGE_STYLE}>{t('result.openAccess')}</span>}
+        {paper.relevance?.level === 'low' && (
+          <span
+            style={{ ...INFO_BADGE_STYLE, color: 'var(--ls-warn)' }}
+            title={
+              paper.relevance.matched.length > 0
+                ? tpl(t('result.relevance.matched'), { terms: paper.relevance.matched.join('、') })
+                : t('result.relevance.lowHint')
+            }
+          >
+            {t('result.relevance.low')}
+          </span>
+        )}
         <span
           style={{ ...INFO_BADGE_STYLE, color: PDF_COLOR[pdfStatus] }}
           title={state?.pdfError}

@@ -19,6 +19,11 @@ import { matchZoteroTarget } from './zotero/match.js'
 
 export interface ModelOperationDeps {
   translate?: TranslateFn
+  /** 方案生成（只生成不检索）；未注入时 literature_plan 报不可用。 */
+  generatePlan?: (
+    request: string,
+    opts?: { taskId?: string; signal?: AbortSignal },
+  ) => Promise<{ plan: import('../search/types.js').SearchPlan; model: { provider: string; model: string } }>
   attachments?: () => AttachmentStoreLike | undefined
   sessionFiles?: () => SessionFilesLike | undefined
   updateSettings?: (patch: Record<string, unknown>, reset: string[]) => Promise<void>

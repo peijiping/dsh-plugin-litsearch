@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 
 import { DEFAULT_TASK_MAX_ROUNDS } from '../../search/config.js'
 import { SearchError } from '../../search/errors.js'
+import { clonePlan, planFromConditions } from '../../search/plan.js'
 import type { Paper, SearchRound, SearchTask, TaskOrigin } from '../../search/types.js'
 import { readRoundSearchResults } from './paper-groups.js'
 import { activeRoundOf, cloneConditions, roundStats, startRound } from './rounds.js'
@@ -39,6 +40,10 @@ export function archiveRoundResults(task: SearchTask): void {
 export function createDraftRound(task: SearchTask, source: SearchRound, origin: TaskOrigin): void {
   archiveRoundResults(task)
   task.conditions = cloneConditions(source.conditions)
+  task.plan =
+    source.planSnapshot !== undefined
+      ? clonePlan(source.planSnapshot)
+      : planFromConditions(task.conditions, 'derived', { now: new Date() })
   task.status = 'draft'
   task.error = undefined
   task.progress = undefined
@@ -70,6 +75,10 @@ export function selectRoundResults(task: SearchTask, round: SearchRound): void {
   archiveRoundResults(task)
   task.activeRoundId = round.id
   task.conditions = cloneConditions(round.conditions)
+  task.plan =
+    round.planSnapshot !== undefined
+      ? clonePlan(round.planSnapshot)
+      : planFromConditions(task.conditions, 'derived', { now: new Date() })
   task.status = round.status ?? 'done'
   task.error = round.error
   task.progress = undefined

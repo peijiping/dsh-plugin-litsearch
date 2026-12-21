@@ -5,7 +5,7 @@
  * 无需密钥；带 `mailto` 可进入 polite pool。
  */
 
-import type { ProviderPage } from '../evidence.js'
+import type { ProviderPage, ResumePosition } from '../evidence.js'
 import { SearchError } from '../errors.js'
 import { limitedJson } from '../rate-limit.js'
 import {
@@ -68,20 +68,27 @@ export const crossref: Provider = {
   },
 
   async search(query, options): Promise<PaperRecord[]> {
-    const page = await searchPage(query, options)
+    const page = await searchPage(query, options, null)
     return page.entries.flatMap((entry) =>
       'record' in entry && (!options.openAccessOnly || entry.record.openAccess) ? [entry.record] : [],
     )
   },
-  firstPageOnly: true,
   searchPage,
 }
 
-async function searchPage(query: string, options: ProviderSearchOptions): Promise<ProviderPage> {
+async function searchPage(
+  query: string,
+  options: ProviderSearchOptions,
+  position: ResumePosition | null,
+): Promise<ProviderPage> {
+  if (position !== null && position.kind !== 'cursor')
+    throw new SearchError('bad_request', 'Crossref 页位置无效')
+  const cursor = position?.kind === 'cursor' ? position.value : '*'
   const params = new URLSearchParams({
     query,
     rows: String(options.limit),
     select: SELECT_FIELDS,
+    cursor,
   })
 
   const filters: string[] = []
@@ -107,12 +114,14 @@ async function searchPage(query: string, options: ProviderSearchOptions): Promis
     const record = mapItem(item)
     return record.title ? { record } : { sourceId: record.sourceId, reason: 'missingTitle' }
   })
+  const nextCursor = asString(message['next-cursor'])
+  const hasMore = message.items.length >= options.limit && nextCursor !== '' && nextCursor !== cursor
   return {
     entries,
     reportedTotal: asNumber(message['total-results']),
     returned: entries.length,
     normalized: entries.filter((e) => 'record' in e).length,
-    next: null,
+    next: hasMore ? { kind: 'cursor', value: nextCursor } : null,
   }
 }
 

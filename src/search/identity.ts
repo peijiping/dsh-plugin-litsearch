@@ -127,7 +127,20 @@ export function rrfScore(paper: Paper): number {
   return score
 }
 
+const RELEVANCE_RANK: Record<NonNullable<Paper['relevance']>['level'], number> = {
+  high: 3,
+  medium: 2,
+  low: 1,
+}
+
+/** 未评分（旧任务/手工补录）按 medium 处理，避免与低相关结果混排时反超。 */
+function relevanceRank(paper: Paper): number {
+  return paper.relevance === undefined ? 2 : RELEVANCE_RANK[paper.relevance.level]
+}
+
 export function comparePapers(a: Paper, b: Paper): number {
+  const relevance = relevanceRank(b) - relevanceRank(a)
+  if (relevance !== 0) return relevance
   const score = rrfScore(b) - rrfScore(a)
   if (score !== 0) return score
   const sources = b.hitSources.length - a.hitSources.length

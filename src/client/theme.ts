@@ -587,6 +587,7 @@ export const THEME_CSS = `
   overflow-wrap: anywhere;
 }
 .ls-search-status-copy strong { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; }
+.ls-search-status-note { flex-basis: 100%; color: var(--ls-warn); font-size: 11.5px; overflow-wrap: anywhere; }
 .ls-task-error { color: var(--ls-error); font-size: 12px; overflow-wrap: anywhere; }
 .ls-root.ls-search-details-modal {
   width: min(760px, calc(100vw - 32px));
@@ -1025,6 +1026,643 @@ export const THEME_CSS = `
 }
 
 ${WORKSPACE_TABS_CSS}
+
+/* ---- 新建 / 编辑检索方案页 ------------------------------------------------ */
+
+.ls-plan-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 2px;
+}
+.ls-plan-head { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.ls-plan-heading { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ls-plan-title { font-size: 18px; font-weight: 650; line-height: 1.35; letter-spacing: -0.01em; color: var(--ls-ink-1); }
+.ls-plan-sub { font-size: 12px; line-height: 1.5; color: var(--ls-ink-2); }
+.ls-plan-head-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+
+/* 按钮：显式描边与底色，避免宿主压平 button 样式后看不出可点击 */
+.ls-root .ls-plan-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--ls-line-strong);
+  background: var(--ls-surface);
+  color: var(--ls-ink-1);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.35;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: var(--ls-shadow-1);
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease,
+    box-shadow 0.15s ease, transform 0.08s ease;
+}
+.ls-root .ls-plan-btn:hover:not(:disabled) {
+  border-color: var(--ls-accent-line-strong);
+  background: var(--ls-surface-2);
+  color: var(--ls-ink-1);
+}
+.ls-root .ls-plan-btn:active:not(:disabled) { transform: translateY(1px); }
+.ls-root .ls-plan-btn:disabled { opacity: 0.5; cursor: not-allowed; box-shadow: none; }
+.ls-root .ls-plan-btn--sm { min-height: 28px; padding: 3px 9px; font-size: 12px; }
+.ls-root .ls-plan-btn--primary {
+  border-color: var(--ls-accent);
+  background: var(--ls-accent);
+  color: var(--ls-accent-on);
+  font-weight: 600;
+}
+.ls-root .ls-plan-btn--primary:hover:not(:disabled) {
+  border-color: var(--ls-accent-hover);
+  background: var(--ls-accent-hover);
+  color: var(--ls-accent-on);
+}
+.ls-root .ls-plan-btn--outline {
+  border-color: var(--ls-accent-line-strong);
+  background: var(--ls-surface);
+  color: var(--ls-accent-ink);
+  font-weight: 600;
+}
+.ls-root .ls-plan-btn--outline:hover:not(:disabled) {
+  border-color: var(--ls-accent);
+  background: var(--ls-accent-soft);
+  color: var(--ls-accent-ink);
+}
+.ls-root .ls-plan-btn--ghost {
+  border-color: var(--ls-line);
+  background: transparent;
+  color: var(--ls-ink-2);
+  box-shadow: none;
+}
+.ls-root .ls-plan-btn--ghost:hover:not(:disabled) {
+  border-color: var(--ls-line-strong);
+  background: var(--ls-surface-2);
+  color: var(--ls-ink-1);
+}
+.ls-root .ls-plan-btn--danger {
+  border-color: var(--ls-line);
+  background: transparent;
+  color: var(--ls-error);
+  box-shadow: none;
+}
+.ls-root .ls-plan-btn--danger:hover:not(:disabled) {
+  border-color: var(--ls-error);
+  background: var(--ls-error-soft);
+  color: var(--ls-error);
+}
+
+/* 手工模式提示条 */
+.ls-plan-modebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--ls-accent-line);
+  background: linear-gradient(180deg, var(--ls-accent-soft), var(--ls-surface) 180%);
+}
+.ls-plan-modebar-info { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+.ls-plan-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ls-accent); flex: 0 0 auto; }
+.ls-plan-modebar-label { font-size: 12px; font-weight: 600; color: var(--ls-accent-ink); }
+.ls-plan-modebar-note { font-size: 12px; color: var(--ls-ink-2); }
+
+/* 步骤条 */
+.ls-plan-stepper {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--ls-line);
+  border-radius: 10px;
+  background: var(--ls-surface-2);
+}
+.ls-root .ls-plan-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 4px 8px 4px 5px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ls-ink-2);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.3;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.ls-root .ls-plan-step:hover { background: var(--ls-surface); color: var(--ls-ink-1); }
+.ls-root .ls-plan-step[aria-current='step'] {
+  border-color: var(--ls-accent-line);
+  background: var(--ls-surface);
+  color: var(--ls-accent-ink);
+  font-weight: 600;
+  box-shadow: var(--ls-shadow-1);
+}
+.ls-plan-step-no {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  border: 1px solid var(--ls-line-strong);
+  background: var(--ls-surface);
+  color: var(--ls-ink-2);
+  font-size: 10.5px;
+  font-weight: 650;
+}
+.ls-plan-step[aria-current='step'] .ls-plan-step-no {
+  border-color: var(--ls-accent);
+  background: var(--ls-accent);
+  color: var(--ls-accent-on);
+}
+.ls-plan-step[data-done='true'] .ls-plan-step-no {
+  border-color: var(--ls-accent-line-strong);
+  background: var(--ls-accent-soft);
+  color: var(--ls-accent-ink);
+}
+
+/* 卡片与文字层级 */
+.ls-plan-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--ls-line);
+  background: var(--ls-surface);
+  box-shadow: var(--ls-shadow-1);
+}
+.ls-plan-section-title {
+  margin: 6px 0 0;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  color: var(--ls-ink-1);
+}
+.ls-plan-card > .ls-plan-section-title:first-child { margin-top: 0; }
+.ls-plan-section { display: flex; flex-direction: column; gap: 6px; }
+.ls-plan-spacer { flex: 1 1 auto; }
+.ls-plan-row > .ls-plan-input { flex: 1 1 140px; width: auto; min-width: 0; }
+.ls-plan-hint { margin: 0; font-size: 12px; line-height: 1.55; color: var(--ls-ink-2); }
+.ls-plan-hint--warn { color: var(--ls-warn); }
+.ls-plan-faint { margin: 0; font-size: 12px; line-height: 1.5; color: var(--ls-ink-3); padding: 2px 0; }
+.ls-plan-error {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--ls-error);
+  background: var(--ls-error-soft);
+  color: var(--ls-error);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.ls-plan-warn { margin: 0; font-size: 12px; line-height: 1.5; color: var(--ls-warn); }
+
+/* 入口 */
+.ls-plan-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 12px;
+  border: 1px solid var(--ls-accent-line);
+  background: linear-gradient(180deg, var(--ls-accent-soft), var(--ls-surface) 60%);
+  box-shadow: var(--ls-shadow-1);
+}
+.ls-plan-entry-title { font-size: 15px; font-weight: 650; color: var(--ls-ink-1); }
+.ls-plan-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  min-height: 92px !important;
+  padding: 9px 11px !important;
+  border-radius: 9px !important;
+  border: 1px solid var(--ls-line-strong);
+  background: var(--ls-surface);
+  color: var(--ls-ink-1);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.ls-plan-textarea--sm { min-height: 64px !important; }
+.ls-plan-textarea:focus { border-color: var(--ls-accent-line-strong); }
+.ls-plan-entry-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+.ls-plan-entry-note { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ls-ink-2); }
+
+/* 入口下方的历史任务列表 */
+.ls-plan-history {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 140px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--ls-line);
+  background: var(--ls-surface);
+  box-shadow: var(--ls-shadow-1);
+}
+.ls-plan-history .ls-task-list-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1 1 0;
+  min-height: 0;
+}
+.ls-plan-history-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ls-plan-history-head .ls-plan-section-title { margin: 0; font-size: 13px; }
+.ls-plan-history-count { font-size: 12px; color: var(--ls-ink-3); font-variant-numeric: tabular-nums; }
+.ls-plan-history-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; padding-right: 2px; }
+.ls-task-list-footer { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--ls-line); }
+
+/* 输入与行内操作 */
+.ls-plan-input {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 34px !important;
+  padding: 6px 10px !important;
+  border-radius: 8px !important;
+  border: 1px solid var(--ls-line-strong);
+  background: var(--ls-surface);
+  color: var(--ls-ink-1);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.ls-plan-input:focus { border-color: var(--ls-accent-line-strong); }
+.ls-plan-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.ls-plan-row--grow > * { flex: 1 1 160px; min-width: 0; }
+.ls-plan-row-actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+
+/* 步骤 1：需求拆解 */
+.ls-plan-request {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--ls-line);
+  background: var(--ls-surface-2);
+}
+.ls-plan-request-text { flex: 1; min-width: 0; font-size: 13px; line-height: 1.6; color: var(--ls-ink-1); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ls-plan-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--ls-line);
+  background: var(--ls-surface);
+}
+.ls-plan-item + .ls-plan-item { margin-top: 6px; }
+.ls-plan-item-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.ls-plan-item-value { font-size: 13px; line-height: 1.55; color: var(--ls-ink-1); overflow-wrap: anywhere; }
+.ls-plan-item-actions { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+.ls-plan-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--ls-line);
+  background: var(--ls-surface-2);
+  color: var(--ls-ink-2);
+  font-size: 10.5px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.ls-plan-badge--accent { border-color: var(--ls-accent-line); background: var(--ls-accent-soft); color: var(--ls-accent-ink); }
+.ls-plan-badge--warn { border-color: var(--ls-warn); background: var(--ls-warn-soft); color: var(--ls-warn); }
+.ls-plan-badge--ok { border-color: var(--ls-line); background: var(--ls-surface-2); color: var(--ls-ink-2); }
+.ls-plan-origin { font-size: 10.5px; color: var(--ls-accent-ink); }
+.ls-plan-add {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px dashed var(--ls-line-strong);
+  background: transparent;
+  color: var(--ls-accent-ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.ls-root .ls-plan-add:hover { border-color: var(--ls-accent-line-strong); background: var(--ls-accent-soft); }
+.ls-plan-removed { display: flex; align-items: center; gap: 6px; padding: 4px 0; }
+.ls-plan-removed-text { flex: 1; min-width: 0; font-size: 12px; color: var(--ls-ink-2); text-decoration: line-through; overflow-wrap: anywhere; }
+.ls-plan-question {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--ls-line);
+  background: var(--ls-surface-2);
+}
+.ls-plan-question + .ls-plan-question { margin-top: 6px; }
+
+/* 选项芯片（词条 / 策略 / 来源范围） */
+.ls-plan-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ls-root .ls-plan-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 26px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--ls-line-strong);
+  background: var(--ls-surface);
+  color: var(--ls-ink-2);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+.ls-root .ls-plan-chip:hover { border-color: var(--ls-accent-line-strong); color: var(--ls-ink-1); }
+.ls-root .ls-plan-chip[aria-pressed='true'] {
+  border-color: var(--ls-accent-line-strong);
+  background: var(--ls-accent-soft);
+  color: var(--ls-accent-ink);
+  font-weight: 600;
+}
+.ls-plan-term { display: inline-flex; align-items: center; gap: 2px; }
+.ls-root .ls-plan-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ls-ink-3);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+.ls-root .ls-plan-x:hover { border-color: var(--ls-line-strong); background: var(--ls-surface-2); color: var(--ls-ink-1); }
+
+/* 步骤 2：概念与词表 */
+.ls-plan-concept {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-radius: 10px;
+  border: 1px solid var(--ls-line);
+  background: var(--ls-surface);
+  overflow: hidden;
+}
+.ls-plan-concept-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--ls-line);
+  background: var(--ls-surface-2);
+}
+.ls-plan-concept-body { display: flex; flex-direction: column; gap: 8px; padding: 10px; }
+.ls-plan-concept-name { font-size: 13px; font-weight: 650; color: var(--ls-ink-1); }
+.ls-plan-expr {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 9px;
+  border: 1px solid var(--ls-line);
+  background: var(--ls-surface-2);
+}
+.ls-plan-expr-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ls-plan-code {
+  display: block;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--ls-line);
+  background: var(--ls-surface);
+  color: var(--ls-ink-1);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-x: auto;
+}
+.ls-plan-conflict {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--ls-warn);
+  background: var(--ls-warn-soft);
+}
+
+/* 步骤 3：策略、数据源、检索块与预览 */
+.ls-plan-strategy-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.ls-root .ls-plan-strategy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--ls-line);
+  background: var(--ls-surface);
+  color: var(--ls-ink-1);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+.ls-root .ls-plan-strategy:hover { border-color: var(--ls-accent-line-strong); }
+.ls-root .ls-plan-strategy[aria-pressed='true'] {
+  border-color: var(--ls-accent-line-strong);
+  background: var(--ls-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--ls-accent-line);
+}
+.ls-plan-strategy-name { font-size: 12.5px; font-weight: 650; }
+.ls-plan-strategy-desc { font-size: 11px; line-height: 1.45; color: var(--ls-ink-2); }
+.ls-plan-section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.ls-plan-section-head .ls-plan-section-title { margin: 0; }
+.ls-plan-sources { display: flex; flex-direction: column; gap: 6px; }
+.ls-root .ls-plan-source {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--ls-line);
+  background: var(--ls-surface);
+  color: var(--ls-ink-1);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.ls-root .ls-plan-source:hover { border-color: var(--ls-accent-line-strong); background: var(--ls-surface-2); }
+.ls-root .ls-plan-source[aria-pressed='true'] {
+  border-color: var(--ls-accent);
+  background: var(--ls-accent-soft);
+}
+.ls-plan-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  flex: 0 0 auto;
+  margin-top: 1px;
+  border-radius: 5px;
+  border: 1px solid var(--ls-line-strong);
+  background: var(--ls-surface);
+  color: transparent;
+  font-size: 11px;
+  font-weight: 700;
+}
+.ls-plan-source[aria-pressed='true'] .ls-plan-check {
+  border-color: var(--ls-accent);
+  background: var(--ls-accent);
+  color: var(--ls-accent-on);
+}
+.ls-plan-source-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
+.ls-plan-source-name { font-size: 13px; font-weight: 650; color: var(--ls-ink-1); }
+.ls-plan-caps { display: flex; flex-wrap: wrap; gap: 4px; }
+.ls-plan-cap {
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--ls-line);
+  background: var(--ls-surface-2);
+  color: var(--ls-ink-2);
+  font-size: 10.5px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.ls-plan-source[aria-pressed='true'] .ls-plan-cap { background: var(--ls-surface); }
+.ls-plan-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px;
+  border-radius: 10px;
+  border: 1px solid var(--ls-line);
+  background: var(--ls-surface);
+}
+.ls-plan-block[data-disabled='true'] { opacity: 0.68; }
+.ls-plan-block-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.ls-plan-block-name { font-size: 13px; font-weight: 650; color: var(--ls-ink-1); }
+.ls-plan-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--ls-line);
+  background: var(--ls-surface-2);
+}
+.ls-plan-preview-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.ls-plan-preview-source { font-size: 12px; font-weight: 650; color: var(--ls-ink-1); }
+.ls-plan-issues { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 2px; }
+.ls-plan-issues li { font-size: 11.5px; line-height: 1.5; color: var(--ls-warn); }
+
+/* 步骤 4：确认 */
+.ls-plan-summary-row {
+  display: flex;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--ls-line);
+}
+.ls-plan-summary-row:last-of-type { border-bottom: none; }
+.ls-plan-summary-label { width: 82px; flex: 0 0 auto; font-size: 12px; color: var(--ls-ink-2); }
+.ls-plan-summary-value { flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.55; color: var(--ls-ink-1); overflow-wrap: anywhere; }
+.ls-plan-summary-exprs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 9px;
+  border: 1px solid var(--ls-line);
+  background: var(--ls-surface-2);
+}
+.ls-plan-summary-block { display: flex; flex-direction: column; gap: 4px; }
+
+/* 底部操作条 */
+.ls-plan-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--ls-line);
+  background: var(--ls-surface);
+  box-shadow: var(--ls-shadow-2);
+}
+.ls-plan-footer-group { display: flex; align-items: center;
+  flex-wrap: wrap; gap: 6px; }
+.ls-plan-footer-group--end { margin-left: auto; }
+
+/* 保存成功态 */
+.ls-plan-saved {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 26px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--ls-line);
+  background: var(--ls-surface);
+  box-shadow: var(--ls-shadow-1);
+  text-align: center;
+}
+.ls-plan-saved-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--ls-success-soft);
+  border: 1px solid var(--ls-success);
+  color: var(--ls-success);
+  font-size: 18px;
+  font-weight: 700;
+}
+.ls-plan-saved-title { font-size: 15px; font-weight: 650; color: var(--ls-ink-1); }
+.ls-plan-saved-name { font-size: 12.5px; color: var(--ls-ink-2); overflow-wrap: anywhere; }
+
+@container (max-width: 360px) {
+  .ls-plan-strategy-grid { grid-template-columns: minmax(0, 1fr); }
+  .ls-plan-card, .ls-plan-entry { padding: 12px; }
+  .ls-plan-summary-label { width: 70px; }
+}
 
 `
 

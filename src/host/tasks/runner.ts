@@ -1,11 +1,13 @@
 import { DEFAULT_TASK_MAX_ROUNDS } from '../../search/config.js'
 import { SearchError } from '../../search/errors.js'
+import { getSettings } from '../../search/config.js'
+import { clonePlan } from '../../search/plan.js'
 import { cooldownUntil } from '../../search/health.js'
 import { SourceSkipped } from '../../search/rate-limit.js'
 import { requestTrace } from '../../search/request-trace.js'
 import type { Attempt, ProviderPage, SourceRun } from '../../search/evidence.js'
 import type { SearchRound, SearchTask, TaskOrigin, TaskStatus } from '../../search/types.js'
-import { acceptPage, fetchPage, newEvidence, sameConditions } from './page-evidence.js'
+import { acceptPage, fetchPage, newEvidence, providerPageable, sameConditions } from './page-evidence.js'
 import { rebuildRound } from './paper-groups.js'
 import { archiveRoundResults } from './round-results.js'
 import { activeRoundOf, cloneConditions, finishRound, startRound } from './rounds.js'
@@ -123,13 +125,21 @@ export class TaskRunner {
           round.skippedSources = undefined
           round.failedSourceList = undefined
           round.skippedSourceList = undefined
+          if (draft.plan !== undefined) round.planSnapshot = clonePlan(draft.plan)
         } else {
           archiveRoundResults(draft)
           round = startRound(draft, origin, DEFAULT_TASK_MAX_ROUNDS)
         }
         round.evidence = newEvidence(round.conditions)
-        const queries = round.conditions.queries.filter((q) => q.enabled && q.text.trim())
-        const sources = [...new Set(round.evidence.runs.map((r) => r.source))]
+        const runs = round.evidence.runs
+        const queries = round.conditions.queries
+          .filter((q) => q.enabled && q.text.trim())
+          .map((q) => ({
+            name: q.name,
+            text: q.text,
+            sources: runs.filter((run) => run.queryId === q.id).map((run) => run.source),
+          }))
+        const sources = [...new Set(runs.map((r) => r.source))]
         draft.steps = buildSteps(queries, sources)
         // 删除已淘汰轮次独占的题录快照。
         const retained = new Set(
@@ -151,7 +161,8 @@ export class TaskRunner {
       }
       if (!round?.evidence) throw new SearchError('conflict', '缺少本轮执行明细')
       if (resumeAll) {
-        round.evidence.taskMaxPapers = task.conditions.collectionLimit ?? round.evidence.taskMaxPapers
+        round.evidence.taskMaxPapers =
+          task.conditions.collectionLimit ?? getSettings().taskMaxPapers
         round.conditions.collectionLimit = task.conditions.collectionLimit
         round.conditions.pageBudget = task.conditions.pageBudget
         for (const run of round.evidence.runs) {
@@ -176,6 +187,12 @@ export class TaskRunner {
       if (!continuous) return true
       if (current().evidence!.counts.savedFromSearch >= current().evidence!.taskMaxPapers) return false
       if (run.progress.retryAfter && Date.parse(run.progress.retryAfter) > Date.now()) return false
+      if (
+        run.progress.stopReason === 'firstPageOnly' &&
+        run.capability === 'firstPageOnly' &&
+        providerPageable(run.source) &&
+        run.pages.some((p) => p.committed)
+      ) return true
       return run.progress.stopReason === 'ready' ||
         (pass === 0 && ['error', 'timeout', 'canceled', 'rateLimited', 'pageBudget'].includes(run.progress.stopReason))
     }

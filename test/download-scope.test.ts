@@ -1,20 +1,32 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { registerHooks } from 'node:module'
 
 import type { Paper, PaperState, SearchTask, ViewSnapshot } from '../src/search/types.ts'
-import { filterPapers } from '../src/host/tasks/filter.ts'
 import type {
   DownloadScopeResult,
   ResolveDownloadOptions,
 } from '../src/host/tasks/download.ts'
-import {
+
+const sourceRoot = new URL('../src/', import.meta.url).href
+const hook = registerHooks({
+  resolve(specifier, context, next) {
+    if (context.parentURL?.startsWith(sourceRoot) && specifier.startsWith('.') && specifier.endsWith('.js')) {
+      return next(specifier.slice(0, -3) + '.ts', context)
+    }
+    return next(specifier, context)
+  },
+})
+const { filterPapers } = await import('../src/host/tasks/filter.ts')
+const {
   buildScopeLabel,
   describePages,
   mergeDownloadFilter,
   resolveDownloadScope,
   resolvePageWindow,
   toPaperFilter,
-} from '../src/host/tasks/download.ts'
+} = await import('../src/host/tasks/download.ts')
+hook.deregister()
 
 /** 与工具层一致：先由 filterPapers 算出命中集合，再交给范围解析。 */
 function resolve(

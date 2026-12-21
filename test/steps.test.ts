@@ -39,6 +39,23 @@ test('buildSteps 空源时只剩分组与去重', () => {
   assert.deepEqual(steps.map((step) => step.id), ['q1', 'dedup'])
 })
 
+test('buildSteps 按块级来源展开步骤，分母与运行项一致', () => {
+  const steps = buildSteps(
+    [
+      { name: '主式', text: 'a', sources: ['pubmed'] },
+      { name: '补式', text: 'b', sources: ['europepmc', 'openalex'] },
+    ],
+    ['pubmed', 'europepmc', 'openalex'],
+  )
+  assert.deepEqual(
+    steps.map((step) => step.id),
+    ['q1', 'q1:pubmed', 'q2', 'q2:europepmc', 'q2:openalex', 'dedup'],
+  )
+  // 未指定块级来源时回落到全局来源
+  const fallback = buildSteps([{ name: 'x', text: 'x' }], ['pubmed', 'crossref'])
+  assert.deepEqual(fallback.map((step) => step.id), ['q1', 'q1:pubmed', 'q1:crossref', 'dedup'])
+})
+
 test('finalizeSteps 取消时把所有未完步骤标为 skipped', () => {
   const steps = buildSteps([QUERIES[0]], ['pubmed', 'openalex'])
   steps[0].status = 'done'

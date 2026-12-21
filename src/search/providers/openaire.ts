@@ -8,9 +8,10 @@
  * `oa-lookup` 里走 v3 的 `pid=` 参数（v4 的 `pid=` 会被忽略，返回全库）。
  */
 
+import { SearchError } from '../errors.js'
 import { asArray, asRecord, asString, doiUrl, normalizeDoi, stripTags } from '../normalize.js'
 import { limitedJson } from '../rate-limit.js'
-import type { OaLocation, PaperRecord, Provider } from '../types.js'
+import type { OaLocation, PaperRecord, Provider, ProviderSearchOptions } from '../types.js'
 
 const ENDPOINT = 'https://api.openaire.eu/graph/v4/research-products'
 
@@ -44,38 +45,61 @@ export const openaire: Provider = {
   },
 
   async search(query, options): Promise<PaperRecord[]> {
-    const params = new URLSearchParams({
-      search: query,
-      filter: 'type:publication',
-      // 专利记录会被过滤掉，但仍按 25 条封顶以控制响应体与耗时。
-      page_size: String(Math.max(1, Math.min(options.limit, REQUEST_SIZE_CAP))),
-      select: SELECT_FIELDS,
-    })
-    if (options.contactEmail !== '') params.set('mailto', options.contactEmail)
-
-    const payload = await limitedJson('openaire', `${ENDPOINT}?${params.toString()}`, {
-      timeoutMs: Math.max(options.timeoutMs, TIMEOUT_FLOOR_MS),
-      signal: options.signal,
-      bypassCooldown: options.bypassCooldown === true,
-      headers: {
-        accept: 'application/json',
-        ...(options.contactEmail === ''
-          ? {}
-          : {
-              'user-agent': `dsh-plugin-litsearch/0.1.0 (mailto:${options.contactEmail})`,
-            }),
-      },
-    })
-
-    const papers = asArray(asRecord(payload)['results'])
-      .filter((raw) => !isPatentRecord(raw))
-      .map(mapResult)
-      .filter((paper) => paper.title !== '')
-    const kept = options.openAccessOnly
-      ? papers.filter((paper) => paper.openAccess)
-      : papers
-    return kept.slice(0, options.limit)
+    try {
+      return await requestSearch(query, options)
+    } catch (error) {
+      // 上游对逻辑运算符数量有硬上限（超过 4 个直接 400）；自动降级为纯关键词重试一次。
+      if (error instanceof SearchError && error.status === 400) {
+        const fallback = fallbackKeywords(query)
+        if (fallback !== '' && fallback !== query) return requestSearch(fallback, options)
+      }
+      throw error
+    }
   },
+}
+
+function fallbackKeywords(query: string): string {
+  return query
+    .replace(/[()"]/gu, ' ')
+    .replace(/\b(?:AND|OR|NOT|ANDNOT)\b/giu, ' ')
+    .split(/\s+/u)
+    .filter((token) => token !== '')
+    .slice(0, 4)
+    .join(' ')
+}
+
+async function requestSearch(query: string, options: ProviderSearchOptions): Promise<PaperRecord[]> {
+  const params = new URLSearchParams({
+    search: query,
+    filter: 'type:publication',
+    // 专利记录会被过滤掉，但仍按 25 条封顶以控制响应体与耗时。
+    page_size: String(Math.max(1, Math.min(options.limit, REQUEST_SIZE_CAP))),
+    select: SELECT_FIELDS,
+  })
+  if (options.contactEmail !== '') params.set('mailto', options.contactEmail)
+
+  const payload = await limitedJson('openaire', `${ENDPOINT}?${params.toString()}`, {
+    timeoutMs: Math.max(options.timeoutMs, TIMEOUT_FLOOR_MS),
+    signal: options.signal,
+    bypassCooldown: options.bypassCooldown === true,
+    headers: {
+      accept: 'application/json',
+      ...(options.contactEmail === ''
+        ? {}
+        : {
+            'user-agent': `dsh-plugin-litsearch/0.1.0 (mailto:${options.contactEmail})`,
+          }),
+    },
+  })
+
+  const papers = asArray(asRecord(payload)['results'])
+    .filter((raw) => !isPatentRecord(raw))
+    .map(mapResult)
+    .filter((paper) => paper.title !== '')
+  const kept = options.openAccessOnly
+    ? papers.filter((paper) => paper.openAccess)
+    : papers
+  return kept.slice(0, options.limit)
 }
 
 /** OpenAIRE 把专利也归在 `type: publication` 下，全部实例都是专利时直接丢弃。 */

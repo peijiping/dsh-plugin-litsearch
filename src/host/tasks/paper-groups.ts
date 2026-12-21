@@ -7,8 +7,9 @@ import {
   PAPER_ID_FIELDS,
   type RankedHit,
 } from '../../search/identity.js'
+import { computeRelevance } from '../../search/relevance.js'
 import type { MatchEvidence, PaperGroup, Review } from '../../search/evidence.js'
-import type { Paper, PaperRecord, SearchRound, SearchTask, SourceStatus } from '../../search/types.js'
+import type { ConceptGroup, Paper, PaperRecord, SearchRound, SearchTask, SourceStatus } from '../../search/types.js'
 import { applySupplements } from './supplements.js'
 import { inheritTranslation } from './translations.js'
 import { digest, filterReasons } from './page-evidence.js'
@@ -132,6 +133,7 @@ function paperFromMembers(
   hitsByRecord: ReadonlyMap<string, RankedHit[]>,
   paperId: string,
   members: readonly string[],
+  concepts: readonly ConceptGroup[],
 ): Paper {
   const runs = round.evidence!.runs
   const runIndex = (hit: RankedHit) =>
@@ -139,17 +141,24 @@ function paperFromMembers(
   const hits = members
     .flatMap((id) => hitsByRecord.get(id)!)
     .sort((a, b) => runIndex(a) - runIndex(b) || a.rank - b.rank)
-  return buildPaper(paperId, hits)
+  const paper = buildPaper(paperId, hits)
+  const relevance = computeRelevance(paper, concepts)
+  if (relevance !== undefined) paper.relevance = relevance
+  return paper
 }
 
 /** 按已保存的成员分组与顺序还原题录，避免重新去重改写旧轮次的身份。 */
 export function readRoundSearchResults(task: SearchTask, round: SearchRound) {
   const { hitsByRecord, sources, perQuery } = collectRoundHits(task, round)
   const saved = new Set(round.evidence?.savedPaperIds)
+  const concepts = (round.planSnapshot ?? task.plan)?.concepts ?? []
   const papers = new Map<string, Paper>()
   for (const group of round.evidence?.groups ?? []) {
     if (saved.has(group.paperId) && group.members.length > 0 && group.members.every((id) => hitsByRecord.has(id))) {
-      papers.set(group.paperId, paperFromMembers(round, hitsByRecord, group.paperId, group.members))
+      papers.set(
+        group.paperId,
+        paperFromMembers(round, hitsByRecord, group.paperId, group.members, concepts),
+      )
     }
   }
   return { papers, sources, perQuery }
@@ -306,6 +315,7 @@ export function rebuildRound(task: SearchTask, round: SearchRound, supplements?:
   const paperGroups = new Map<string, PaperGroup>()
   const papers: Paper[] = []
   const possibleAliases = new Map<string, Set<string>>()
+  const concepts = (round.planSnapshot ?? task.plan)?.concepts ?? []
   partitions.forEach((members, index) => {
     const key = baseKeys[index]
     const candidate = candidateIds[index]
@@ -318,7 +328,7 @@ export function rebuildRound(task: SearchTask, round: SearchRound, supplements?:
         : makePaperId(key + ':' + nativeId(record) + ':' + JSON.stringify(record.ids)))
     if (!owner && assigned.has(paperId)) paperId = makePaperId(paperId + ':' + members[0])
     assigned.add(paperId)
-    const paper = paperFromMembers(round, hitsByRecord, paperId, members)
+    const paper = paperFromMembers(round, hitsByRecord, paperId, members, concepts)
     papers.push(paper)
     paperGroups.set(paperId, { paperId, members, matches: [], disposition: 'saved', reasons: [] })
     for (const oldId of legacyIds.get(index) ?? []) {

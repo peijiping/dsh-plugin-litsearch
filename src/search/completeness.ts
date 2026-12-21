@@ -12,6 +12,8 @@ export interface RunCompleteness {
   filtered: number
   pages: number
   stopReason: SourceRun['progress']['stopReason']
+  capability: SourceRun['capability']
+  retryAfter?: string
   complete: boolean
   warnings: string[]
 }
@@ -47,7 +49,8 @@ export function summarizeSearch(evidence?: Evidence): SearchCompleteness {
       kept: hits.filter((h) => h.status === 'kept').length,
       invalid: hits.filter((h) => h.status === 'invalid').length,
       filtered: hits.filter((h) => h.status === 'filtered').length,
-      pages: pages.length, stopReason: run.progress.stopReason,
+      pages: pages.length, stopReason: run.progress.stopReason, capability: run.capability,
+      ...(run.progress.retryAfter === undefined ? {} : { retryAfter: run.progress.retryAfter }),
       complete: run.progress.stopReason === 'exhausted' && pages.length > 0 && warnings.length === 0 && hits.every((h) => h.status !== 'invalid') &&
         (total === null || accounted >= total),
       warnings,

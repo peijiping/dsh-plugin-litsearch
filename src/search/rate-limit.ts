@@ -57,6 +57,8 @@ const BASE_INTERVALS: Record<SourceId, number> = {
 const COOLDOWN_FALLBACK_MS = 10_000
 /** 单次请求愿意为遵守冷却等待的上限；超过则优雅跳过。 */
 const MAX_COOLDOWN_WAIT_MS = 20_000
+/** 429 上游给的 Retry-After 上限：过长的冷却等于整天废掉该源。 */
+const MAX_RETRY_AFTER_MS = 10 * 60_000
 /** 429 / 临时故障的退避与重试次数。 */
 const TRANSIENT_RETRY_MS = 1_000
 const MAX_RETRIES = 1
@@ -191,8 +193,8 @@ async function runLimited<T>(
         if (request.signal?.aborted === true) throw error
 
         if (isRateLimited(error)) {
-          // 上游给了 Retry-After 就完全按它来；没给才用本地兜底。
-          const cooldown = error.retryAfterMs ?? COOLDOWN_FALLBACK_MS
+          // 上游给了 Retry-After 就按它来，但过长的冷却截断到上限；没给才用本地兜底。
+          const cooldown = Math.min(error.retryAfterMs ?? COOLDOWN_FALLBACK_MS, MAX_RETRY_AFTER_MS)
           recordSourceCooldown(source, Date.now() + cooldown, errorMessage(error))
           boostInterval(state)
           if (bypass) throw error

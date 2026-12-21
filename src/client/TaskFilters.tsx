@@ -258,6 +258,9 @@ function collectActiveFilters(
   if (value.newOnly === true) {
     add('newOnly', t('filter.newChip'), { newOnly: undefined })
   }
+  if (value.onlyRelevant === true) {
+    add('onlyRelevant', t('filter.onlyRelevant'), { onlyRelevant: undefined })
+  }
   return list
 }
 
@@ -403,6 +406,11 @@ export function TaskFilters({
                 checked={value.supplementedOnly === true}
                 label={t('filter.supplementedOnly')}
                 onChange={(next) => patch({ supplementedOnly: next ? true : undefined })}
+              />
+              <CheckChip
+                checked={value.onlyRelevant === true}
+                label={t('filter.onlyRelevant')}
+                onChange={(next) => patch({ onlyRelevant: next ? true : undefined })}
               />
             </div>
           </div>

@@ -13,8 +13,17 @@ import { saveTranslation } from './translations.js'
 import { mkdir, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 
-import { MAX_LIMIT, getSettings } from '../../search/config.js'
+import { DEFAULT_TASK_MAX_ROUNDS, MAX_LIMIT, getSettings } from '../../search/config.js'
+import {
+  clonePlan,
+  normalizePlan,
+  planFromConditions,
+  planToConditions,
+  PlanValidationError,
+  searchConditionsFingerprint,
+} from '../../search/plan.js'
 import { makePaperId } from '../../search/identity.js'
+import { relevanceFromPlan } from '../../search/relevance.js'
 import { lookupPaper, matchesIdentifier, parseIdentifier } from '../../search/lookup.js'
 import { SearchError } from '../../search/errors.js'
 import type { ReportNotes, SubmissionMaterialRole } from '../../search/submission.js'
@@ -50,6 +59,7 @@ import type {
   ResultsPage,
   RisImportMetadata,
   RisImportReport,
+  SearchPlan,
   SearchRound,
   SearchTask,
   SortMode,
@@ -100,10 +110,10 @@ import { filterPapers, sortPapers, type PaperFilter } from './filter.js'
 import type { Review, RoundReport } from '../../search/evidence.js'
 import { digest, sameConditions } from './page-evidence.js'
 import { rebuildRound, resolvePaperId } from './paper-groups.js'
-import { createDraftRound, savedRoundPapers, selectRoundResults } from './round-results.js'
+import { archiveRoundResults, createDraftRound, savedRoundPapers, selectRoundResults } from './round-results.js'
 import { applyRisImports, planRisImport, risBatchSummary, sameRisIdentity } from './ris-imports.js'
 import { parseRis } from './ris-parser.js'
-import { activeRoundOf, cloneConditions, finishRound, hasRoundResults } from './rounds.js'
+import { activeRoundOf, cloneConditions, finishRound, hasRoundResults, roundStats, startRound } from './rounds.js'
 import { TaskRunner, type PageTarget } from './runner.js'
 import { computeStats } from './stats.js'
 import { applyAnnotations, countScreening, emptyState, normalizeGroups } from './states.js'
@@ -176,6 +186,8 @@ export interface QueryInput {
   name?: string
   text: string
   perSource?: QueryBlock['perSource']
+  /** 块级来源范围；缺省跟随任务已选来源。 */
+  sources?: SourceId[]
   enabled?: boolean
 }
 
@@ -196,6 +208,29 @@ export interface CreateTaskInput extends ResearchOptions {
   /** 发起方所在会话的工作目录；下载默认落在这里。 */
   workspace?: string
   runNow?: boolean
+  /** 标准检索方案；提供时由方案映射检索条件（统一新建入口）。 */
+  plan?: unknown
+  /** 无 plan 时把既有条件包装成的方案来源（缺省 manual）。 */
+  planMode?: 'manual' | 'derived'
+}
+
+export type CreateFromPlanInput = {
+  plan: unknown
+  title?: string
+  runNow: boolean
+  origin: TaskOrigin
+  workspace?: string
+} & (
+  | { target: { kind: 'newTask' } }
+  | { target: { kind: 'roundDraft'; taskId: string; baseRev: number } }
+)
+
+export interface SavePlanDraftOptions {
+  rev: number
+  title?: string
+  runNow?: boolean
+  origin?: TaskOrigin
+  workspace?: string
 }
 
 export interface TaskPatch {
@@ -382,6 +417,7 @@ export class TaskService {
       settings: {
         defaultSources: [...settings.defaultSources],
         defaultPageSize: settings.defaultPageSize,
+        taskMaxPapers: settings.taskMaxPapers,
         defaultSort: settings.defaultSort,
         defaultLanguage: settings.defaultLanguage,
         autoOpenTaskTab: settings.autoOpenTaskTab,
@@ -758,17 +794,208 @@ export class TaskService {
 
   async create(input: CreateTaskInput): Promise<SearchTask> {
     await this.ready
+    if (input.plan !== undefined) {
+      return await this.createFromPlan({
+        plan: input.plan,
+        ...(input.title === undefined ? {} : { title: input.title }),
+        target: { kind: 'newTask' },
+        runNow: input.runNow !== false,
+        origin: input.origin,
+        ...(input.workspace === undefined ? {} : { workspace: input.workspace }),
+      })
+    }
     const settings = getSettings()
     const conditions = this.readConditions(input, settings)
     const title = readTitle(input.title, conditions)
+    const mode = input.fromTaskId !== undefined ? 'derived' : (input.planMode ?? 'manual')
+    const plan = this.ensurePlanForNewTask(conditions, mode)
+    const task = await this.insertNewTask({
+      conditions,
+      plan,
+      title,
+      origin: input.origin,
+      ...(input.fromTaskId === undefined ? {} : { fromTaskId: input.fromTaskId }),
+      ...(input.workspace === undefined ? {} : { workspace: input.workspace }),
+    })
+
+    if (input.runNow !== false) {
+      void this.begin(task, 'new').catch((error: unknown) => {
+        console.warn('[dsh-plugin-litsearch] 任务执行失败：', error)
+      })
+    }
+    return task
+  }
+
+  /** 所有内部新建路径都把既有条件包装成标准方案，保证新任务必带 plan。 */
+  ensurePlanForNewTask(conditions: TaskConditions, mode: 'manual' | 'derived' = 'manual'): SearchPlan {
+    return planFromConditions(conditions, mode, { now: new Date() })
+  }
+
+  /** 统一创建入口：由方案生成条件、写入任务（或当前任务新轮草稿），再按需显式执行。 */
+  async createFromPlan(input: CreateFromPlanInput): Promise<SearchTask> {
+    await this.ready
+    const plan = this.readPlan(input.plan)
+    const conditions = this.conditionsForPlan(plan)
+    if (input.target.kind === 'newTask') {
+      const title = readTitle(input.title ?? plan.title, conditions)
+      const task = await this.insertNewTask({
+        conditions,
+        plan,
+        title,
+        origin: input.origin,
+        ...(input.workspace === undefined ? {} : { workspace: input.workspace }),
+      })
+      if (input.runNow) {
+        void this.begin(task, 'new').catch((error: unknown) => {
+          console.warn('[dsh-plugin-litsearch] 任务执行失败：', error)
+        })
+      }
+      return task
+    }
+    return await this.savePlanDraft(input.target.taskId, plan, {
+      rev: input.target.baseRev,
+      ...(input.title === undefined ? {} : { title: input.title }),
+      runNow: input.runNow,
+      origin: input.origin,
+      ...(input.workspace === undefined ? {} : { workspace: input.workspace }),
+    })
+  }
+
+  /**
+   * 把方案保存为当前任务的新轮草稿（旧轮结果保留可切换）。
+   * 默认零检索请求；只有显式 `runNow: true` 才启动执行。
+   */
+  async savePlanDraft(
+    taskId: string,
+    planInput: unknown,
+    opts: SavePlanDraftOptions,
+  ): Promise<SearchTask> {
+    const task = await this.get(taskId)
+    if (this.isRunning(taskId)) {
+      throw new SearchError('conflict', '任务正在运行，请等待完成或先取消')
+    }
+    if (opts.rev !== task.rev) {
+      throw new SearchError('conflict', `任务已被更新（当前 rev=${task.rev}），请刷新后重试`)
+    }
+    const plan = this.readPlan(planInput)
+    const conditions = this.conditionsForPlan(plan)
+    const title = opts.title?.trim() ?? ''
+    const planTitle = plan.title?.trim() ?? ''
+    if (title !== '') task.title = title.slice(0, MAX_TITLE)
+    // 未显式指定标题且当前任务名仍是检索式兜底时，采用方案自动生成的标题。
+    else if (planTitle !== '' && task.title === readTitle(undefined, task.conditions)) {
+      task.title = planTitle.slice(0, MAX_TITLE)
+    }
+    const origin = opts.origin ?? 'panel'
+    const source = activeRoundOf(task)
+    const executionOnly =
+      source !== undefined &&
+      searchConditionsFingerprint(source.conditions) === searchConditionsFingerprint(conditions)
+    if (executionOnly && source !== undefined) {
+      // 仅调整检索方式 / 上限 / 页数预算：原地更新当前轮，保留已有结果，便于同轮续取。
+      task.conditions = cloneConditions(conditions)
+      task.plan = plan
+      source.conditions = cloneConditions(conditions)
+      source.planSnapshot = clonePlan(plan)
+      if (source.evidence !== undefined) {
+        source.evidence.taskMaxPapers = conditions.collectionLimit ?? getSettings().taskMaxPapers
+      }
+    } else {
+      if (source !== undefined) {
+        createDraftRound(task, source, origin)
+      } else {
+        task.status = 'draft'
+        task.error = undefined
+        task.progress = undefined
+        task.steps = undefined
+        task.result = { papers: [], sources: [] }
+        task.stats = {
+          rawHits: 0,
+          deduped: 0,
+          perQuery: {},
+          screening: countScreening(task.result.papers, task.states),
+        }
+        const round = startRound(task, origin, DEFAULT_TASK_MAX_ROUNDS)
+        round.status = 'draft'
+        applyRisImports(task)
+        round.stats = roundStats(task)
+      }
+      task.conditions = cloneConditions(conditions)
+      task.plan = plan
+      const round = activeRoundOf(task)
+      if (round !== undefined) {
+        round.conditions = cloneConditions(conditions)
+        round.planSnapshot = clonePlan(plan)
+        round.status = 'draft'
+      }
+      task.status = 'draft'
+    }
+    const workspace = normalizeWorkspace(opts.workspace)
+    if (workspace !== undefined) task.workspace = workspace
+    task.rev += 1
+    task.updatedAt = new Date().toISOString()
+    await this.store.save(task)
+    this.events.publish(toSummary(task))
+    this.setCurrentTask(task.id)
+    if (opts.runNow === true) {
+      const resume =
+        executionOnly &&
+        conditions.collectionMode === 'continuous' &&
+        source?.evidence !== undefined
+      void this.begin(task, resume ? 'collect' : 'new').catch((error: unknown) => {
+        console.warn('[dsh-plugin-litsearch] 任务执行失败：', error)
+      })
+    }
+    return task
+  }
+
+  private readPlan(raw: unknown): SearchPlan {
+    try {
+      return normalizePlan(raw, { now: new Date() })
+    } catch (error) {
+      if (error instanceof PlanValidationError) throw new SearchError('bad_request', error.message)
+      throw error
+    }
+  }
+
+  private conditionsForPlan(plan: SearchPlan): TaskConditions {
+    const settings = getSettings()
+    let conditions: TaskConditions
+    try {
+      conditions = planToConditions(plan, {
+        now: new Date(),
+        base: {
+          pageSize: settings.defaultPageSize,
+          sort: settings.defaultSort,
+        },
+      })
+    } catch (error) {
+      if (error instanceof PlanValidationError) throw new SearchError('bad_request', error.message)
+      throw error
+    }
+    if (!conditions.queries.some((query) => query.enabled && query.text.trim() !== '')) {
+      throw new SearchError('bad_request', '请至少启用一条非空检索式')
+    }
+    return conditions
+  }
+
+  private async insertNewTask(input: {
+    conditions: TaskConditions
+    plan: SearchPlan
+    title: string
+    origin: TaskOrigin
+    fromTaskId?: string
+    workspace?: string
+  }): Promise<SearchTask> {
     const inherited =
       input.fromTaskId === undefined ? undefined : await this.get(input.fromTaskId)
     const workspace = normalizeWorkspace(input.workspace)
     const now = new Date().toISOString()
     const task: SearchTask = {
       id: `t${Date.now().toString(36)}${randomUUID().slice(0, 6)}`,
-      title,
-      conditions,
+      title: input.title,
+      conditions: input.conditions,
+      plan: input.plan,
       status: 'draft',
       origin: input.origin,
       rev: 1,
@@ -789,18 +1016,11 @@ export class TaskService {
       ...(workspace === undefined ? {} : { workspace }),
       ...(input.fromTaskId === undefined ? {} : { fromTaskId: input.fromTaskId }),
     }
-
     this.store.put(task)
     await this.store.save(task)
     // 新建的任务就是「当前任务」：后续检索默认在它里面加轮次。
     this.setCurrentTask(task.id)
     this.events.publish(toSummary(task))
-
-    if (input.runNow !== false) {
-      void this.begin(task, 'new').catch((error: unknown) => {
-        console.warn('[dsh-plugin-litsearch] 任务执行失败：', error)
-      })
-    }
     return task
   }
 
@@ -830,9 +1050,41 @@ export class TaskService {
       }
     }
     if (patch.conditions !== undefined) {
-      task.conditions = mergeConditions(task.conditions, patch.conditions)
+      const rawPatch = patch.conditions
+      const execTouched =
+        rawPatch.collectionMode !== undefined ||
+        rawPatch.collectionLimit !== undefined ||
+        rawPatch.pageBudget !== undefined
+      task.conditions = mergeConditions(task.conditions, rawPatch)
+      // 旧任务没有方案时补一份派生方案；已有方案保留，由详情 stale 提示条件已手工修改。
+      if (task.plan === undefined) {
+        task.plan = planFromConditions(task.conditions, 'derived', { now: new Date() })
+      } else if (execTouched) {
+        // 执行设置由条件编辑器直接修改时同步回方案，避免方案被误判为 stale。
+        task.plan = {
+          ...task.plan,
+          ...(rawPatch.collectionMode === undefined ? {} : { collectionMode: rawPatch.collectionMode }),
+          ...(rawPatch.collectionLimit === undefined ? {} : { collectionLimit: rawPatch.collectionLimit }),
+          ...(rawPatch.pageBudget === undefined ? {} : { pageBudget: rawPatch.pageBudget }),
+          updatedAt: new Date().toISOString(),
+        }
+      }
       const round = activeRoundOf(task)
-      if (round?.status === 'draft') round.conditions = cloneConditions(task.conditions)
+      if (round !== undefined) {
+        if (round.status === 'draft') round.conditions = cloneConditions(task.conditions)
+        else if (execTouched) {
+          round.conditions = {
+            ...round.conditions,
+            ...(rawPatch.collectionMode === undefined ? {} : { collectionMode: rawPatch.collectionMode }),
+            ...(rawPatch.collectionLimit === undefined ? {} : { collectionLimit: rawPatch.collectionLimit }),
+            ...(rawPatch.pageBudget === undefined ? {} : { pageBudget: rawPatch.pageBudget }),
+          }
+        }
+        if (execTouched && round.evidence !== undefined) {
+          round.evidence.taskMaxPapers =
+            task.conditions.collectionLimit ?? getSettings().taskMaxPapers
+        }
+      }
     }
 
     task.rev += 1
@@ -896,6 +1148,9 @@ export class TaskService {
     if (nextTitle !== '') task.title = nextTitle.slice(0, MAX_TITLE)
     const conditions = this.readConditions(input, getSettings())
     task.conditions = conditions
+    if (task.plan === undefined) {
+      task.plan = planFromConditions(conditions, 'derived', { now: new Date() })
+    }
     const workspace = normalizeWorkspace(input.workspace)
     if (workspace !== undefined) task.workspace = workspace
     task.rev += 1
@@ -935,7 +1190,11 @@ export class TaskService {
       total: papers.length,
       offset,
       limit,
-      papers: papers.slice(offset, offset + limit),
+      // 旧任务的结果未落盘相关性；返回时按当前方案词表现算补齐，不影响存储。
+      papers: papers.slice(offset, offset + limit).map((paper) => {
+        const relevance = relevanceFromPlan(paper, task.plan)
+        return relevance === paper.relevance || relevance === undefined ? paper : { ...paper, relevance }
+      }),
     }
   }
 
@@ -2081,12 +2340,14 @@ function normalizeQueries(query: string | undefined, queries: QueryInput[] | und
     const text = input.text.trim()
     if (text === '') throw new SearchError('bad_request', `第 ${index + 1} 条检索式为空`)
     const name = input.name?.trim() ?? ''
+    const blockSources = SOURCE_IDS.filter((id) => input.sources?.includes(id) === true)
     return {
       id: `q${index + 1}`,
       name: name === '' ? `检索式 ${index + 1}` : name,
       text,
       enabled: input.enabled !== false,
       ...(input.perSource === undefined ? {} : { perSource: { ...input.perSource } }),
+      ...(blockSources.length === 0 ? {} : { sources: blockSources }),
     }
   })
 }

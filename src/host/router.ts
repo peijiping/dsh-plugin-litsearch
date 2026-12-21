@@ -37,6 +37,7 @@ import type {
   Screening,
   SortMode,
   SourceId,
+  SearchPlan,
   TaskGroup,
   TaskLanguage,
   TaskOrigin,
@@ -58,6 +59,12 @@ import type { TranslateFn } from './translate.js'
 import { activeRoundOf } from './tasks/rounds.js'
 import { MAX_RIS_BYTES } from './tasks/ris-parser.js'
 import { resolveSessionWorkspace } from './workspace.js'
+
+/** 方案生成函数：只生成方案，不写任务、不调用任何数据源。 */
+export type GeneratePlanFn = (
+  request: string,
+  opts?: { taskId?: string; signal?: AbortSignal },
+) => Promise<{ plan: SearchPlan; model: { provider: string; model: string } }>
 
 /** dsh `webServer` 的最小结构接口（类型不在已安装的 dsh 包里）。 */
 export interface WebServerLike {
@@ -491,6 +498,8 @@ function readQueriesValue(value: unknown): QueryInput[] | undefined {
       }
       input.perSource = overrides
     }
+    const sources = readSourcesValue(record['sources'])
+    if (sources !== undefined && sources.length > 0) input.sources = sources
     return input
   })
 }
@@ -555,14 +564,16 @@ function readEnum<T extends string>(
 }
 
 function readCreateInput(body: Record<string, unknown>): Omit<CreateTaskInput, 'origin'> {
+  const rawPlan = body['plan']
   const query = readString(body['query'], 'query', 500)
   const queries = readQueriesValue(body['queries'])
-  if ((query === undefined || query === '') && queries === undefined) {
-    throw new SearchError('bad_request', '缺少必填参数 query 或 queries')
+  if (rawPlan === undefined && (query === undefined || query === '') && queries === undefined) {
+    throw new SearchError('bad_request', '缺少必填参数 query、queries 或 plan')
   }
   const input: Omit<CreateTaskInput, 'origin'> = { ...readResearchOptions(body) }
   if (query !== undefined && query !== '') input.query = query
   if (queries !== undefined) input.queries = queries
+  if (rawPlan !== undefined) input.plan = rawPlan
 
   const title = readString(body['title'], 'title', 120)
   if (title !== undefined && title !== '') input.title = title
@@ -724,6 +735,8 @@ function readResultsFilter(params: URLSearchParams): ResultsFilter {
   if (newOnly === '1' || newOnly === 'true') filter.newOnly = true
   const supplementedOnly = params.get('supplementedOnly')
   if (supplementedOnly === '1' || supplementedOnly === 'true') filter.supplementedOnly = true
+  const onlyRelevant = params.get('onlyRelevant')
+  if (onlyRelevant === '1' || onlyRelevant === 'true') filter.onlyRelevant = true
   return filter
 }
 
@@ -800,6 +813,37 @@ async function handleTasks(
 
   if (action === 'search-report' && req.method === 'GET') {
     ok(res, await service.searchReport(id, params.get('roundId') ?? undefined))
+    return
+  }
+
+  if (action === 'plan-draft') {
+    if (req.method !== 'POST') {
+      fail(res, 405, 'bad_request', 'plan-draft 仅支持 POST')
+      return
+    }
+    const body = await readJsonBody(req)
+    const rev = readInt(body['rev'], 'rev', 1, Number.MAX_SAFE_INTEGER)
+    if (rev === undefined) throw new SearchError('bad_request', '缺少 rev')
+    const plan = body['plan']
+    if (plan === undefined) throw new SearchError('bad_request', '缺少 plan')
+    const title = readString(body['title'], 'title', 120)
+    let runNow = false
+    if (body['runNow'] !== undefined) {
+      if (typeof body['runNow'] !== 'boolean') {
+        throw new SearchError('bad_request', 'runNow 必须是布尔值')
+      }
+      runNow = body['runNow']
+    }
+    const workspace = await resolveSessionWorkspace(sessionId)
+    const task = await service.savePlanDraft(id, plan, {
+      rev,
+      ...(title === undefined || title === '' ? {} : { title }),
+      runNow,
+      origin: 'panel',
+      workspace,
+    })
+    service.setCurrentTask(task.id, sessionId)
+    ok(res, await service.getDetail(task.id, workspace))
     return
   }
 
@@ -1154,6 +1198,8 @@ async function handleTasks(
 export interface HandlerDeps {
   /** 翻译器；未注入时 `/translate` 直接报不可用（不影响其它端点）。 */
   translate?: TranslateFn
+  /** 方案生成；未注入时 `/plan/generate` 报不可用（不影响手工模式）。 */
+  generatePlan?: GeneratePlanFn
 }
 
 /** 构造挂在 `webServer` 上的前缀路由处理器。 */
@@ -1219,6 +1265,28 @@ export function createHandler(
         await readJsonBody(req)
         service.transfers.cancel(seg[1], readSessionId(req, url.searchParams))
         ok(res, { canceled: true })
+        return
+      }
+
+      if (head === 'plan') {
+        if (seg[1] !== 'generate' || seg.length !== 2) {
+          fail(res, 404, 'not_found', `未知方案端点 ${seg[1] ?? ''}`)
+          return
+        }
+        if (req.method !== 'POST') {
+          fail(res, 405, 'bad_request', 'plan/generate 仅支持 POST')
+          return
+        }
+        if (deps.generatePlan === undefined) {
+          throw new SearchError('upstream_error', '模型服务不可用，请改用手工创建')
+        }
+        const body = await readJsonBody(req)
+        const request = readString(body['request'], 'request', 4000)
+        if (request === undefined || request.trim() === '') {
+          throw new SearchError('bad_request', '请先描述你的检索需求')
+        }
+        const taskId = readString(body['taskId'], 'taskId', 120)
+        ok(res, await deps.generatePlan(request, taskId === undefined ? undefined : { taskId }))
         return
       }
 

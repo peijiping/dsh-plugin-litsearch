@@ -194,7 +194,7 @@ export function ConditionEditor({ t, detail, onSaved, onCancel }: Props): ReactE
           ))}
         </div>
 
-        <ResearchFields t={t} value={research} onChange={(patch) => setResearch((old) => ({ ...old, ...patch }))} />
+        <ResearchFields t={t} value={research} onChange={(patch) => setResearch((old) => ({ ...old, ...patch }))} {...(health === null ? {} : { defaultLimit: health.settings.taskMaxPapers })} />
         <QueryPreflight t={t} drafts={drafts} sources={sources} />
         <SyntaxHint
           t={t}

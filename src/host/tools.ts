@@ -24,7 +24,9 @@ import { randomUUID } from 'node:crypto'
 import { MAX_LIMIT, getSettings } from '../search/config.js'
 import { SearchError } from '../search/errors.js'
 import { asRecord } from '../search/normalize.js'
+import { summarizePlan } from '../search/plan.js'
 import { PROVIDER_INFOS } from '../search/providers/index.js'
+import { SOURCE_COVERAGE } from '../search/source-capabilities.js'
 import type {
   AnnotationInput,
   CompareResult,
@@ -209,6 +211,11 @@ const SEARCH_PARAMETERS = {
             additionalProperties: { type: 'string' },
             description: '按数据源覆写检索式语法（key 为数据源 id）。',
           },
+          sources: {
+            type: 'array',
+            items: { type: 'string', enum: [...SOURCE_IDS] },
+            description: '可选：该检索式只在这些来源生效；省略表示跟随 sources。',
+          },
         },
         required: ['text'],
         additionalProperties: false,
@@ -223,7 +230,7 @@ const SEARCH_PARAMETERS = {
     sources: {
       type: 'array',
       items: { type: 'string', enum: [...SOURCE_IDS] },
-      description: `要查询的数据源：${SOURCE_IDS.join(', ')}；省略表示默认数据源（googlescholar 需配置 SerpAPI Key，默认关闭）。`,
+      description: `要查询的数据源：${SOURCE_IDS.join(', ')}；省略表示默认数据源（googlescholar 需配置 SerpAPI Key，默认关闭）。pubmed / europepmc / pubtator 仅覆盖生物医学与临床，军工、工程、材料、计算机等非医学主题不要选择。`,
     },
     limit: {
       type: 'integer',
@@ -250,6 +257,30 @@ const SEARCH_PARAMETERS = {
   },
   additionalProperties: false,
 }
+
+const PLAN_PARAMETERS = {
+  type: 'object',
+  properties: {
+    request: {
+      type: 'string',
+      description: '用户的研究需求原话（保留其偏好、时间范围与硬条件；不要自行改写成检索式）。',
+    },
+    title: {
+      type: 'string',
+      description: '新建任务时的标题；省略时优先使用方案自动生成的标题，再回落到检索式。',
+    },
+    taskId: {
+      type: 'string',
+      description: '可选：把方案保存为该任务的新轮草稿（旧轮结果保留，不检索）。',
+    },
+    newTask: {
+      type: 'boolean',
+      description: 'true = 保存为独立新任务草稿；省略时复用当前任务或新建。',
+    },
+  },
+  required: ['request'],
+  additionalProperties: false,
+} as const
 
 const TASK_PARAMETERS = {
   type: 'object',
@@ -642,8 +673,9 @@ export function literatureTools(service: TaskService, deps: ModelOperationDeps =
     {
       name: 'literature_search',
       description:
-        '检索免费开放学术文献。并发查询 PubMed、Europe PMC、OpenAlex、Crossref、Semantic Scholar、arXiv、PubTator，跨源与跨检索式去重合并成一篇文献一条，返回标题、作者、年份、出处、DOI、被引次数、开放获取状态与摘要，支持一次提交多条检索式（queries）。' +
+        '检索免费开放学术文献。并发查询 OpenAlex、Crossref、Semantic Scholar、arXiv、DOAJ、OpenAIRE 等多学科源；PubMed / Europe PMC / PubTator 仅覆盖生物医学与临床，非医学主题不要选择。跨源与跨检索式去重合并成一篇文献一条，返回标题、作者、年份、出处、DOI、被引次数、开放获取状态与摘要，支持一次提交多条检索式（queries）。' +
         '【任务模型】一个研究主题 = 一个任务 = 一个右侧栏 tab；一个对话只保留一个任务 tab。若不确定这个对话当前用哪个任务，先调用 literature_task（action=current）查清再执行。默认复用「当前任务」并在同一任务内开新一轮：任务 id 不变、tab 不变，结果替换为最新一轮，已有的已读/纳入/排除/备注按文献身份保留；绝不会新建任务或新开 tab。当前任务优先取当前会话右侧栏打开的任务；没有会话记录时使用宿主持久化的最近任务；用户从右侧栏点开别的任务会切换当前任务，用户要求切换时也可用 literature_task action=activate 切换（不要靠再检索一次来切换）。只有用户明确要求新建查询任务，或研究主题与当前任务明显不同时，才传 newTask=true 并用 title 给新任务起一个概括主题的名称；也可用 taskId 显式指定要复用的任务（先用 literature_task current/list 查 id，或让用户点右侧栏的「加入对话」把任务 id 带进对话）。每次调用请提交【完整】的新检索条件，缺省项回落到插件默认设置而非沿用旧条件。' +
+        '新建任务时 Host 会自动附带一份标准检索方案（mode=manual，不额外调用模型）；若用户想先看方案再检索，请改用 literature_plan。' +
         '已有草稿并只要求开始执行时，调用 literature_task run 保留草稿条件。' +
         '【轮次约束】本轮检索结束后，只给用户一份「如何完善检索」的建议，禁止自行发起下一轮、禁止重复调用本工具；必须等用户查看结果后，在右侧栏调整条件、或在对话里明确要求调整，才可在同一任务里再搜一次。' +
         '【完整性】已取回数量不等于来源总命中；执行结束不等于取全。缺源、失败、截断或检索条件差异时，不得宣称复现成功或否定原文数量。可用 literature_task searchReport 查看记录，collect 在同轮按预算继续取回（必须用户明确要求，禁止自动循环调用）。' +
@@ -729,6 +761,79 @@ export function literatureTools(service: TaskService, deps: ModelOperationDeps =
       output: TEXT_OUTPUT,
       async execute(): Promise<{ text: string }> {
         return { text: formatSources() }
+      },
+    },
+    {
+      name: 'literature_plan',
+      description:
+        '把用户的研究需求整理成可检查、可编辑的检索方案（SearchPlan：需求拆解、概念词表、检索块与数据源）并保存为草稿；不执行检索、不产生任何数据源请求。数据源按主题学科匹配：生物医学源仅用于医学、临床、生命科学主题。' +
+        '仅当用户说“先给我检索方案 / 先设计方案 / 确认后再检索”时使用；用户明确说“直接帮我查”时请改用 literature_search。' +
+        '保存后请提示用户在右侧栏检查或修改方案，并自行点击「保存并开始检索」；不要自动开始检索、不要重复生成。可用 literature_task get 读取方案与 taskId。',
+      parameters: PLAN_PARAMETERS,
+      output: TEXT_OUTPUT,
+      async execute(args, exec): Promise<{ text: string }> {
+        const input = readPlanArgs(args)
+        if (deps.generatePlan === undefined) {
+          throw new Error('当前插件没有可用的模型服务，无法生成方案；请让用户在右侧栏手工创建')
+        }
+        const workspace = await resolveSessionWorkspace(exec.agent?.id)
+        const generated = await deps.generatePlan(input.request, {
+          ...(input.taskId === undefined ? {} : { taskId: input.taskId }),
+        })
+        const { plan, model } = generated
+        let task: SearchTask | undefined
+        if (input.taskId !== undefined) {
+          const target = await service.get(input.taskId)
+          const idle = await service.waitUntilIdle(target.id, WAIT_PREVIOUS_MS, exec.signal)
+          if (!idle) {
+            return {
+              text: `任务「${target.title}」（id: ${target.id}）仍在运行，方案尚未保存；请等待本轮结束后再保存方案。`,
+            }
+          }
+          task = await service.savePlanDraft(target.id, plan, {
+            rev: target.rev,
+            ...(input.title === undefined ? {} : { title: input.title }),
+            runNow: false,
+            origin: 'model',
+            ...(workspace === undefined ? {} : { workspace }),
+          })
+        } else if (input.newTask !== true) {
+          const current = await service.currentTask(exec.agent?.id)
+          if (current !== undefined) {
+            const idle = await service.waitUntilIdle(current.id, WAIT_PREVIOUS_MS, exec.signal)
+            if (idle) {
+              task = await service.savePlanDraft(current.id, plan, {
+                rev: current.rev,
+                ...(input.title === undefined ? {} : { title: input.title }),
+                runNow: false,
+                origin: 'model',
+                ...(workspace === undefined ? {} : { workspace }),
+              })
+            }
+          }
+        }
+        if (task === undefined) {
+          task = await service.createFromPlan({
+            plan,
+            ...(input.title === undefined ? {} : { title: input.title }),
+            target: { kind: 'newTask' },
+            runNow: false,
+            origin: 'model',
+            ...(workspace === undefined ? {} : { workspace }),
+          })
+        }
+        service.setCurrentTask(task.id, exec.agent?.id)
+        service.focusTask(task.id, task.title, exec.agent?.id)
+        const detail = await service.getDetail(task.id)
+        const savedPlan = detail.plan ?? plan
+        return {
+          text: [
+            `已生成检索方案并保存为草稿（不检索）：任务「${detail.title}」（id: ${detail.id}，方案 v${savedPlan.version}，mode=${savedPlan.mode}，模型 ${model.provider}/${model.model}）。`,
+            '本次检索请求 0 次，尚未开始检索；草稿不会在后台自动开始。',
+            summarizePlan(savedPlan),
+            '请在右侧栏检查或修改方案；用户确认后自行点击「保存并开始检索」。',
+          ].join('\n'),
+        }
       },
     },
     {
@@ -908,6 +1013,11 @@ function readQueries(value: unknown): QueryInput[] | undefined {
       }
       input.perSource = overrides
     }
+    const blockSources = record['sources']
+    if (Array.isArray(blockSources)) {
+      const valid = SOURCE_IDS.filter((id) => blockSources.includes(id))
+      if (valid.length > 0) input.sources = valid
+    }
     return input
   })
 }
@@ -968,6 +1078,33 @@ async function runWithin(
     if (signal !== undefined && onAbort !== undefined) {
       signal.removeEventListener('abort', onAbort)
     }
+  }
+}
+
+function readPlanArgs(args: unknown): {
+  request: string
+  title?: string
+  taskId?: string
+  newTask?: boolean
+} {
+  const record = asRecord(args)
+  const request = record['request']
+  if (typeof request !== 'string' || request.trim() === '') {
+    throw new Error('request 必须是非空字符串')
+  }
+  const title = record['title']
+  if (title !== undefined && typeof title !== 'string') throw new Error('title 必须是字符串')
+  const taskId = record['taskId']
+  if (taskId !== undefined && (typeof taskId !== 'string' || taskId.trim() === '')) {
+    throw new Error('taskId 必须是非空字符串')
+  }
+  const newTask = record['newTask']
+  if (newTask !== undefined && typeof newTask !== 'boolean') throw new Error('newTask 必须是布尔值')
+  return {
+    request: request.trim().slice(0, 2000),
+    ...(typeof title === 'string' && title.trim() !== '' ? { title: title.trim().slice(0, 120) } : {}),
+    ...(typeof taskId === 'string' && taskId.trim() !== '' ? { taskId: taskId.trim() } : {}),
+    ...(typeof newTask === 'boolean' ? { newTask } : {}),
   }
 }
 
@@ -2037,6 +2174,15 @@ function formatTaskDetail(
   )
 
   lines.push(`检索轮次：共 ${detail.roundCount ?? 0} 轮（用 rounds 查看每轮条件与命中）`)
+  if (detail.plan !== undefined) {
+    const metadata = detail.planMetadata
+    lines.push(
+      `检索方案：v${detail.plan.version}｜mode=${detail.plan.mode}｜${
+        metadata?.stale === true ? '当前条件已手工修改（与方案映射不一致）' : '条件与方案映射一致'
+      }｜原话：${truncate(detail.plan.request, 200)}`,
+    )
+    if (detail.plan.goal.value !== '') lines.push(`方案目标：${truncate(detail.plan.goal.value, 200)}`)
+  }
   const conditions = detail.rounds.find((r) => r.id === detail.activeRoundId)?.conditions ?? detail.conditions
   const queries = conditions.queries.map((query) => `${query.name}=「${query.text}」`).join('；')
   lines.push(`检索式：${queries}`)
@@ -2215,6 +2361,7 @@ function formatSources(): string {
       info.capabilities.pdf ? 'PDF' : '',
     ].filter((cap) => cap !== '')
     lines.push(`- ${info.id}（${info.label}）：${caps.join('、') || '仅题录'}`)
+    lines.push(`  学科覆盖：${SOURCE_COVERAGE[info.id]}`)
     lines.push(`  限流：${info.rateLimit}｜语法：${info.syntax}｜${info.optionalKey ? '可选 Key' : '无需 Key'}`)
     lines.push(`  首页：${info.homepage}`)
   }
@@ -2234,6 +2381,9 @@ function formatTaskResult(
       reused ? '复用已有任务，未新建任务、未新开 tab' : '新建任务'
     }｜右侧栏历史图标可查看各轮条件与结果概览`,
   ]
+  if (detail.plan !== undefined) {
+    lines.push(`检索方案：v${detail.plan.version}｜mode=${detail.plan.mode}`)
+  }
 
   if (outcome === 'timeout') {
     const progress = detail.progress

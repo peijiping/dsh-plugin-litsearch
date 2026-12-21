@@ -8,11 +8,18 @@
 import type { SourceId, TaskStatus, TaskStep } from '../../search/types.js'
 
 /**
- * 预生成一轮的步骤清单：每条检索式一个分组步骤 + 其下每个源一个查询步骤，
- * 末尾一个去重步骤。总数 = N × (1 + S) + 1。
+ * 预生成一轮的步骤清单：每条检索式一个分组步骤 + 其下实际来源的查询步骤，
+ * 末尾一个去重步骤。按块限制来源时，每个检索式只展开自己的来源。
  */
+export interface StepQuery {
+  name: string
+  text: string
+  /** 该检索式的实际来源；缺省时使用全局 sources。 */
+  sources?: readonly SourceId[]
+}
+
 export function buildSteps(
-  queries: readonly { name: string; text: string }[],
+  queries: readonly StepQuery[],
   sources: readonly SourceId[],
 ): TaskStep[] {
   const steps: TaskStep[] = []
@@ -26,7 +33,8 @@ export function buildSteps(
       queryIndex: queryNo,
       status: 'pending',
     })
-    for (const source of sources) {
+    const effective = query.sources === undefined ? sources : query.sources
+    for (const source of effective) {
       steps.push({
         id: `q${queryNo}:${source}`,
         kind: 'source',

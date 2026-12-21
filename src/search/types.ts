@@ -166,6 +166,14 @@ export interface PaperHit {
   rank: number
 }
 
+/** 结果相关性：按方案概念组对标题/摘要做本地校验后的分档。 */
+export interface PaperRelevance {
+  level: 'high' | 'medium' | 'low'
+  score: number
+  /** 命中的概念组名称。 */
+  matched: string[]
+}
+
 /** 合并后的论文条目（任务结果的最小单位为它）。 */
 export interface Paper extends PaperMetadata {
   source?: SourceId
@@ -176,6 +184,8 @@ export interface Paper extends PaperMetadata {
   hitSources: PaperHit[]
   /** 命中该论文的检索式 id。 */
   matchedQueries: string[]
+  /** 相关性分档；旧任务/无概念词表时缺省。 */
+  relevance?: PaperRelevance
   supplement?: { kind: PaperIdentifierKind; id: string; addedAt: string }
   risBatchIds?: string[]
 }
@@ -310,6 +320,110 @@ export interface SourceStatus {
   filtered?: boolean
 }
 
+// ---- 检索方案（SearchPlan） -------------------------------------------------
+
+export type PlanMode = 'ai' | 'manual' | 'derived'
+
+export type PlanOrigin = 'user' | 'ai'
+
+export type TermKind = 'word' | 'fullName' | 'abbreviation' | 'spellingVariant'
+
+export type TermSource = 'user' | 'ai' | 'thesaurus'
+
+export interface PlanItem {
+  id: string
+  /** time / language / openAccess / type / venue / studyDesign / other */
+  field: string
+  label: string
+  value: string
+  origin: PlanOrigin
+  editedByUser?: boolean
+  note?: string
+}
+
+export interface PlanQuestion {
+  id: string
+  text: string
+  options: string[]
+  answer?: number
+  /** 回答会影响映射的字段（time / language 等）；可选。 */
+  effect?: string
+}
+
+export interface ConceptTerm {
+  id: string
+  text: string
+  lang: 'zh' | 'en' | 'other'
+  kind: TermKind
+  source: TermSource
+  enabled: boolean
+  ambiguous?: boolean
+  note?: string
+}
+
+export interface ConceptGroup {
+  id: string
+  name: string
+  role: 'core' | 'supplement'
+  terms: ConceptTerm[]
+}
+
+export type BlockRole = 'broad' | 'precise' | 'supplement' | 'manual'
+
+export interface PlanQueryBlock {
+  id: string
+  name: string
+  role: BlockRole
+  enabled: boolean
+  /** 手工块为空。 */
+  conceptIds: string[]
+  /** 自动式是否带 [tiab] 等通用字段标记。 */
+  tags: boolean
+  /** 非 null = 手工 / 导入的原文，词条变换不覆盖。 */
+  manualText: string | null
+  /** 手工逐库覆写。 */
+  perSource: Partial<Record<SourceId, string>>
+  /** null = 跟随方案 / 任务已选来源。 */
+  sources: SourceId[] | null
+  /** 已确认保留的「已关闭词条」冲突。 */
+  ackDisabled?: string[]
+}
+
+export type SearchStrategy = 'quick' | 'review' | 'exhaustive'
+
+export type PlanCollectionMode = 'preview' | 'continuous'
+
+/** 标准检索方案：所有新建任务都带一份，可编辑确认后再显式执行。 */
+export interface SearchPlan {
+  planVersion: 1
+  planId: string
+  version: number
+  mode: PlanMode
+  request: string
+  /** AI 自动生成的方案标题，用于新建任务命名；缺省时回落到检索式。 */
+  title?: string
+  goal: { value: string; origin: PlanOrigin; editedByUser?: boolean }
+  population: PlanItem
+  constraints: PlanItem[]
+  preferences: PlanItem[]
+  exclusions: PlanItem[]
+  removed: (PlanItem & { prev: string })[]
+  openQuestions: PlanQuestion[]
+  concepts: ConceptGroup[]
+  strategy: SearchStrategy
+  /** 执行方式：preview 首页检索；continuous 分页检索。缺省视为 preview。 */
+  collectionMode?: PlanCollectionMode
+  /** 本轮最多保存篇数；缺省沿用插件设置。 */
+  collectionLimit?: number
+  /** 分页检索时本次最多请求页数；缺省 100。 */
+  pageBudget?: number
+  blocks: PlanQueryBlock[]
+  sources: SourceId[]
+  model?: { provider: string; model: string }
+  createdAt: string
+  updatedAt: string
+}
+
 // ---- 任务模型 --------------------------------------------------------------
 
 export type TaskStatus = 'draft' | 'queued' | 'running' | 'done' | 'partial' | 'error' | 'canceled'
@@ -325,6 +439,8 @@ export interface QueryBlock {
   text: string
   /** 单源语法覆写；缺省时按源降级适配。 */
   perSource?: Partial<Record<SourceId, string>>
+  /** 块级来源范围；缺省时沿用任务已选来源。 */
+  sources?: SourceId[]
   enabled: boolean
 }
 
@@ -496,6 +612,8 @@ export interface SearchRound {
   origin: TaskOrigin
   /** 本轮检索条件快照，深拷贝，与后续轮次的修改完全隔离。 */
   conditions: TaskConditions
+  /** 本轮保存 / 执行时使用的方案快照；旧轮次可能没有。 */
+  planSnapshot?: SearchPlan
   /** 运行中为空，结束后回填任务状态。 */
   status?: TaskStatus
   /** 本轮命中统计快照。 */
@@ -526,6 +644,8 @@ export interface SearchTask {
   id: string
   title: string
   conditions: TaskConditions
+  /** 当前可编辑方案；新任务必带，旧任务可能没有。 */
+  plan?: SearchPlan
   status: TaskStatus
   origin: TaskOrigin
   fromTaskId?: string
@@ -583,6 +703,10 @@ export interface TaskSummary {
 export interface TaskDetail extends TaskSummary {
   completeness?: import('./completeness.js').SearchCompleteness
   conditions: TaskConditions
+  /** 当前可编辑方案（旧任务可能没有）。 */
+  plan?: SearchPlan
+  /** 方案元数据：版本与当前条件是否已偏离方案映射。 */
+  planMetadata?: { version: number; mode: PlanMode; stale: boolean }
   /** 当前轮步骤进度（详情轮询透传，摘要/事件不带）。 */
   steps?: TaskStep[]
   notes: string
@@ -1137,6 +1261,7 @@ export interface HealthInfo {
   settings: {
     defaultSources: SourceId[]
     defaultPageSize: number
+    taskMaxPapers: number
     defaultSort: SortMode
     defaultLanguage: TaskLanguage
     autoOpenTaskTab: boolean

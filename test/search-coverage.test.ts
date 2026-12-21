@@ -331,6 +331,90 @@ test('PubMed marks an unsplittable single-day API limit without claiming exhaust
   assert.equal(page.next, null)
 })
 
+test('Crossref and OpenAlex follow cursor pagination and stop on a short page', async (t) => {
+  const original = globalThis.fetch
+  const requests: URL[] = []
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input))
+    requests.push(url)
+    const cursor = url.searchParams.get('cursor')
+    if (url.hostname === 'api.crossref.org') {
+      return Response.json({ message: { 'total-results': 3, 'next-cursor': cursor === '*' ? 'c2' : 'c3', items: [
+        { DOI: cursor === '*' ? '10.1/a' : '10.1/b', title: [cursor === '*' ? 'A' : 'B'] },
+      ] } })
+    }
+    if (url.hostname === 'api.openalex.org') {
+      return Response.json({ meta: { count: 3, next_cursor: cursor === '*' ? 'o2' : 'o3' }, results: [
+        { id: cursor === '*' ? 'https://openalex.org/W1' : 'https://openalex.org/W2', title: cursor === '*' ? 'A' : 'B' },
+      ] })
+    }
+    return original(input)
+  }
+  t.after(() => { globalThis.fetch = original })
+  const single = { ...options, limit: 1 }
+  const crossrefFirst = await PROVIDERS.crossref.searchPage!('sleep', single, null)
+  assert.equal(requests.at(-1)!.searchParams.get('cursor'), '*')
+  assert.equal(crossrefFirst.reportedTotal, 3)
+  assert.deepEqual(crossrefFirst.next, { kind: 'cursor', value: 'c2' })
+  const crossrefSecond = await PROVIDERS.crossref.searchPage!('sleep', single, crossrefFirst.next)
+  assert.equal(requests.at(-1)!.searchParams.get('cursor'), 'c2')
+  assert.deepEqual(crossrefSecond.next, { kind: 'cursor', value: 'c3' })
+  const openalexFirst = await PROVIDERS.openalex.searchPage!('sleep', single, null)
+  assert.equal(requests.at(-1)!.searchParams.get('cursor'), '*')
+  assert.equal(openalexFirst.reportedTotal, 3)
+  assert.deepEqual(openalexFirst.next, { kind: 'cursor', value: 'o2' })
+  const openalexSecond = await PROVIDERS.openalex.searchPage!('sleep', single, openalexFirst.next)
+  assert.equal(requests.at(-1)!.searchParams.get('cursor'), 'o2')
+  assert.deepEqual(openalexSecond.next, { kind: 'cursor', value: 'o3' })
+  const short = { ...options, limit: 2 }
+  assert.equal((await PROVIDERS.crossref.searchPage!('sleep', short, null)).next, null)
+  assert.equal((await PROVIDERS.openalex.searchPage!('sleep', short, null)).next, null)
+})
+
+test('legacy firstPageOnly runs obtain a cursor and continue paginating on collect', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'litsearch-legacy-'))
+  const oldHome = process.env.DSH_HOME
+  process.env.DSH_HOME = dir
+  await mkdir(join(dir, 'storages/dsh-plugin-litsearch/tasks'), { recursive: true })
+  await writeFile(join(dir, 'storages/dsh-plugin-litsearch/tasks/isolated.json'), '{}')
+  const original = PROVIDERS.openalex.searchPage
+  const target = PROVIDERS.openalex as { firstPageOnly?: boolean }
+  const calls: (string | null)[] = []
+  let legacy = true
+  PROVIDERS.openalex.searchPage = async (_q, _o, position) => {
+    const cursor = position?.kind === 'cursor' ? position.value : null
+    calls.push(cursor)
+    if (legacy) {
+      return { entries: [{ record: record(1) }], reportedTotal: 3, returned: 1, normalized: 1, next: null }
+    }
+    const id = cursor === null ? 1 : cursor === 'c1' ? 2 : 3
+    const next = cursor === null ? { kind: 'cursor' as const, value: 'c1' } : cursor === 'c1' ? { kind: 'cursor' as const, value: 'c2' } : null
+    return { entries: [{ record: { ...record(id), source: 'openalex' } }], reportedTotal: 3, returned: 1, normalized: 1, next }
+  }
+  target.firstPageOnly = true
+  const service = new TaskService()
+  t.after(async () => {
+    service.dispose(); await service['store'].flush()
+    PROVIDERS.openalex.searchPage = original
+    delete target.firstPageOnly
+    if (oldHome === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = oldHome
+    await rm(dir, { recursive: true, force: true })
+  })
+  const task = await service.create({ origin: 'panel', query: 'sleep', sources: ['openalex'], collectionMode: 'continuous', pageBudget: 10, runNow: false })
+  await service.run(task.id)
+  let detail = await service.getDetail(task.id)
+  assert.equal(detail.completeness?.runs[0].capability, 'firstPageOnly')
+  assert.equal(detail.completeness?.runs[0].stopReason, 'firstPageOnly')
+  legacy = false
+  delete target.firstPageOnly
+  await service.run(task.id, 'collect')
+  detail = await service.getDetail(task.id)
+  assert.deepEqual(calls, [null, null, 'c1', 'c2'])
+  assert.equal(detail.completeness?.saved, 3)
+  assert.equal(detail.completeness?.state, 'complete')
+  assert.equal(detail.completeness?.runs[0].pages, 3)
+})
+
 test('a one-page budget rotates across sources and query blocks on repeated resumes', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'litsearch-fair-budget-'))
   const oldHome = process.env.DSH_HOME

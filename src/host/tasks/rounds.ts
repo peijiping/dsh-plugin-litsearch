@@ -38,6 +38,7 @@ export function cloneConditions(conditions: TaskConditions): TaskConditions {
     queries: conditions.queries.map((query) => ({
       ...query,
       ...(query.perSource === undefined ? {} : { perSource: { ...query.perSource } }),
+      ...(query.sources === undefined ? {} : { sources: [...query.sources] }),
     })),
     sources: [...conditions.sources],
     ...(conditions.types === undefined ? {} : { types: [...conditions.types] }),
@@ -50,6 +51,7 @@ export function cloneRound(round: SearchRound): SearchRound {
   const { evidence, resultSnapshot, ...metadata } = round
   return {
     ...metadata,
+    ...(round.planSnapshot === undefined ? {} : { planSnapshot: structuredClone(round.planSnapshot) }),
     ...(evidence ? { hasEvidence: true } : {}),
     hasResults: hasRoundResults(round),
     conditions: cloneConditions(round.conditions),
@@ -89,6 +91,7 @@ export function startRound(
     createdAt: now,
     origin,
     conditions: cloneConditions(task.conditions),
+    ...(task.plan === undefined ? {} : { planSnapshot: structuredClone(task.plan) }),
   }
   task.rounds = trimRoundList([...previous, round], max)
   task.activeRoundId = round.id

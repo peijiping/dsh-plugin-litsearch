@@ -60,7 +60,9 @@ import {
   ZoteroIcon,
 } from './icons'
 import { insertQuote, type InputActions } from './inline'
+import { useHealth } from './health'
 import { tpl, type Translate } from './locales'
+import { NewTaskPlanPage } from './NewTaskPlanPage'
 import { NotesTab } from './NotesTab'
 import { OverviewTab } from './OverviewTab'
 import { Pager } from './Pager'
@@ -113,6 +115,8 @@ interface Props {
   onOpenTask?: (id: string, title: string) => void
   /** 当前任务被删除且没有别的任务可切换时，由宿主关闭这个任务 tab。 */
   onCloseTask?: (taskId: string) => void
+  /** 从任务列表弹窗进入「新建检索任务」界面（宿主把任务页替换为新建主页）。 */
+  onNewTask?: () => void
   /** 切换前记录的上一个任务；当前任务失效时可一键切回，避免困在错误页。 */
   currentSession?(): string | undefined
   getPreviousTask?: () => { id: string; title: string } | null
@@ -172,6 +176,7 @@ export function TaskPane({
   onOpenPaper,
   onOpenTask,
   onCloseTask,
+  onNewTask,
   getPreviousTask,
   currentSession,
   onOpenLocal,
@@ -187,6 +192,7 @@ export function TaskPane({
   const sendingViewAck = useRef(false)
   const [viewCommand, setViewCommand] = useState<Extract<PanelCommand, { action: 'view' }> | null>(null)
   const view = useTask(taskId, info.tab.signal, RESULT_PAGE_SIZE, filters)
+  const health = useHealth()
   const bodyRef = useRef<HTMLDivElement>(null)
   const [toast, setToast] = useState<{
     text: string
@@ -234,6 +240,7 @@ export function TaskPane({
   const papersByIdRef = useRef<Map<string, Paper>>(new Map())
   const ids = [...selected]
   const [editingConditions, setEditingConditions] = useState(false)
+  const [editingPlan, setEditingPlan] = useState(false)
   const [risFallback, setRisFallback] = useState<{
     ids: readonly string[]
     message: string
@@ -289,6 +296,7 @@ export function TaskPane({
 
   useEffect(() => {
     setEditingConditions(false)
+    setEditingPlan(false)
     setShowSearchDetails(false)
     setShowSupplement(false)
     setRisFallback(null)
@@ -874,6 +882,7 @@ export function TaskPane({
       onClose={() => setShowTaskList(false)}
       currentTaskId={taskId}
       onOpenTask={onOpenTask ?? (() => undefined)}
+      {...(onNewTask === undefined ? {} : { onCreateNew: onNewTask })}
       onCurrentRemoved={(fallback) => {
         if (fallback !== null) onOpenTask?.(fallback.id, fallback.title)
         else if (taskId !== null) onCloseTask?.(taskId)
@@ -885,6 +894,42 @@ export function TaskPane({
   // 不展示裸报错，改为「任务不存在」卡片 + 明确的恢复入口。
   const missing = taskId === null || view.errorCode === 'not_found'
   const back = getPreviousTask?.() ?? null
+
+  // 方案编辑器：与新建页同一个组件，载入 task.plan；保存为当前任务的新轮草稿。
+  if (editingPlan && detail !== null && taskId !== null && detail.plan !== undefined) {
+    return (
+      <div className="ls-root ls-task-panel" style={TASK_PANEL_STYLE}>
+        <NoticeBar t={t} />
+        <NewTaskPlanPage
+          key={`${detail.id}:${detail.plan.planId}:${detail.plan.version}:${detail.rev}`}
+          t={t}
+          {...(health === null ? {} : { defaultLimit: health.settings.taskMaxPapers })}
+          initialPlan={{
+            ...detail.plan,
+            ...(detail.plan.collectionMode === undefined && detail.conditions.collectionMode !== undefined
+              ? { collectionMode: detail.conditions.collectionMode }
+              : {}),
+            ...(detail.plan.collectionLimit === undefined && detail.conditions.collectionLimit !== undefined
+              ? { collectionLimit: detail.conditions.collectionLimit }
+              : {}),
+            ...(detail.plan.pageBudget === undefined && detail.conditions.pageBudget !== undefined
+              ? { pageBudget: detail.conditions.pageBudget }
+              : {}),
+          }}
+          taskContext={{ id: detail.id, title: detail.title, rev: detail.rev }}
+          onOpenTask={onOpenTask ?? (() => undefined)}
+          onCancel={() => setEditingPlan(false)}
+          onSaved={() => {
+            setEditingPlan(false)
+            setEditingConditions(false)
+            notify(t('condition.saved'))
+            view.reload()
+          }}
+        />
+        {taskListDialog}
+      </div>
+    )
+  }
 
   if (detail === null || taskId === null) {
     return (
@@ -1095,25 +1140,40 @@ export function TaskPane({
             </Button>
           </div>
         </div>
-        <div className="ls-task-condition-line">
-          <span>{detail.conditions.sources.map((source) => t(`source.${source}`)).join(' / ')}</span>
-          <span>{detail.conditions.yearFrom === undefined && detail.conditions.yearTo === undefined
-            ? t('condition.year.any')
-            : detail.conditions.yearFrom === undefined
-              ? tpl(t('condition.year.to'), { n: detail.conditions.yearTo! })
-              : detail.conditions.yearTo === undefined
-                ? tpl(t('condition.year.from'), { n: detail.conditions.yearFrom })
-                : tpl(t('condition.year.range'), { from: detail.conditions.yearFrom, to: detail.conditions.yearTo })}</span>
-          <span className="ls-task-collection-mode" title={`${t('research.mode')}：${collectionModeLabel}`}>
-            {collectionModeLabel}
-          </span>
-          <Button className="ls-btn ls-btn-text" type="button" variant="outline" size="sm"
-            disabled={active} onClick={() => setEditingConditions(true)}>{t('condition.edit')}</Button>
-        </div>
+        {detail.plan !== undefined ? (
+          <TaskPlanSummary
+            t={t}
+            detail={detail}
+            disabled={active}
+            collectionModeLabel={collectionModeLabel}
+            onEdit={() => setEditingPlan(true)}
+          />
+        ) : (
+          <div className="ls-task-condition-line">
+            <span>{detail.conditions.sources.map((source) => t(`source.${source}`)).join(' / ')}</span>
+            <span>{detail.conditions.yearFrom === undefined && detail.conditions.yearTo === undefined
+              ? t('condition.year.any')
+              : detail.conditions.yearFrom === undefined
+                ? tpl(t('condition.year.to'), { n: detail.conditions.yearTo! })
+                : detail.conditions.yearTo === undefined
+                  ? tpl(t('condition.year.from'), { n: detail.conditions.yearFrom })
+                  : tpl(t('condition.year.range'), { from: detail.conditions.yearFrom, to: detail.conditions.yearTo })}</span>
+            <span className="ls-task-collection-mode" title={`${t('research.mode')}：${collectionModeLabel}`}>
+              {collectionModeLabel}
+            </span>
+            <Button className="ls-btn ls-btn-text" type="button" variant="outline" size="sm"
+              disabled={active}
+              onClick={() => setEditingConditions(true)}>
+              {t('condition.edit')}
+            </Button>
+          </div>
+        )}
         <SearchCoverage key={detail.id} t={t} detail={detail} active={active}
           open={showSearchDetails} onOpenChange={setShowSearchDetails}
           statusLine={active ? roundLine : undefined}
-          onEditConditions={() => setEditingConditions(true)}
+          onEditConditions={() =>
+            detail.plan !== undefined ? setEditingPlan(true) : setEditingConditions(true)
+          }
           onChange={() => view.reload()}>
           <div className="ls-search-detail-meta">
             <p>{tpl(t('task.meta'), { origin: t(`task.origin.${detail.origin}`), date: formatDate(detail.createdAt) })}</p>
@@ -1138,7 +1198,7 @@ export function TaskPane({
         )}
       </header>
 
-      {editingConditions && (
+      {editingConditions && detail.plan === undefined && (
         <ConditionEditor
           t={t}
           detail={detail}
@@ -1234,6 +1294,27 @@ export function TaskPane({
       <div ref={bodyRef} style={SCROLL_BODY_STYLE}>
         {tab === 'results' ? (
         <>
+          {!isEmptyDraft && detail.result.sources.length > 0 && (
+            <div style={SOURCE_SUMMARY_ROW_STYLE} aria-label={t('task.sourceSummary.label')}>
+              {detail.result.sources.map((source) => {
+                const label = t(`source.${source.id}`)
+                const state = source.skipped
+                  ? t('task.sourceSummary.skipped')
+                  : !source.ok
+                    ? t('task.sourceSummary.failed')
+                    : String(source.count)
+                return (
+                  <span
+                    key={source.id}
+                    style={source.skipped || !source.ok ? SOURCE_SUMMARY_WARN_STYLE : SOURCE_SUMMARY_CHIP_STYLE}
+                    title={source.error ?? source.note ?? undefined}
+                  >
+                    {label} {state}
+                  </span>
+                )
+              })}
+            </div>
+          )}
           {modelSupplement !== null && (
             <SupplementResultDialog
               t={t}
@@ -2041,6 +2122,139 @@ function BulkBar({
   )
 }
 
+/** 任务页方案摘要：版本、模式、映射概况、草稿状态与 stale 提示。 */
+function TaskPlanSummary({ t, detail, disabled, collectionModeLabel, onEdit }: {
+  t: Translate
+  detail: TaskDetail
+  disabled: boolean
+  collectionModeLabel: string
+  onEdit(): void
+}): ReactElement {
+  const plan = detail.plan
+  if (plan === undefined) return <></>
+  const metadata = detail.planMetadata
+  const enabledBlocks = detail.conditions.queries.filter((query) => query.enabled && query.text.trim() !== '').length
+  const totalBlocks = detail.conditions.queries.length
+  const yearFrom = detail.conditions.yearFrom
+  const yearTo = detail.conditions.yearTo
+  const yearText =
+    yearFrom === undefined && yearTo === undefined
+      ? ''
+      : yearFrom === undefined
+        ? tpl(t('condition.year.to'), { n: yearTo! })
+        : yearTo === undefined
+          ? tpl(t('condition.year.from'), { n: yearFrom })
+          : tpl(t('condition.year.range'), { from: yearFrom, to: yearTo })
+  const languageLabel =
+    detail.conditions.language === 'chi'
+      ? t('plan.confirm.langZh')
+      : detail.conditions.language === 'eng'
+        ? t('plan.confirm.langEng')
+        : t('plan.confirm.langAny')
+  return (
+    <section className="ls-task-plan" style={PLAN_CARD_STYLE} aria-label={t('plan.summary.title')}>
+      <div style={PLAN_HEAD_STYLE}>
+        <span style={PLAN_TITLE_STYLE}>{t('plan.summary.title')}</span>
+        <span style={PLAN_BADGE_STYLE}>{tpl(t('plan.summary.version'), { n: plan.version })}</span>
+        <span style={PLAN_BADGE_STYLE}>{t(`plan.summary.mode.${plan.mode}`)}</span>
+        {plan.model !== undefined && (
+          <span style={PLAN_MUTED_STYLE}>
+            {plan.model.provider}/{plan.model.model}
+          </span>
+        )}
+        <div style={{ flex: 1 }} />
+        <Button variant="ghost" size="sm" type="button" disabled={disabled} onClick={onEdit}>
+          {t('plan.summary.edit')}
+        </Button>
+      </div>
+      {plan.request !== '' && (
+        <div style={PLAN_REQUEST_STYLE} title={plan.request}>
+          {t('plan.summary.request')}：{plan.request}
+        </div>
+      )}
+      <div style={PLAN_META_STYLE}>
+        <span>{tpl(t('plan.confirm.mappingBlocksValue'), { enabled: enabledBlocks, total: totalBlocks })}</span>
+        <span>
+          {t('plan.confirm.mappingSources')}：{detail.conditions.sources.map((source) => t(`source.${source}`)).join(' / ')}
+        </span>
+        <span className="ls-task-collection-mode" title={`${t('research.mode')}：${collectionModeLabel}`}>
+          {collectionModeLabel}
+        </span>
+        <span>
+          {t('plan.confirm.mappingLanguage')}：{languageLabel}
+        </span>
+        {yearText !== '' && (
+          <span>
+            {t('plan.confirm.mappingTime')}：{yearText}
+          </span>
+        )}
+        {plan.preferences.length > 0 && (
+          <span>{tpl(t('plan.confirm.mappingPrefsValue'), { n: plan.preferences.length })}</span>
+        )}
+      </div>
+      {detail.status === 'draft' && (
+        <div style={PLAN_DRAFT_STYLE}>
+          {t('plan.summary.draft')} · {t('plan.summary.zeroRequests')}
+        </div>
+      )}
+      {metadata?.stale === true && <div style={PLAN_STALE_STYLE}>{t('plan.summary.stale')}</div>}
+    </section>
+  )
+}
+
+const PLAN_CARD_STYLE: CSSProperties = {
+  marginTop: 8,
+  padding: '8px 10px',
+  borderRadius: 10,
+  border: '1px solid var(--ls-line)',
+  background: 'var(--ls-surface-2)',
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 5,
+}
+const PLAN_HEAD_STYLE: CSSProperties = { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6 }
+const PLAN_TITLE_STYLE: CSSProperties = { fontSize: 12.5, fontWeight: 650, color: 'var(--ls-ink-1)' }
+const PLAN_BADGE_STYLE: CSSProperties = {
+  fontSize: 10.5,
+  lineHeight: 1.3,
+  padding: '2px 6px',
+  borderRadius: 999,
+  border: '1px solid var(--ls-line)',
+  color: 'var(--ls-ink-2)',
+  background: 'var(--ls-surface)',
+  whiteSpace: 'nowrap',
+}
+const PLAN_MUTED_STYLE: CSSProperties = { fontSize: 11, color: 'var(--ls-ink-3)' }
+const PLAN_REQUEST_STYLE: CSSProperties = {
+  fontSize: 12,
+  lineHeight: 1.5,
+  color: 'var(--ls-ink-1)',
+  display: '-webkit-box',
+  WebkitLineClamp: 2,
+  WebkitBoxOrient: 'vertical',
+  overflow: 'hidden',
+}
+const PLAN_META_STYLE: CSSProperties = {
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: 8,
+  fontSize: 11.5,
+  color: 'var(--ls-ink-2)',
+}
+const PLAN_DRAFT_STYLE: CSSProperties = {
+  fontSize: 11.5,
+  color: 'var(--ls-accent)',
+  fontWeight: 600,
+}
+const PLAN_STALE_STYLE: CSSProperties = {
+  fontSize: 11.5,
+  lineHeight: 1.5,
+  color: 'var(--ls-warn)',
+  background: 'var(--ls-warn-soft)',
+  borderRadius: 6,
+  padding: '5px 8px',
+}
+
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
@@ -2318,4 +2532,24 @@ const PAGE_SORT_SELECT_STYLE: CSSProperties = {
   border: '1px solid var(--ls-line-strong)',
   background: 'transparent',
   color: 'inherit',
+}
+/** 结果页顶部逐源汇总：条数 / 限流跳过 / 失败。 */
+const SOURCE_SUMMARY_ROW_STYLE: CSSProperties = {
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: 6,
+  fontSize: 11.5,
+  color: 'var(--ls-ink-2)',
+}
+const SOURCE_SUMMARY_CHIP_STYLE: CSSProperties = {
+  padding: '2px 8px',
+  borderRadius: 6,
+  border: '1px solid var(--ls-line)',
+  background: 'var(--ls-surface-2)',
+  whiteSpace: 'nowrap',
+}
+const SOURCE_SUMMARY_WARN_STYLE: CSSProperties = {
+  ...SOURCE_SUMMARY_CHIP_STYLE,
+  borderColor: 'var(--ls-warn)',
+  color: 'var(--ls-warn)',
 }

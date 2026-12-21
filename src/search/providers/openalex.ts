@@ -5,10 +5,12 @@
  * 无需密钥；带 `mailto` 进入 polite pool，可获得更稳定的限流额度。
  */
 
+import type { ProviderPage, ResumePosition } from '../evidence.js'
+import { SearchError } from '../errors.js'
 import { limitedJson } from '../rate-limit.js'
 import { asArray, asNumber, asRecord, asString, doiUrl, normalizeDoi } from '../normalize.js'
 import { mergeOaLocations } from '../oa.js'
-import type { OaLocation, PaperRecord, Provider } from '../types.js'
+import type { OaLocation, PaperRecord, Provider, ProviderSearchOptions } from '../types.js'
 
 const ENDPOINT = 'https://api.openalex.org/works'
 
@@ -30,39 +32,66 @@ export const openalex: Provider = {
   },
 
   async search(query, options): Promise<PaperRecord[]> {
-    const params = new URLSearchParams({
-      search: query,
-      'per-page': String(options.limit),
-      sort: 'relevance_score:desc',
-    })
-
-    const apiKey = options.openalexApiKey ?? ''
-    if (apiKey !== '') params.set('api_key', apiKey)
-
-    const filters: string[] = []
-    if (options.yearFrom !== undefined) filters.push(`from_publication_date:${options.yearFrom}-01-01`)
-    if (options.yearTo !== undefined) filters.push(`to_publication_date:${options.yearTo}-12-31`)
-    if (options.openAccessOnly) filters.push('is_oa:true')
-    if (filters.length > 0) params.set('filter', filters.join(','))
-    if (options.contactEmail !== '') params.set('mailto', options.contactEmail)
-
-    const payload = await limitedJson('openalex', `${ENDPOINT}?${params.toString()}`, {
-      timeoutMs: options.timeoutMs,
-      signal: options.signal,
-      bypassCooldown: options.bypassCooldown === true,
-      ...(apiKey === ''
-        ? { skipHint: '匿名检索在集群高负载时会被临时限流，可免费申请 OpenAlex API Key' }
-        : {}),
-      headers: {
-        accept: 'application/json',
-        'user-agent': userAgent(options.contactEmail),
-      },
-    })
-
-    return asArray(asRecord(payload)['results'])
-      .map(mapWork)
-      .filter((paper) => paper.title !== '')
+    const page = await searchPage(query, options, null)
+    return page.entries.flatMap((entry) => ('record' in entry ? [entry.record] : []))
   },
+  searchPage,
+}
+
+async function searchPage(
+  query: string,
+  options: ProviderSearchOptions,
+  position: ResumePosition | null,
+): Promise<ProviderPage> {
+  if (position !== null && position.kind !== 'cursor')
+    throw new SearchError('bad_request', 'OpenAlex 页位置无效')
+  const cursor = position?.kind === 'cursor' ? position.value : '*'
+  const params = new URLSearchParams({
+    search: query,
+    'per-page': String(options.limit),
+    sort: 'relevance_score:desc',
+    cursor,
+  })
+
+  const apiKey = options.openalexApiKey ?? ''
+  if (apiKey !== '') params.set('api_key', apiKey)
+
+  const filters: string[] = []
+  if (options.yearFrom !== undefined) filters.push(`from_publication_date:${options.yearFrom}-01-01`)
+  if (options.yearTo !== undefined) filters.push(`to_publication_date:${options.yearTo}-12-31`)
+  if (options.openAccessOnly) filters.push('is_oa:true')
+  if (filters.length > 0) params.set('filter', filters.join(','))
+  if (options.contactEmail !== '') params.set('mailto', options.contactEmail)
+
+  const payload = await limitedJson('openalex', `${ENDPOINT}?${params.toString()}`, {
+    timeoutMs: options.timeoutMs,
+    signal: options.signal,
+    bypassCooldown: options.bypassCooldown === true,
+    ...(apiKey === ''
+      ? { skipHint: '匿名检索在集群高负载时会被临时限流，可免费申请 OpenAlex API Key' }
+      : {}),
+    headers: {
+      accept: 'application/json',
+      'user-agent': userAgent(options.contactEmail),
+    },
+  })
+
+  const response = asRecord(payload)
+  const results = asArray(response['results'])
+  const entries = results.map((raw) => {
+    const record = mapWork(raw)
+    return record.title !== '' ? { record } : { sourceId: record.sourceId, reason: 'missingTitle' }
+  })
+  const meta = asRecord(response['meta'])
+  const nextCursor = asString(meta['next_cursor'])
+  const hasMore = results.length >= options.limit && nextCursor !== '' && nextCursor !== cursor
+  return {
+    entries,
+    reportedTotal: asNumber(meta['count']),
+    returned: results.length,
+    normalized: entries.filter((entry) => 'record' in entry).length,
+    next: hasMore ? { kind: 'cursor', value: nextCursor } : null,
+  }
 }
 
 function mapWork(raw: unknown): PaperRecord {

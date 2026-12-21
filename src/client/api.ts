@@ -35,6 +35,7 @@ import type {
   RisImportIssue,
   RisImportMetadata,
   RisImportReport,
+  SearchPlan,
   SearchRound,
   SortMode,
   SourceId,
@@ -129,6 +130,7 @@ export interface QueryBody {
   text: string
   enabled?: boolean
   perSource?: Partial<Record<SourceId, string>>
+  sources?: SourceId[]
 }
 
 export interface CreateTaskBody extends ResearchOptions {
@@ -143,6 +145,19 @@ export interface CreateTaskBody extends ResearchOptions {
   language?: TaskLanguage
   types?: string[]
   sort?: SortMode
+  runNow?: boolean
+  plan?: SearchPlan
+}
+
+export interface GeneratePlanResult {
+  plan: SearchPlan
+  model: { provider: string; model: string }
+}
+
+export interface PlanDraftBody {
+  plan: SearchPlan
+  rev: number
+  title?: string
   runNow?: boolean
 }
 
@@ -189,6 +204,7 @@ export interface ResultsQuery {
   author?: string
   newOnly?: boolean
   supplementedOnly?: boolean
+  onlyRelevant?: boolean
 }
 
 export function fetchHealth(signal?: AbortSignal): Promise<HealthInfo> {
@@ -242,6 +258,26 @@ export function fetchTask(id: string, signal?: AbortSignal): Promise<TaskDetail>
 
 export function createTask(body: CreateTaskBody, signal?: AbortSignal): Promise<TaskDetail> {
   return request<TaskDetail>('/tasks', { ...writeInit('POST', body), signal })
+}
+
+/** 只生成方案：不写任务、不调用任何数据源。 */
+export function generatePlan(prompt: string, signal?: AbortSignal): Promise<GeneratePlanResult> {
+  return request<GeneratePlanResult>('/plan/generate', {
+    ...writeInit('POST', { request: prompt }),
+    signal,
+  })
+}
+
+/** 把方案保存为当前任务的新轮草稿（默认 0 检索请求）。 */
+export function savePlanDraft(
+  taskId: string,
+  body: PlanDraftBody,
+  signal?: AbortSignal,
+): Promise<TaskDetail> {
+  return request<TaskDetail>(taskPath(taskId, '/plan-draft'), {
+    ...writeInit('POST', body),
+    signal,
+  })
 }
 
 export function updateTask(
@@ -309,6 +345,7 @@ function resultParams(query: ResultsQuery): URLSearchParams {
   if (query.author !== undefined && query.author !== '') params.set('author', query.author)
   if (query.newOnly === true) params.set('new', '1')
   if (query.supplementedOnly === true) params.set('supplementedOnly', '1')
+  if (query.onlyRelevant === true) params.set('onlyRelevant', '1')
   return params
 }
 
