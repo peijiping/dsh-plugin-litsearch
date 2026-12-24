@@ -124,6 +124,14 @@ test('filterPapers combines keyword, year, source, access and screening filters'
     ['p1'],
   )
   assert.deepEqual(
+    filterPapers(current, { source: 'pubmed,openalex' }).map((p) => p.paperId),
+    ['p1', 'p2'],
+  )
+  assert.deepEqual(
+    filterPapers(current, { source: 'openalex' }).map((p) => p.paperId),
+    ['p2'],
+  )
+  assert.deepEqual(
     filterPapers(current, { openAccessOnly: true }).map((p) => p.paperId),
     ['p1'],
   )

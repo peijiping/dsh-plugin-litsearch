@@ -67,7 +67,7 @@ function dynamicLlm(state: { mode: 'normal' | 'hang' } = { mode: 'normal' }) {
           const user = messages[0]?.content?.map((part) => part.text ?? '').join('') ?? ''
           const system = String(options['system'] ?? '')
           let output: string
-          if (system.includes('推荐理由')) {
+          if (system.includes('学术文献推荐理由助手')) {
             output = JSON.stringify({
               entries: [
                 { group: 'matches', claim: '主题', explanation: '与睡眠记忆相关', evidence: { field: 'abstract', quote: 'Abstract for study' } },
@@ -330,6 +330,89 @@ test('B01+ B02 + B04：排序快照、理由核对、推荐批次、反馈、重
   assert.equal((await service.getBatch(taskId, batch.id)).feedback[batch.orderedPaperIds[1]!]?.verdict, 'offTopic')
   assert.equal(await service.saveViewSnapshot('sess-old-round', validBatchView), false)
   assert.equal(await service.saveViewSnapshot('sess-old-round', { ...viewBase, roundId: (await service.get(taskId)).activeRoundId }), false)
+})
+
+test('literature_rank start：省略 question/scope 自动回退、等待返回排名、view 范围与自动同步面板', async (t) => {
+  const { service, taskId, roundId, papers } = await setup(t)
+  const tools = literatureTools(service)
+  const rankTool = tools.find((tool) => tool.name === 'literature_rank')!
+  const exec = { agent: { id: 'sess-rank-model' } } as never
+
+  // 1) 不传 question / scope，不推面板：回退任务目标，直接返回排序后的结果。
+  const basic = (await rankTool.execute({ action: 'start', applyToPanel: false }, exec)).text
+  assert.match(basic, /未指定 question，自动回退/u)
+  assert.match(basic, /评估完成：rankingId=rk_/u)
+  const pos1 = basic.indexOf(`paperId: ${papers[1]!.paperId}`)
+  const pos2 = basic.indexOf(`paperId: ${papers[2]!.paperId}`)
+  const pos0 = basic.indexOf(`paperId: ${papers[0]!.paperId}`)
+  const pos3 = basic.indexOf(`paperId: ${papers[3]!.paperId}`)
+  assert.ok(pos1 > 0 && pos1 < pos2 && pos2 < pos0 && pos0 < pos3, `排名顺序应为 90/90/70/信息不足，实际：${basic}`)
+  assert.match(basic, /\[90 分\]/u)
+  assert.match(basic, /\[信息不足\]/u)
+
+  // status 不传 rankingId 时自动回显最近完成快照的排名。
+  const statusText = (await rankTool.execute({ action: 'status', limit: 2 }, exec)).text
+  assert.match(statusText, /\[90 分\]/u)
+  assert.doesNotMatch(statusText, new RegExp(`paperId: ${papers[0]!.paperId}`, 'u'))
+
+  // 2) 模型显式 question + scope=view：使用面板当前筛选而非全任务。
+  const viewFilters = { q: 'Study 2' }
+  assert.equal(await service.saveViewSnapshot('sess-rank-model', {
+    taskId,
+    pageIndex: 0,
+    pageSize: 20,
+    total: 1,
+    filters: viewFilters,
+    pagePaperIds: [papers[1]!.paperId],
+    selectedIds: [],
+    roundId,
+    rev: 1,
+  }), true)
+  const viewRun = (await rankTool.execute({ action: 'start', question: '只关注第二个研究', applyToPanel: false }, exec)).text
+  assert.match(viewRun, /question=「|研究目标「只关注第二个研究」/u)
+  assert.match(viewRun, /已评估 1 篇/u)
+
+  // 3) applyToPanel=true：完成后下发 view 指令携带 rankingId 与面板筛选，并等待面板确认。
+  let sentView: Record<string, unknown> | undefined
+  const origRequestPanel = service.requestPanel.bind(service)
+  service.requestPanel = (sid, op, execute) => {
+    if (op.action === 'view') sentView = op as unknown as Record<string, unknown>
+    const commandId = origRequestPanel(sid, op, execute)
+    if (op.action === 'view' && sid !== undefined) {
+      setTimeout(() => { void service.finishPanel(commandId, sid, true) }, 30)
+    }
+    return commandId
+  }
+  try {
+    // 重新上报一次面板筛选，确保视图快照未被上一次 setCurrentTask 清理。
+    await service.saveViewSnapshot('sess-rank-model', {
+      taskId,
+      pageIndex: 0,
+      pageSize: 20,
+      total: 1,
+      filters: viewFilters,
+      pagePaperIds: [papers[1]!.paperId],
+      selectedIds: [],
+      roundId,
+      rev: 1,
+    })
+    const synced = (await rankTool.execute({ action: 'start', count: 4 }, exec)).text
+    assert.match(synced, /右侧栏已自动切换到本次排序结果/u)
+    assert.ok(sentView !== undefined, '应向右侧栏下发 view 指令')
+    const filters = sentView!['filters'] as Record<string, unknown>
+    assert.equal(sentView!['roundId'], roundId)
+    assert.equal(filters['q'], 'Study 2')
+    assert.match(String(filters['rankingId']), /^rk_/u)
+    assert.equal(filters['sort'], undefined)
+  } finally {
+    service.requestPanel = origRequestPanel
+  }
+
+  // 4) 显式超长 question 在边界报错，不静默截断用户原话。
+  await assert.rejects(
+    rankTool.execute({ action: 'start', question: '长'.repeat(301) }, exec),
+    /超过 300 字上限/u,
+  )
 })
 
 test('取消评估不写快照；切换轮次会中止运行中的评估', async (t) => {

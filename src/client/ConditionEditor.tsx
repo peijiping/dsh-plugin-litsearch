@@ -33,6 +33,7 @@ const SORTS: readonly SortMode[] = ['relevance', 'citations', 'year']
 interface Props {
   t: Translate
   detail: TaskDetail
+  focusLimit?: boolean
   onSaved(): void
   onCancel(): void
 }
@@ -58,7 +59,7 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-export function ConditionEditor({ t, detail, onSaved, onCancel }: Props): ReactElement {
+export function ConditionEditor({ t, detail, focusLimit, onSaved, onCancel }: Props): ReactElement {
   const health = useHealth()
   const [research, setResearch] = useState<ResearchOptions>(() => ({ collectionMode: detail.conditions.collectionMode, collectionLimit: detail.conditions.collectionLimit, pageBudget: detail.conditions.pageBudget }))
   const [drafts, setDrafts] = useState<QueryDraft[]>(() =>
@@ -194,7 +195,7 @@ export function ConditionEditor({ t, detail, onSaved, onCancel }: Props): ReactE
           ))}
         </div>
 
-        <ResearchFields t={t} value={research} onChange={(patch) => setResearch((old) => ({ ...old, ...patch }))} {...(health === null ? {} : { defaultLimit: health.settings.taskMaxPapers })} />
+        <ResearchFields t={t} value={research} onChange={(patch) => setResearch((old) => ({ ...old, ...patch }))} budgetsOpen={focusLimit === true} {...(focusLimit === undefined ? {} : { focusLimit })} {...(health === null ? {} : { defaultLimit: health.settings.taskMaxPapers })} />
         <QueryPreflight t={t} drafts={drafts} sources={sources} />
         <SyntaxHint
           t={t}

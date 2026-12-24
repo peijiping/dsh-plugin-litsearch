@@ -25,6 +25,14 @@ import { MAX_LIMIT, getSettings } from '../search/config.js'
 import { SearchError } from '../search/errors.js'
 import { asRecord } from '../search/normalize.js'
 import { summarizePlan } from '../search/plan.js'
+import {
+  RANK_MAX_QUESTION_CHARS,
+  buildRankOrder,
+  normalizeQuestion,
+  type RankJob,
+  type RankScope,
+  type RankingSnapshot,
+} from '../search/ranking.js'
 import { PROVIDER_INFOS } from '../search/providers/index.js'
 import { SOURCE_COVERAGE } from '../search/source-capabilities.js'
 import type {
@@ -909,26 +917,41 @@ export function literatureTools(service: TaskService, deps: ModelOperationDeps =
     {
       name: 'literature_rank',
       description:
-        '按用户研究目标对当前任务结果做语义重排序（B01）、生成推荐理由与引文核对（B02）、管理推荐批次与反馈（B04）。' +
-        '必须在用户明确要求「按目标重排 / 评估前 N 篇 / 为什么推荐 / 生成推荐清单 / 记录反馈」时调用；start 绝不自动触发，不要因为检索结束就自行评估。' +
-        'action=start 启动评估（需要 question 研究目标、scope=task|filter|selected、count 默认 100 上限 200）；status 查看进度与已有快照计数；cancel 取消运行中的评估（不产生快照）；' +
+        '按研究目标对当前查询结果做语义重排序（B01）、生成推荐理由与引文核对（B02）、管理推荐批次与反馈（B04）。' +
+        '用户说「帮我把当前查询按目标重排一下 / 按 xx 目标重排这些文献 / 评估前 N 篇 / 为什么推荐 / 生成推荐清单 / 记录反馈」时调用；start 绝不自动触发，不要因为检索结束就自行评估。' +
+        '【start 一键重排】直接调 action=start 即可自己执行完：默认等待评估完成（最多 90 秒）并返回按分数降序的前 limit 篇（分数 + 理由 + paperId），完成后自动把右侧栏切到该排序快照。' +
+        'question 可省略：用户给了研究目标就按用户原话填；用户没给时优先从当前对话研究上下文归纳成一句具体目标填入；归纳不出再省略，Host 会自动用任务研究方案目标或任务标题兜底。' +
+        'scope 可省略：默认 view（面板当前筛选范围，无筛选时即当前轮全部；无视图快照时回落整个任务）；也可选 task（整个任务）、currentPage（面板当前页 20 篇）、filter（配 filter 字段）、selected（配 paperIds）。count 默认 100、上限 200。' +
+        '若超时仍在后台评估，右侧栏会在跑完后自动应用排序；不要频繁空转轮询 status，可先告知用户正在后台评估，稍后用户询问或调一次 action=status 读取最新完成快照的排名结果。' +
+        'action=status 查看进度，若已有完成的评估或传了 rankingId 会一并返回按分数排序的前 limit 篇；cancel 取消运行中的评估（不产生快照）；' +
         'explain 读取或生成单篇理由卡并回显引文核对结果（需要 rankingId + paperId，force 可强制重新生成）；recommend 用快照生成前 topN 篇推荐批次（需要 rankingId）；' +
-        'feedback 只写推荐反馈（需要 batchId + paperId + verdict=aligned|offTopic|clear，不改变正式筛读）；list 列出排序快照与推荐批次。' +
-        '输出始终带 taskId、jobId / rankingId / batchId 与计数，方便右侧栏接手查看同一快照。',
+        'feedback 只写推荐反馈（需要 batchId + paperId + verdict=aligned|offTopic|clear，不改变正式筛读）；list 列出排序快照与推荐批次。',
       parameters: {
         type: 'object',
         properties: {
           action: { type: 'string', enum: ['start', 'status', 'cancel', 'explain', 'recommend', 'feedback', 'list'] },
           taskId: { type: 'string', description: '任务 id；省略时使用当前任务。' },
-          question: { type: 'string', description: 'start 时的用户研究目标（不超过 300 字）。' },
-          scope: { type: 'string', enum: ['task', 'filter', 'selected'], description: 'start 时的评估范围。' },
+          question: {
+            type: 'string',
+            description:
+              'start 时的研究目标（不超过 300 字）。用户明说就照填；用户没明说时可从对话上下文归纳后填入；省略时自动使用任务方案目标（无则任务标题）。',
+          },
+          scope: {
+            type: 'string',
+            enum: ['view', 'currentPage', 'task', 'filter', 'selected'],
+            description:
+              'start 的评估范围：view（默认，面板当前筛选全部，无筛选则当前任务全部）、currentPage（面板当前页）、task（整个任务）、filter（用 filter 字段）、selected（用 paperIds）。',
+          },
           filter: {
             type: 'object',
-            description: 'scope=filter 时的界面筛选投影（键名同 ResultsQuery：q / source / yearFrom / yearTo / screening / groupId 等）。',
+            description: 'scope=filter 时的界面筛选投影（键名同 ResultsQuery：q / source / yearFrom / yearTo / screening / groupId 等）；省略 scope 但传了 filter 时自动按 filter 处理。',
           },
           paperIds: { type: 'array', maxItems: 1500, items: { type: 'string' }, description: 'scope=selected 时的 paperId 列表。' },
-          count: { type: 'integer', minimum: 1, maximum: 200, description: '本次评估篇数，默认 100、上限 200。' },
-          rankingId: { type: 'string', description: 'explain / recommend 使用的排序快照 id。' },
+          count: { type: 'integer', minimum: 1, maximum: 200, description: '本次最多评估篇数，默认 100、上限 200。' },
+          limit: { type: 'integer', minimum: 1, maximum: 100, description: 'start 完成或 status 查看快照时返回的排名前 N 篇条数，默认 20、上限 100。' },
+          wait: { type: 'boolean', description: 'start 时是否等待评估完成并返回排序结果，默认 true（最多等 90 秒，超时后后台继续跑并自动同步右侧栏）。' },
+          applyToPanel: { type: 'boolean', description: 'start 评估完成后是否自动把右侧栏切到本次排序快照，默认 true。' },
+          rankingId: { type: 'string', description: 'status 查看指定快照详情、或 explain / recommend 使用的排序快照 id。' },
           batchId: { type: 'string', description: 'feedback 使用的推荐批次 id。' },
           paperId: { type: 'string', description: 'explain / feedback 的单篇 paperId。' },
           force: { type: 'boolean', description: 'explain 时强制重新生成理由。' },
@@ -1502,10 +1525,13 @@ function readScopeFilter(record: Record<string, unknown>): PaperFilter {
 
   const source = record['source']
   if (source !== undefined) {
-    if (typeof source !== 'string' || !(SOURCE_IDS as readonly string[]).includes(source)) {
+    const ids = typeof source === 'string'
+      ? [...new Set(source.split(',').map((item) => item.trim()).filter((item) => item !== ''))]
+      : []
+    if (ids.length === 0 || ids.some((id) => !(SOURCE_IDS as readonly string[]).includes(id))) {
       throw new Error(`source 只能是 ${SOURCE_IDS.join(' / ')}`)
     }
-    filter.source = source
+    filter.source = ids.join(',')
   }
   const language = record['language']
   if (language !== undefined) {
@@ -2469,31 +2495,125 @@ async function runRank(
   }
   const lines = [`任务：${task.title}（id: ${task.id}）`]
   if (action === 'start') {
-    const question = readText(record['question'], 'question') ?? ''
-    const scopeKind = record['scope']
-    if (scopeKind !== 'task' && scopeKind !== 'filter' && scopeKind !== 'selected') {
-      throw new Error('scope 只能是 task / filter / selected')
+    const explicitQuestion = readText(record['question'], 'question')
+    if (explicitQuestion !== undefined && Array.from(normalizeQuestion(explicitQuestion)).length > RANK_MAX_QUESTION_CHARS) {
+      throw new Error(`question 超过 ${RANK_MAX_QUESTION_CHARS} 字上限，请精简为一句研究目标后重试`)
     }
-    const scope: { kind: string; filter?: Record<string, string | number | boolean>; paperIds?: string[] } = { kind: scopeKind }
-    if (scopeKind === 'filter') {
-      const filter = readScopeFilter(asRecord(record['filter'] ?? {}))
-      scope.filter = filter as Record<string, string | number | boolean>
+    let question = normalizeQuestion(explicitQuestion ?? '')
+    let questionSource = '调用方指定目标'
+    if (question === '') {
+      const planGoal = normalizeQuestion(task.plan?.goal.value ?? '')
+      question = planGoal !== '' ? planGoal : normalizeQuestion(task.title)
+      questionSource = planGoal !== '' ? '任务研究方案目标（未指定 question，自动回退）' : '任务标题（未指定 question，自动回退）'
     }
-    if (scopeKind === 'selected') {
-      const ids = record['paperIds']
-      if (!Array.isArray(ids) || !ids.every((item) => typeof item === 'string')) {
-        throw new Error('scope=selected 需要 paperIds 字符串数组')
+    question = Array.from(question).slice(0, RANK_MAX_QUESTION_CHARS).join('')
+
+    const scopeParam = record['scope']
+    if (
+      scopeParam !== undefined &&
+      (typeof scopeParam !== 'string' || !['view', 'currentPage', 'task', 'filter', 'selected'].includes(scopeParam))
+    ) {
+      throw new Error('scope 只能是 view / currentPage / task / filter / selected')
+    }
+    const scopeKind =
+      (scopeParam as string | undefined) ??
+      (record['filter'] !== undefined ? 'filter' : record['paperIds'] !== undefined ? 'selected' : 'view')
+    const needsView = scopeKind === 'view' || scopeKind === 'currentPage' || (scopeKind === 'filter' && record['filter'] === undefined)
+    const viewSnapshot = needsView ? (await service.resolveViewSnapshot(sessionId, task.id)).snapshot : undefined
+
+    let scope: RankScope
+    let scopeLabel = ''
+    if (scopeKind === 'task') {
+      scope = { kind: 'task' }
+      scopeLabel = '整个任务'
+    } else if (scopeKind === 'view') {
+      const viewFilter = viewSnapshot?.filters ?? {}
+      if (Object.keys(viewFilter).length > 0) {
+        scope = { kind: 'filter', filter: { ...viewFilter } }
+        scopeLabel = `当前查询（面板当前筛选，共 ${Object.keys(viewFilter).length} 个筛选键）`
+      } else {
+        scope = { kind: 'task' }
+        scopeLabel = viewSnapshot === undefined ? '当前任务全部（未读取到面板视图快照，回落整个任务）' : '当前查询（面板当前无筛选，即当前轮全部）'
       }
-      scope.paperIds = ids as string[]
+    } else if (scopeKind === 'currentPage') {
+      if (viewSnapshot === undefined || viewSnapshot.pagePaperIds.length === 0) {
+        throw new Error('currentPage 范围需要右侧面板当前页的视图快照；请让用户打开右侧栏结果页，或改用 scope=view / task / filter')
+      }
+      scope = { kind: 'selected', paperIds: [...viewSnapshot.pagePaperIds] }
+      scopeLabel = `面板当前页（第 ${viewSnapshot.pageIndex + 1} 页，${viewSnapshot.pagePaperIds.length} 篇）`
+    } else if (scopeKind === 'filter') {
+      const filter =
+        record['filter'] !== undefined
+          ? readScopeFilter(asRecord(record['filter']))
+          : readScopeFilter(asRecord(viewSnapshot?.filters ?? {}))
+      const filterRecord = { ...filter } as Record<string, string | number | boolean>
+      scope = { kind: 'filter', filter: filterRecord }
+      scopeLabel = `指定筛选（${Object.keys(filterRecord).length} 个筛选键）`
+    } else {
+      const ids = record['paperIds']
+      if (!Array.isArray(ids) || ids.length === 0 || !ids.every((item) => typeof item === 'string')) {
+        throw new Error('scope=selected 需要非空 paperIds 字符串数组')
+      }
+      scope = { kind: 'selected', paperIds: [...new Set(ids as string[])] }
+      scopeLabel = `指定文献（${(scope.paperIds ?? []).length} 篇）`
     }
+
     const count = readInteger(record['count'], 'count', 200)
+    const limit = readInteger(record['limit'], 'limit', 100) ?? 20
+    const shouldWait = record['wait'] !== false
+    const applyToPanel = record['applyToPanel'] !== false
+
+    service.setCurrentTask(task.id, sessionId)
+    service.focusTask(task.id, task.title, sessionId, true)
     const outcome = await service.startRanking(task.id, {
       question,
-      scope: scope as never,
+      scope,
       ...(count === undefined ? {} : { count }),
     })
-    lines.push(`已启动评估（jobId=${outcome.jobId}）：question=「${question.slice(0, 120)}」，范围=${scopeKind}${count === undefined ? '' : `，篇数=${count}`}。`)
-    lines.push('评估在后台按批（25 篇/批）进行；可用 action=status 查看进度，完成后右侧栏与 status 均显示新快照与计数。')
+
+    const completion = watchRankJob(service, task.id, outcome.jobId, signal)
+    const panelSync = completion.then(async (job) => {
+      if (!applyToPanel || job?.status !== 'done' || job.rankingId === undefined) return undefined
+      try {
+        const snapshot = await service.getRanking(task.id, job.rankingId)
+        return await pushRankingToPanel(service, task.id, sessionId, snapshot, scope, viewSnapshot?.filters)
+      } catch {
+        return undefined
+      }
+    })
+
+    lines.push(`已启动评估（jobId=${outcome.jobId}）：研究目标「${question}」（来源：${questionSource}），范围=${scopeLabel}${count === undefined ? '，默认最多 100 篇' : `，最多 ${count} 篇`}。`)
+
+    if (!shouldWait) {
+      lines.push('按 wait=false 立即返回，评估在后台继续按批（25 篇/批）进行。')
+      if (applyToPanel) lines.push('完成后会自动把右侧栏切到本次排序快照；也可稍后调 action=status 读取排名结果。')
+      else lines.push('完成后可用 action=status 读取排名结果。')
+      return lines.join('\n')
+    }
+
+    const waited = await waitRankCompletion(completion, RANK_WAIT_MS)
+    if (!waited.done || waited.value === undefined) {
+      const latest = (await service.listRankings(task.id)).jobs[0]
+      lines.push(`等待超时（90 秒）时仍在后台评估：批次 ${latest?.doneBatches ?? 0}/${latest?.totalBatches ?? '?'}，已处理 ${latest?.evaluated ?? 0} 篇。`)
+      if (applyToPanel) lines.push('后台跑完后会自动把右侧栏切到本次排序快照。')
+      lines.push('请先告诉用户评估正在后台进行（可在右侧栏看进度）；不要频繁轮询，等用户询问或稍后再调一次 action=status 即可拿到排名结果。')
+      return lines.join('\n')
+    }
+
+    const job = waited.value
+    if (job.status !== 'done' || job.rankingId === undefined) {
+      lines.push(`评估未生成快照：状态=${job.status}${job.error === undefined ? '' : `，原因=${job.error}`}。可调整范围/篇数后用 action=start 重试，或检查宿主模型服务配置。`)
+      return lines.join('\n')
+    }
+
+    const snapshot = await service.getRanking(task.id, job.rankingId)
+    const syncNote = await panelSync
+    lines.push(
+      `评估完成：rankingId=${snapshot.id}｜已评估 ${snapshot.counts.evaluated} 篇（足够 ${snapshot.counts.sufficient} / 信息不足 ${snapshot.counts.insufficient} / 失败 ${snapshot.counts.failed}）｜未评估 ${snapshot.counts.unevaluated} 篇｜模型 ${snapshot.model.provider}/${snapshot.model.model}`,
+    )
+    if (syncNote !== undefined) lines.push(syncNote)
+    lines.push(...formatRankedItems(task, snapshot, limit))
+    lines.push(`提示：上方只列出前 ${Math.min(limit, snapshot.items.length)} 条；查看完整排名可调 action=status 传 rankingId=${snapshot.id} 和更大的 limit；对前 topN 篇生成推荐批次可调 action=recommend。`)
     return lines.join('\n')
   }
   if (action === 'cancel') {
@@ -2513,22 +2633,19 @@ async function runRank(
     for (const meta of rankings.rankings) {
       lines.push(`- ${meta.id}｜${meta.createdAt}｜轮次 ${meta.roundId}｜已评估 ${meta.counts.evaluated}（足够 ${meta.counts.sufficient} / 信息不足 ${meta.counts.insufficient} / 失败 ${meta.counts.failed}）｜未评估 ${meta.counts.unevaluated}｜模型 ${meta.model.provider}/${meta.model.model}｜目标：${truncate(meta.question, 80)}`)
     }
-    if (action === 'list' || record['rankingId'] !== undefined) {
+    const explicitRankingId = readText(record['rankingId'], 'rankingId')
+    if (action === 'list' || explicitRankingId !== undefined) {
       const batches = await service.listRecommendations(task.id)
       lines.push(`推荐批次（${batches.metas.length} 个）：`)
       for (const meta of batches.metas) {
         lines.push(`- ${meta.id}｜快照 ${meta.rankingSnapshotId}｜前 ${meta.topN} 篇｜共 ${meta.orderedCount} 篇｜反馈 ${meta.feedbackCount} 条｜${meta.createdAt}`)
       }
     }
-    const rankingId = readText(record['rankingId'], 'rankingId')
-    if (rankingId !== undefined) {
-      const snapshot = await service.getRanking(task.id, rankingId)
-      const byId = new Map(task.result.papers.map((paper) => [paper.paperId, paper]))
-      lines.push(`快照 ${snapshot.id} 详情：足够 ${snapshot.counts.sufficient} / 信息不足 ${snapshot.counts.insufficient} / 失败 ${snapshot.counts.failed} / 未评估 ${snapshot.counts.unevaluated}`)
-      snapshot.items.slice(0, 15).forEach((item, index) => {
-        const title = byId.get(item.paperId)?.title ?? item.paperId
-        lines.push(`${index + 1}. ${item.paperId}｜${item.state}${item.score === null ? '' : `｜${item.score}`}${item.verdict === undefined ? '' : `｜${item.verdict}`}｜${truncate(title, 80)}`)
-      })
+    const detailRankingId =
+      explicitRankingId ?? (action === 'status' && job?.status === 'done' ? job.rankingId : undefined)
+    if (detailRankingId !== undefined) {
+      const snapshot = await service.getRanking(task.id, detailRankingId)
+      lines.push(...formatRankedItems(task, snapshot, readInteger(record['limit'], 'limit', 100) ?? 20))
     }
     return lines.join('\n')
   }
@@ -2577,6 +2694,137 @@ async function runRank(
   const outcome = await service.setFeedback(task.id, batchId, paperId, verdict)
   lines.push(`已记录反馈：batchId=${batchId}｜paperId=${paperId}｜verdict=${verdictRaw}｜rev=${outcome.rev}｜当前反馈 ${Object.keys(outcome.batch.feedback).length} 条。正式筛读状态未改变。`)
   return lines.join('\n')
+}
+
+const RANK_WAIT_MS = 90_000
+const RANK_POLL_MS = 400
+const RANK_PANEL_ACK_MS = 8_000
+
+/** 跟踪一次排序评估直到离开 running（取消信号触发时同时取消后台评估）。 */
+async function watchRankJob(
+  service: TaskService,
+  taskId: string,
+  jobId: string,
+  signal: AbortSignal | undefined,
+): Promise<RankJob | undefined> {
+  for (;;) {
+    const listed = await service.listRankings(taskId)
+    const job = listed.jobs.find((item) => item.jobId === jobId)
+    if (job === undefined || job.status !== 'running') return job
+    if (signal?.aborted === true) {
+      await service.cancelRanking(taskId).catch(() => ({ canceled: false }))
+      return (await service.listRankings(taskId)).jobs.find((item) => item.jobId === jobId)
+    }
+    await new Promise<void>((resolve) => {
+      const cleanup = (): void => {
+        clearTimeout(timer)
+        signal?.removeEventListener('abort', onAbort)
+      }
+      const onAbort = (): void => {
+        cleanup()
+        resolve()
+      }
+      const timer = setTimeout(() => {
+        cleanup()
+        resolve()
+      }, RANK_POLL_MS)
+      signal?.addEventListener('abort', onAbort, { once: true })
+    })
+  }
+}
+
+async function waitRankCompletion(
+  promise: Promise<RankJob | undefined>,
+  timeoutMs: number,
+): Promise<{ done: true; value: RankJob | undefined } | { done: false }> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      promise.then((value) => ({ done: true as const, value })),
+      new Promise<{ done: false }>((resolve) => {
+        timer = setTimeout(() => resolve({ done: false }), timeoutMs)
+      }),
+    ])
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+  }
+}
+
+function formatRankedItems(task: SearchTask, snapshot: RankingSnapshot, limit: number): string[] {
+  const byId = new Map(task.result.papers.map((paper) => [paper.paperId, paper]))
+  const ordered = buildRankOrder(snapshot)
+  const lines = [
+    `快照 ${snapshot.id} 排名（共 ${ordered.length} 篇，按分数降序、信息不足/失败附后）：足够 ${snapshot.counts.sufficient} / 信息不足 ${snapshot.counts.insufficient} / 失败 ${snapshot.counts.failed} / 未评估 ${snapshot.counts.unevaluated}`,
+  ]
+  ordered.slice(0, limit).forEach((item, index) => {
+    const paper = byId.get(item.paperId)
+    const title = truncate(paper?.title ?? item.paperId, 100)
+    const year = paper?.year === null || paper?.year === undefined ? '' : ` (${paper.year})`
+    const label =
+      item.state === 'evaluated' && item.score !== null
+        ? `${item.score} 分`
+        : item.state === 'insufficient'
+          ? '信息不足'
+          : '评估失败'
+    lines.push(`${index + 1}. [${label}] ${title}${year}`)
+    lines.push(`   paperId: ${item.paperId}${item.verdict === undefined ? '' : `｜理由：${item.verdict}`}`)
+  })
+  return lines
+}
+
+/** 评估完成后通过面板 view 指令让右侧栏切到该排序快照，并短暂等待面板确认。 */
+async function pushRankingToPanel(
+  service: TaskService,
+  taskId: string,
+  sessionId: string | undefined,
+  snapshot: RankingSnapshot,
+  scope: RankScope,
+  viewFilters: Record<string, string | number | boolean> | undefined,
+): Promise<string> {
+  if (sessionId === undefined || sessionId === '') {
+    return '未关联会话，未自动切换右侧栏；可在结果页排序下拉框手动选择「AI 重排」。'
+  }
+  try {
+    const detail = await service.get(taskId)
+    const roundId = activeRoundOf(detail)?.id ?? ''
+    if (roundId === '' || roundId !== snapshot.roundId) {
+      return '当前轮次已变化，未自动切换右侧面板；排序快照仍保存在该任务内。'
+    }
+    const baseFilters: Record<string, string | number | boolean> =
+      viewFilters !== undefined
+        ? { ...viewFilters }
+        : scope.kind === 'filter' && scope.filter !== undefined
+          ? { ...scope.filter }
+          : {}
+    delete baseFilters['rankingId']
+    delete baseFilters['recommendationBatchId']
+    delete baseFilters['sort']
+    const filters: Record<string, string | number | boolean> = { ...baseFilters, rankingId: snapshot.id }
+    const commandId = service.requestPanel(sessionId, {
+      action: 'view',
+      taskId,
+      tab: 'results',
+      page: 1,
+      roundId,
+      filters,
+    })
+    const deadline = Date.now() + RANK_PANEL_ACK_MS
+    for (;;) {
+      const result = service.panelResult(commandId, sessionId)
+      if (result.status === 'done') {
+        return '右侧栏已自动切换到本次排序结果（结果页第 1 页起）。'
+      }
+      if (result.status === 'failed' || result.status === 'canceled') {
+        return `右侧栏未能同步切换（${result.text}）；排序快照已保存，可在右侧栏排序下拉框手动选择「AI 重排」。`
+      }
+      if (Date.now() >= deadline) {
+        return '已下发右侧栏排序指令，面板稍后自动切换；也可在排序下拉框选择「AI 重排」。'
+      }
+      await new Promise((resolve) => setTimeout(resolve, 200))
+    }
+  } catch (error) {
+    return `右侧栏同步跳过（${error instanceof Error ? error.message : String(error)}）；排序快照已保存。`
+  }
 }
 
 function formatTaskResult(

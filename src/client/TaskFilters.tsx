@@ -5,8 +5,12 @@
  * - 关键词使用文本框；
  * - 筛读状态为带计数的胶囊按钮，点击生效、再点取消；
  * - 年份用预设区间（不限 / 近 1 年 / 近 5 年 / 近 10 年 / 自定义范围）；
+ * - 来源为多选胶囊（带各源已加载命中篇数），放在上方「快速筛选」区；
  * - 类型、出处、作者候选取自当前结果的统计口径（`/stats`），避免手输完整值对不上；
- * - 来源、分组、语言、排序沿用固定枚举。
+ * - 分组、语言沿用固定枚举。
+ *
+ * 排序不属于筛选：统一由结果分页工具栏的排序下拉框控制（被引次数 / 发表年份 / 相关度），
+ * 既不进筛选弹窗，也不计入「筛选（N）」、已生效标签或「重置」范围。
  *
  * 关键词本地暂存 300ms 再上抛，避免每敲一个字都打一次 Host；下拉类条件立即生效。
  *
@@ -28,7 +32,6 @@ import { Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import type {
   CountEntry,
   QueryBlock,
-  SortMode,
   SourceId,
   TaskGroup,
   TaskLanguage,
@@ -40,8 +43,6 @@ import { FilterIcon } from './icons'
 import { tpl, type Translate } from './locales'
 
 const TEXT_DEBOUNCE_MS = 300
-
-const SORT_MODES: readonly SortMode[] = ['relevance', 'citations', 'year']
 // 空 option 已经是「不限」，不再重复列出 TaskLanguage 的 any。
 const LANGUAGES = TASK_LANGUAGES.filter((code) => code !== 'any')
 const SCREENINGS = ['unread', 'read', 'included', 'excluded'] as const
@@ -116,7 +117,7 @@ export function ActiveFilterChips({
   if (chips.length === 0) return null
   return (
     <>
-      <button type="button" style={RESET_STYLE} onClick={() => onChange({})}>
+      <button type="button" style={RESET_STYLE} onClick={() => onChange(clearFilterFields(value))}>
         {t('filter.reset')}
       </button>
       {chips.map((chip) => (
@@ -156,6 +157,23 @@ function facetOptions(
   return options
 }
 
+/** `ResultsQuery.source` 允许逗号分隔多个来源；拆成去重后的非空数组。 */
+function parseSourceFilter(source: string | undefined): string[] {
+  return source === undefined
+    ? []
+    : [...new Set(source.split(',').map((item) => item.trim()).filter((item) => item !== ''))]
+}
+
+/** 勾选/取消一个来源，并按任务来源顺序输出稳定的逗号分隔串。 */
+function toggleSourceFilter(current: string | undefined, id: SourceId, checked: boolean, order: readonly SourceId[]): string | undefined {
+  const next = new Set(parseSourceFilter(current))
+  if (checked) next.add(id)
+  else next.delete(id)
+  const ordered = order.filter((source) => next.has(source)) as string[]
+  for (const source of next) if (!ordered.includes(source)) ordered.push(source)
+  return ordered.length === 0 ? undefined : ordered.join(',')
+}
+
 interface ActiveFilter {
   key: string
   label: string
@@ -182,11 +200,13 @@ function collectActiveFilters(
   if (value.q !== undefined && value.q.trim() !== '') {
     add('q', tpl(t('filter.keywordChip'), { value: value.q }), { q: undefined })
   }
-  if (value.source !== undefined) {
+  const selectedSources = parseSourceFilter(value.source)
+  for (const id of selectedSources) {
+    const remaining = selectedSources.filter((item) => item !== id)
     add(
-      'source',
-      tpl(t('filter.sourceChip'), { value: t(`source.${value.source}`) }),
-      { source: undefined },
+      `source:${id}`,
+      tpl(t('filter.sourceChip'), { value: t(`source.${id}`) }),
+      { source: remaining.length === 0 ? undefined : remaining.join(',') },
     )
   }
   if (value.yearFrom !== undefined || value.yearTo !== undefined) {
@@ -218,11 +238,6 @@ function collectActiveFilters(
       tpl(t('filter.languageChip'), { value: t(`lang.${value.language}`) }),
       { language: undefined },
     )
-  }
-  if (value.sort !== undefined && value.sort !== 'relevance') {
-    add('sort', tpl(t('filter.sortChip'), { value: t(`sort.${value.sort}`) }), {
-      sort: undefined,
-    })
   }
   if (value.openAccessOnly === true) {
     add('openAccessOnly', t('filter.openAccess'), { openAccessOnly: undefined })
@@ -267,6 +282,15 @@ function collectActiveFilters(
 /** 已生效的筛选条件数量（用于折叠态提示）。 */
 export function activeFilterCount(value: ResultsQuery): number {
   return collectActiveFilters(value).length
+}
+
+/** 清空全部筛选条件，但保留排序、排序快照等结果视图状态。 */
+function clearFilterFields(value: ResultsQuery): ResultsQuery {
+  const next: ResultsQuery = {}
+  if (value.sort !== undefined) next.sort = value.sort
+  if (value.rankingId !== undefined) next.rankingId = value.rankingId
+  if (value.recommendationBatchId !== undefined) next.recommendationBatchId = value.recommendationBatchId
+  return next
 }
 
 export function TaskFilters({
@@ -316,7 +340,7 @@ export function TaskFilters({
 
   const resetAll = (): void => {
     setCustomYear(false)
-    onChange({})
+    onChange(clearFilterFields(value))
   }
 
   const preset = customYear ? 'custom' : yearPresetOf(value)
@@ -334,9 +358,11 @@ export function TaskFilters({
   const typeOptions = facetOptions(stats?.byType, value.type)
   const venueOptions = facetOptions(stats?.topVenues, value.venue)
   const authorOptions = facetOptions(stats?.topAuthors, value.author)
+  const selectedSources = parseSourceFilter(value.source)
+  const sourceCounts = new Map(stats?.bySource.map((entry) => [entry.id, entry.hits]) ?? [])
 
   return (
-    <Modal className="ls-root ls-modal"
+    <Modal className="ls-root ls-modal litsearch-filter-modal"
       open={open}
       onClose={() => onOpenChange(false)}
       title={t('filter.title')}
@@ -450,6 +476,27 @@ export function TaskFilters({
               />
             </div>
           </div>
+
+          <div style={SUB_GROUP_STYLE}>
+            <span style={SUB_LABEL_STYLE}>{t('filter.source')}</span>
+            <div style={CHECK_ROW_STYLE}>
+              {sources.map((id) => {
+                const checked = selectedSources.includes(id)
+                const count = sourceCounts.get(id)
+                return (
+                  <CheckChip
+                    key={id}
+                    checked={checked}
+                    label={t(`source.${id}`)}
+                    count={count}
+                    onChange={(next) =>
+                      patch({ source: toggleSourceFilter(value.source, id, next, sources) })
+                    }
+                  />
+                )
+              })}
+            </div>
+          </div>
         </section>
 
         <div style={DIVIDER_STYLE} />
@@ -465,27 +512,6 @@ export function TaskFilters({
                 placeholder={t('filter.keywordPlaceholder')}
                 onChange={(event) => setKeyword(event.target.value)}
               />
-            </label>
-
-            <label style={FIELD_STYLE}>
-              <span>{t('filter.source')}</span>
-              <select
-                style={INPUT_STYLE}
-                value={value.source ?? ''}
-                onChange={(event) =>
-                  patch({
-                    source:
-                      event.target.value === '' ? undefined : (event.target.value as SourceId),
-                  })
-                }
-              >
-                <option value="">{t('filter.any')}</option>
-                {sources.map((id) => (
-                  <option key={id} value={id}>
-                    {t(`source.${id}`)}
-                  </option>
-                ))}
-              </select>
             </label>
 
             <label style={FIELD_STYLE}>
@@ -641,29 +667,6 @@ export function TaskFilters({
                 ))}
               </select>
             </label>
-
-            <label style={FIELD_STYLE}>
-              <span>{t('filter.sort')}</span>
-              <select
-                style={INPUT_STYLE}
-                value={value.sort ?? 'relevance'}
-                onChange={(event) =>
-                  // 相关度是默认排序，不写进筛选对象，否则会被当成一条生效条件。
-                  patch({
-                    sort:
-                      event.target.value === 'relevance'
-                        ? undefined
-                        : (event.target.value as SortMode),
-                  })
-                }
-              >
-                {SORT_MODES.map((mode) => (
-                  <option key={mode} value={mode}>
-                    {t(`sort.${mode}`)}
-                  </option>
-                ))}
-              </select>
-            </label>
           </div>
         </section>
       </div>
@@ -675,10 +678,12 @@ export function TaskFilters({
 function CheckChip({
   checked,
   label,
+  count,
   onChange,
 }: {
   checked: boolean
   label: string
+  count?: number
   onChange(next: boolean): void
 }): ReactElement {
   return (
@@ -690,6 +695,11 @@ function CheckChip({
         onChange={(event) => onChange(event.target.checked)}
       />
       {label}
+      {count === undefined ? null : (
+        <span style={{ ...PILL_COUNT_STYLE, color: checked ? 'var(--ls-accent-ink)' : 'var(--ls-ink-3)' }}>
+          {count}
+        </span>
+      )}
     </label>
   )
 }
@@ -876,6 +886,7 @@ const YEAR_DASH_STYLE: CSSProperties = {
 /** 分组标题需要比下拉框内容更醒目，样式只能通过 contentClassName 命中内部 label。 */
 const FILTER_CONTENT_CLASS = 'litsearch-filter-content'
 const FILTER_CONTENT_CSS = `
+.ls-root.ls-modal.litsearch-filter-modal{width:min(680px,calc(100vw - 32px));max-width:calc(100vw - 32px)}
 .${FILTER_CONTENT_CLASS} label>span,.${FILTER_CONTENT_CLASS} .litsearch-filter-label{font-size:11.5px;font-weight:400;line-height:1.5;color:var(--ls-ink-2)}
 .${FILTER_CONTENT_CLASS} select:focus,.${FILTER_CONTENT_CLASS} input:not([type='checkbox']):focus{outline:none;background:var(--ls-surface);border-color:var(--ls-accent);box-shadow:0 0 0 3px var(--ls-accent-soft)}
 `

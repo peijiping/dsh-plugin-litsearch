@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactElement } from 'react'
+import { useEffect, useRef, useState, type ReactElement } from 'react'
 import type { ResearchOptions } from '../search/research-options'
 import { DEFAULT_TASK_MAX_PAPERS } from '../search/config'
 import type { SourceId } from '../search/types'
@@ -26,14 +26,28 @@ const modeOptionStyle = (checked: boolean) => ({
 }) as const
 const modeHintStyle = { display: 'block', color: 'var(--ls-ink-2)', lineHeight: 1.5, marginTop: 2 } as const
 
-export function ResearchFields({ value, onChange, t, defaultLimit, budgetsOpen }: { value: ResearchOptions; onChange(patch: ResearchOptions): void; t: Translate; defaultLimit?: number; budgetsOpen?: boolean }): ReactElement {
+export function ResearchFields({ value, onChange, t, defaultLimit, budgetsOpen, focusLimit }: { value: ResearchOptions; onChange(patch: ResearchOptions): void; t: Translate; defaultLimit?: number; budgetsOpen?: boolean; focusLimit?: boolean }): ReactElement {
   const mode = value.collectionMode ?? 'preview'
   const effectiveLimit = value.collectionLimit ?? defaultLimit ?? DEFAULT_TASK_MAX_PAPERS
   const effectivePageBudget = value.pageBudget ?? DEFAULT_PAGE_BUDGET
   const [limitText, setLimitText] = useState(String(effectiveLimit))
   const [budgetText, setBudgetText] = useState(String(effectivePageBudget))
+  const detailsRef = useRef<HTMLDetailsElement>(null)
+  const limitInputRef = useRef<HTMLInputElement>(null)
   useEffect(() => setLimitText(String(effectiveLimit)), [effectiveLimit])
   useEffect(() => setBudgetText(String(effectivePageBudget)), [effectivePageBudget])
+  useEffect(() => {
+    if (focusLimit !== true) return undefined
+    if (detailsRef.current) detailsRef.current.open = true
+    const timer = setTimeout(() => {
+      const input = limitInputRef.current
+      if (input === null) return
+      input.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+      input.focus({ preventScroll: true })
+      input.select()
+    }, 60)
+    return () => clearTimeout(timer)
+  }, [focusLimit])
   const commitNumber = (text: string, max: number, apply: (n: number | undefined) => void): void => {
     if (text.trim() === '') return
     const parsed = Number(text)
@@ -68,10 +82,17 @@ export function ResearchFields({ value, onChange, t, defaultLimit, budgetsOpen }
         </label>
       </div>
     </div>
-    <details open={budgetsOpen === true || value.collectionMode === 'continuous' ? true : undefined}>
+    <details
+      ref={detailsRef}
+      open={focusLimit === true || budgetsOpen === true || value.collectionMode === 'continuous' ? true : undefined}
+      style={focusLimit === true ? { border: '2px solid var(--ls-accent)', borderRadius: 8, padding: '6px 10px 8px', background: 'var(--ls-accent-soft)' } : undefined}
+    >
       <summary>{t('research.budgets')}</summary>
+      {focusLimit === true && (
+        <p role="status" style={{ margin: '6px 0 8px', fontWeight: 600, color: 'var(--ls-accent-ink)' }}>{t('research.adjustLimitHint')}</p>
+      )}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-        <label style={fieldStyle}>{t('research.limit')}<input aria-label={t('research.limit')} type="number" min={1} max={LIMIT_MAX} value={limitText} onChange={(e) => { setLimitText(e.target.value); commitNumber(e.target.value, LIMIT_MAX, (collectionLimit) => onChange({ collectionLimit })) }} onBlur={() => resetInvalid(limitText, LIMIT_MAX, effectiveLimit, (collectionLimit) => onChange({ collectionLimit }), setLimitText)} /></label>
+        <label style={fieldStyle}>{t('research.limit')}<input ref={limitInputRef} aria-label={t('research.limit')} type="number" min={1} max={LIMIT_MAX} value={limitText} onChange={(e) => { setLimitText(e.target.value); commitNumber(e.target.value, LIMIT_MAX, (collectionLimit) => onChange({ collectionLimit })) }} onBlur={() => resetInvalid(limitText, LIMIT_MAX, effectiveLimit, (collectionLimit) => onChange({ collectionLimit }), setLimitText)} /></label>
         <label style={fieldStyle}>{t('research.pageBudget')}<input aria-label={t('research.pageBudget')} type="number" min={1} max={PAGE_BUDGET_MAX} value={budgetText} onChange={(e) => { setBudgetText(e.target.value); commitNumber(e.target.value, PAGE_BUDGET_MAX, (pageBudget) => onChange({ pageBudget })) }} onBlur={() => resetInvalid(budgetText, PAGE_BUDGET_MAX, effectivePageBudget, (pageBudget) => onChange({ pageBudget }), setBudgetText)} /></label>
       </div>
       <p>{tpl(t('research.budgetHelp'), { limit: effectiveLimit })}</p>

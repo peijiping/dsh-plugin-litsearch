@@ -932,22 +932,24 @@ export const THEME_CSS = `
 /* Dialog surfaces share the approved workspace's spacing and typography. */
 .ls-root.ls-modal {
   padding: 0;
+  gap: 0;
   max-width: calc(100vw - 32px);
   max-height: calc(100dvh - 32px);
   font-size: 13px;
   line-height: 1.65;
   overflow: hidden;
 }
-.ls-modal > [class*='_content_'] { width: 100%; padding: 0; min-height: 0; overflow-y: auto; }
-.ls-modal [class*='_header_'] { padding: 16px 16px 10px; gap: 10px; margin: 0; }
-.ls-modal [class*='_body_'] { padding: 0 16px 16px; min-width: 0; }
-.ls-modal [class*='_body_']:first-child { padding-top: 16px; }
-.ls-modal [class*='_description_'] { font-size: 13px; color: var(--ls-ink-2); line-height: 1.75; margin: 0 0 12px; padding: 0 16px; }
-.ls-modal > [class*='_footer_'] {
-  padding: 10px 16px; border-top: 1px solid var(--ls-line);
+/* Modal 的 CSS Module 类名为 xxx_body / xxx_footer（末尾无下划线），不能写成 '_body_'。 */
+.ls-modal > [class*='_content'] { width: 100%; padding: 0; min-height: 0; overflow-y: auto; }
+.ls-modal [class*='_header'] { padding: 16px 16px 10px; gap: 10px; margin: 0; }
+.ls-modal [class*='_body'] { padding: 0 16px 16px; min-width: 0; margin-top: 4px; }
+.ls-modal [class*='_body']:first-child { padding-top: 16px; }
+.ls-modal [class*='_description'] { font-size: 13px; color: var(--ls-ink-2); line-height: 1.75; margin: 0 0 12px; padding: 0 16px; }
+.ls-modal > [class*='_footer'] {
+  padding: 12px 16px; border-top: 1px solid var(--ls-line);
   background: var(--ls-surface-2); flex-shrink: 0;
 }
-.ls-modal > [class*='_footer_'] .ls-btn { min-height: 30px; padding: 4px 8px; font-size: 13px; }
+.ls-modal > [class*='_footer'] .ls-btn { min-height: 30px; padding: 4px 8px; font-size: 13px; }
 .ls-dialog-disclosure { padding: 8px; border: 1px solid var(--ls-line); border-radius: 8px; background: var(--ls-surface-2); }
 .ls-dialog-disclosure summary { cursor: pointer; font-weight: 600; overflow-wrap: anywhere; }
 .ls-dialog-disclosure[open] > summary { margin-bottom: 6px; }
@@ -1011,10 +1013,10 @@ export const THEME_CSS = `
 .ls-search-report { background: var(--ls-surface-2); padding: 8px; border-radius: 6px; max-height: 320px; overflow: auto; }
 @media (max-width: 520px) {
   .ls-round-columns { grid-template-columns: minmax(0, 1fr) !important; }
-  .ls-modal [class*='_header_'] { padding: 12px 12px 10px; }
-  .ls-modal [class*='_description_'] { padding: 0 12px; }
-  .ls-modal [class*='_body_'] { padding: 0 12px 12px; }
-  .ls-modal > [class*='_footer_'] { padding: 8px 12px; }
+  .ls-modal [class*='_header'] { padding: 12px 12px 10px; }
+  .ls-modal [class*='_description'] { padding: 0 12px; }
+  .ls-modal [class*='_body'] { padding: 0 12px 12px; }
+  .ls-modal > [class*='_footer'] { padding: 8px 12px; }
   .ls-search-counts { gap: 6px; }
   .ls-search-counts > div { padding: 6px; }
   .ls-search-counts strong { font-size: 23px; }
@@ -1669,7 +1671,10 @@ ${WORKSPACE_TABS_CSS}
 .ls-rank-badge--warn { border-color: var(--ls-warn); color: var(--ls-warn); background: transparent; }
 .ls-rank-badge--ok { border-color: var(--ls-success); color: var(--ls-success); background: transparent; }
 .ls-rank-badge--score { border-color: var(--ls-accent); }
-.ls-rank-verdict { font-size: 12px; color: var(--ls-ink-2); }
+.ls-rank-reason-line { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; font-size: 12.5px; line-height: 1.65; }
+.ls-rank-reason-label { flex-shrink: 0; font-weight: 600; color: var(--ls-ink-1); }
+.ls-rank-reason-text { color: var(--ls-ink-2); overflow-wrap: anywhere; }
+.ls-rank-reason-empty { color: var(--ls-ink-3); }
 .ls-paper-rank-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; font-size: 12px; }
 .ls-rec-feedback { display: inline-flex; align-items: center; gap: 4px; padding-left: 8px; border-left: 1px dashed var(--ls-line); }
 .ls-rec-feedback-label { color: var(--ls-ink-3); }
@@ -1684,13 +1689,29 @@ ${WORKSPACE_TABS_CSS}
 .ls-rank-picker, .ls-rank-topn .ls-input { max-width: 220px; }
 .ls-rank-topn { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
 .ls-rank-topn .ls-input { width: 70px; }
-.ls-rank-dialog-body { display: flex; flex-direction: column; gap: 10px; min-width: min(520px, 80vw); }
-.ls-rank-field { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
-.ls-rank-row { display: flex; gap: 10px; flex-wrap: wrap; }
-.ls-rank-count .ls-input { width: 110px; }
-.ls-rank-question { resize: vertical; min-height: 70px; }
-.ls-rank-progress { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px; border: 1px solid var(--ls-line); border-radius: 8px; font-size: 12px; }
-.ls-rank-history-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; font-size: 12px; }
+.ls-root.ls-rank-modal { width: min(560px, calc(100vw - 32px)); }
+.ls-root.ls-rank-modal [class*='_body'] { padding-bottom: 20px; }
+.ls-root.ls-rank-modal > [class*='_footer'] { padding: 14px 16px; }
+.ls-rank-dialog-body { display: flex; flex-direction: column; gap: 12px; width: 100%; min-width: 0; }
+.ls-rank-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 12.5px; }
+.ls-rank-field > span { font-weight: 500; color: var(--ls-ink-2); }
+.ls-rank-label { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+.ls-rank-label > em { font-style: normal; font-weight: 400; font-size: 11.5px; color: var(--ls-ink-3); }
+.ls-rank-row { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 12px; align-items: end; }
+.ls-rank-count .ls-input { width: 100%; }
+.ls-rank-question { width: 100%; max-width: 100%; box-sizing: border-box; resize: vertical; min-height: 84px; line-height: 1.6; }
+.ls-rank-progress { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 1px solid var(--ls-line); border-radius: 8px; font-size: 12px; min-width: 0; overflow-wrap: anywhere; }
+.ls-rank-progress > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
+.ls-rank-history { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ls-rank-history-list { display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow-y: auto; }
+.ls-rank-history-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border: 1px solid var(--ls-line); border-radius: 8px; background: var(--ls-surface); font-size: 12px; }
+.ls-rank-history-info { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+.ls-rank-history-goal { margin: 0; font-size: 12.5px; font-weight: 500; color: var(--ls-ink-1); line-height: 1.5; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ls-rank-history-meta { font-size: 11.5px; color: var(--ls-ink-3); font-variant-numeric: tabular-nums; }
+.ls-rank-history-row > .ls-btn { flex-shrink: 0; white-space: nowrap; }
+@media (max-width: 480px) {
+  .ls-rank-row { grid-template-columns: minmax(0, 1fr); }
+}
 .ls-rank-preflight-list { max-height: 240px; overflow: auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; margin: 0; padding-left: 22px; }
 .ls-reason-body { display: flex; flex-direction: column; gap: 8px; min-width: min(760px, 84vw); }
 .ls-reason-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

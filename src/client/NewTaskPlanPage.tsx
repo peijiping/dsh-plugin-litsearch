@@ -45,6 +45,10 @@ export interface NewTaskPlanPageProps {
   /** 插件设置的本轮默认保存上限，仅用于占位提示。 */
   defaultLimit?: number
   initialPlan?: SearchPlan
+  /** 初始步骤（1-4），未指定时编辑已有方案默认停在第 4 步。 */
+  initialStep?: number
+  /** 高亮并聚焦「本轮最多保存篇数」输入框，用于从「调整保存上限」入口进入。 */
+  focusLimit?: boolean
   taskContext?: PlanTaskContext
   onOpenTask(id: string, title: string): void
   /** 入口页下方展示的内容（主页传入历史任务列表）。 */
@@ -81,6 +85,8 @@ export function NewTaskPlanPage({
   defaultSources,
   defaultLimit,
   initialPlan,
+  initialStep,
+  focusLimit,
   taskContext,
   onOpenTask,
   history,
@@ -90,7 +96,7 @@ export function NewTaskPlanPage({
 }: NewTaskPlanPageProps) {
   const [mode, setMode] = useState<'ai' | 'manual'>(initialPlan?.mode === 'manual' ? 'manual' : 'ai')
   const [plan, setPlan] = useState<SearchPlan | null>(initialPlan ?? null)
-  const [step, setStep] = useState(initialPlan !== undefined ? 4 : 0)
+  const [step, setStep] = useState(initialStep ?? (initialPlan !== undefined ? 4 : 0))
   const [request, setRequest] = useState(initialPlan?.request ?? '')
   const [editingRequest, setEditingRequest] = useState(false)
   const [title, setTitle] = useState(taskContext?.title ?? '')
@@ -861,6 +867,7 @@ export function NewTaskPlanPage({
             value={execution}
             onChange={patchExecution}
             budgetsOpen
+            {...(focusLimit === undefined ? {} : { focusLimit })}
             {...(defaultLimit === undefined ? {} : { defaultLimit })}
           />
 

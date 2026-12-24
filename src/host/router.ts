@@ -699,9 +699,12 @@ function readResultsFilter(params: URLSearchParams): ResultsFilter {
   const sort = readEnum(params.get('sort') ?? undefined, 'sort', SORT_MODES)
   if (sort !== undefined) filter.sort = sort
   const source = params.get('source') ?? ''
-  if (source !== '') {
-    if (!isSourceId(source)) throw new SearchError('bad_request', `未知数据源：${source}`)
-    filter.source = source
+  if (source.trim() !== '') {
+    const ids = [...new Set(source.split(',').map((item) => item.trim()).filter((item) => item !== ''))]
+    for (const id of ids) {
+      if (!isSourceId(id)) throw new SearchError('bad_request', `未知数据源：${id}`)
+    }
+    if (ids.length > 0) filter.source = ids.join(',')
   }
   const yearFrom = readQueryInt(params, 'yearFrom', 1, 9999)
   if (yearFrom !== undefined) filter.yearFrom = yearFrom

@@ -7,7 +7,7 @@
 
 import type { Paper } from './types.js'
 
-export const RANK_PROMPT_VERSION = 1
+export const RANK_PROMPT_VERSION = 2
 export const RANK_DEFAULT_COUNT = 100
 export const RANK_MAX_COUNT = 200
 export const RANK_BATCH_SIZE = 25

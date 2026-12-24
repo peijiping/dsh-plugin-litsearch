@@ -20,24 +20,16 @@ import type {
   TaskDetail,
   TaskStatsReport,
 } from '../search/types'
-import { isManualPdfFailure } from '../search/types'
-import type { FeedbackVerdict, RankingListResult, RankingSnapshot, RecommendationBatch } from '../search/ranking'
+import type { RankingListResult, RankingSnapshot } from '../search/ranking'
 import {
-  cancelTransfer,
   chooseDownloadDir,
-  createRecommendationBatch,
-  downloadPaperPdf,
   exportUrl,
   fetchPaper,
   fetchRanking,
   fetchRankings,
-  fetchRecommendationBatch,
   fetchSearchReport,
   fetchTask,
   finishPanelCommand,
-  groupFromRecommendation,
-  regenerateRecommendation,
-  setRecommendationFeedback,
   supplementPaper,
   fetchStats,
   postViewSnapshot,
@@ -45,8 +37,6 @@ import {
   type ViewSnapshotBody,
 } from './api'
 import { RankDialog } from './RankDialog'
-import { RecommendationBar } from './RecommendationBar'
-import { WhyRecommended } from './WhyRecommended'
 import { rememberTaskTitle, forgetTask } from './autoOpen'
 import { CompareTab } from './CompareTab'
 import { ConditionEditor } from './ConditionEditor'
@@ -54,6 +44,18 @@ import { ConditionSummary } from './ConditionSummary'
 import { paperSummary, paperText, papersSummary, papersText, taskSummary, taskText } from './compose'
 import { markConsumed, usePendingDownloadCommands } from './downloadCommandStore'
 import { DownloadDialog, type BatchDownloadItem } from './DownloadDialog'
+import {
+  cancelBatchDownload,
+  closeBatchDownload,
+  confirmBatchDownload,
+  fillBatchItemTitles,
+  peekBatchDownload,
+  setBatchDir,
+  stageBatchDownload,
+  useBatchDownload,
+  type BatchMeta,
+  type RunHooks,
+} from './batchDownloadStore'
 import { NoticeBar } from './NoticeBar'
 import { RisTools } from './RisTools'
 import { ZoteroSyncDialog, type ZoteroCommandMeta } from './ZoteroSyncDialog'
@@ -81,7 +83,6 @@ import { RunProgressPanel } from './RunProgressPanel'
 import { consumePanelCommand, usePanelCommands } from './panelCommands'
 import { PaperCard } from './PaperCard'
 import { BulkActionButton, BulkDownloadButton } from './BulkButtons'
-import type { PdfDownloadUi } from './pdfActions'
 import { RoundsDialog } from './RoundsDialog'
 import { TaskFilters, FilterToggleButton, ActiveFilterChips, activeFilterCount } from './TaskFilters'
 import { TaskListDialog } from './TaskListDialog'
@@ -157,21 +158,17 @@ function formatDate(value: string): string {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString()
 }
 
-/** 弹窗来源信息：手动批量不带说明，模型发起时展示范围与用户意图。 */
-interface BatchMeta {
-  commandId?: string
-  origin: 'panel' | 'model'
-  scopeLabel?: string
-  reason?: string
-  /** 模型点名了保存目录时直接开跑；缺省则先停在选目录阶段。 */
-  dir?: string
-}
-
-/** `ResultsQuery` 的扁平投影：只保留已生效、可序列化的筛选值。 */
+/** `ResultsQuery` 的扁平投影：只保留已生效、可序列化的筛选值（不含排序，排序由视图快照单独携带）。 */
 function snapshotFilters(filters: ResultsQuery): Record<string, string | number | boolean> {
   const out: Record<string, string | number | boolean> = {}
   for (const [key, value] of Object.entries(filters)) {
-    if (key === 'offset' || key === 'limit' || key === 'rankingId' || key === 'recommendationBatchId') continue
+    if (
+      key === 'offset' ||
+      key === 'limit' ||
+      key === 'sort' ||
+      key === 'rankingId' ||
+      key === 'recommendationBatchId'
+    ) continue
     if (value === undefined || value === null || value === '' || value === false) continue
     if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
       out[key] = value
@@ -202,7 +199,14 @@ export function TaskPane({
   const processingPanel = useRef(false)
   const sendingViewAck = useRef(false)
   const [viewCommand, setViewCommand] = useState<Extract<PanelCommand, { action: 'view' }> | null>(null)
-  const view = useTask(taskId, info.tab.signal, RESULT_PAGE_SIZE, filters)
+  // 推荐批次（B04）已从面板下线：忽略遗留的 recommendationBatchId，回落到排序快照或普通排序。
+  const viewFilters = useMemo<ResultsQuery>(() => {
+    if (filters.recommendationBatchId === undefined) return filters
+    const next = { ...filters }
+    delete next.recommendationBatchId
+    return next
+  }, [filters])
+  const view = useTask(taskId, info.tab.signal, RESULT_PAGE_SIZE, viewFilters)
   const health = useHealth()
   const bodyRef = useRef<HTMLDivElement>(null)
   const [toast, setToast] = useState<{
@@ -217,32 +221,17 @@ export function TaskPane({
   ): void => {
     setToast({ text, tone, ms })
   }
-  /** paperId → 下载状态；刷新任务后仍保留「下载中 / 已下载」的即时反馈。 */
-  const [downloads, setDownloads] = useState<Readonly<Record<string, PdfDownloadUi>>>({})
-  /** 批量下载弹窗：只集中展示，真实状态仍写在 downloads / 任务详情的 states 里。 */
-  const [batchItems, setBatchItems] = useState<readonly BatchDownloadItem[]>([])
-  const [batchOpen, setBatchOpen] = useState(false)
-  /** 先选目录（setup）还是已开始下载（running）；下载完成仍保持 running。 */
-  const [batchPhase, setBatchPhase] = useState<'setup' | 'running'>('setup')
-  /** 本次下载的保存目录；空串表示交给 Host 用默认目录。 */
-  const [batchDir, setBatchDir] = useState('')
-  /** 任务的当前默认目录，用于占位与「默认 …」提示。 */
-  const [batchDefaultDir, setBatchDefaultDir] = useState('')
+  /** 批量下载执行器住在模块级 store（按 taskId 隔离），组件卸载/重开弹窗不丢进度。 */
+  const batch = useBatchDownload(taskId)
+  const downloads = batch.downloads
+  const batchRunning = batch.running
+  const batchBusy = batch.busy
   const [batchPicking, setBatchPicking] = useState(false)
-  /** 弹窗被占用（选目录中或下载中），模型指令排队等待，避免互相覆盖。 */
-  const [batchBusy, setBatchBusy] = useState(false)
-  const batchBusyRef = useRef(false)
   /** Zotero 同步弹窗：单篇与批量共用，先选目标目录再同步，并展示逐篇结果。 */
   const [zoteroItems, setZoteroItems] = useState<readonly BatchDownloadItem[]>([])
   const [zoteroOpen, setZoteroOpen] = useState(false)
   /** 模型发起的同步：范围说明、原话与目标目录；手动操作时为 undefined。 */
   const [zoteroMeta, setZoteroMeta] = useState<ZoteroCommandMeta | undefined>(undefined)
-  const [batchRunning, setBatchRunning] = useState(false)
-  const batchRunningRef = useRef(false)
-  /** 模型发起的下载：弹窗标明来源/范围，并提供独立的「取消下载」。 */
-  const [batchMeta, setBatchMeta] = useState<BatchMeta>({ origin: 'panel' })
-  const [batchCancelled, setBatchCancelled] = useState(false)
-  const batchAbortRef = useRef<AbortController | null>(null)
   /** 待消费的模型指令；tab 未挂载时由模块级 store 暂存，focus 拉起后再消费。 */
   const pendingCommands = usePendingDownloadCommands(taskId)
   const pendingZoteroCommands = usePendingZoteroCommands(taskId)
@@ -252,6 +241,7 @@ export function TaskPane({
   const ids = [...selected]
   const [editingConditions, setEditingConditions] = useState(false)
   const [editingPlan, setEditingPlan] = useState(false)
+  const [adjustingLimit, setAdjustingLimit] = useState(false)
   const [risFallback, setRisFallback] = useState<{
     ids: readonly string[]
     message: string
@@ -274,10 +264,7 @@ export function TaskPane({
   const [rankList, setRankList] = useState<RankingListResult>({ jobs: [], rankings: [] })
   const [rankTick, setRankTick] = useState(0)
   const [rankSnapshot, setRankSnapshot] = useState<RankingSnapshot | null>(null)
-  const [recommendationBatch, setRecommendationBatch] = useState<RecommendationBatch | null>(null)
-  const [whyPaper, setWhyPaper] = useState<{ paper: Paper; rankingId: string } | null>(null)
   const rankDoneJobs = useRef<Set<string>>(new Set())
-  const pendingRegenerateRef = useRef(false)
 
   const detail = view.detail
   const activeRoundId = detail?.activeRoundId
@@ -285,9 +272,6 @@ export function TaskPane({
   const filterActive = filterCount > 0
   // 排序只换顺序、不换结果集合，翻页更不该清空已选；只有换任务或改其它筛选条件才重置。
   const selectionScope = JSON.stringify({ ...filters, sort: undefined })
-  // 批量下载循环里用 ref 读取最新下载状态，避免闭包取到旧值。
-  const downloadsRef = useRef<Readonly<Record<string, PdfDownloadUi>>>(downloads)
-  downloadsRef.current = downloads
 
   useEffect(() => {
     setSelected(new Set())
@@ -303,19 +287,14 @@ export function TaskPane({
   }, [view.page])
 
   useEffect(() => {
-    setDownloads({})
-    setBatchItems([])
-    setBatchOpen(false)
-    setBatchPhase('setup')
-    setBatchDir('')
+    // 批量下载状态按 taskId 存在模块 store 里：切走不打断原任务的批次，也不误开新弹窗。
     setBatchPicking(false)
-    batchBusyRef.current = false
-    setBatchBusy(false)
   }, [taskId])
 
   useEffect(() => {
     setEditingConditions(false)
     setEditingPlan(false)
+    setAdjustingLimit(false)
     setShowSearchDetails(false)
     setShowSupplement(false)
     setRisFallback(null)
@@ -350,7 +329,6 @@ export function TaskPane({
   }, [taskId, activeRoundId])
 
   const activeRankingId = filters.rankingId
-  const activeBatchId = filters.recommendationBatchId
 
   // B01：评估任务进度与快照元数据；运行中 1 秒刷新一次。
   useEffect(() => {
@@ -370,17 +348,7 @@ export function TaskPane({
           timer = setTimeout(() => setRankTick((value) => value + 1), 1000)
         } else if (job?.status === 'done' && !rankDoneJobs.current.has(job.jobId)) {
           rankDoneJobs.current.add(job.jobId)
-          if (pendingRegenerateRef.current && job.batchId !== undefined && job.rankingId !== undefined) {
-            pendingRegenerateRef.current = false
-            setFilters((previous) => ({
-              ...previous,
-              rankingId: job.rankingId,
-              recommendationBatchId: job.batchId,
-            }))
-          }
           view.reload()
-        } else if ((job?.status === 'failed' || job?.status === 'canceled') && pendingRegenerateRef.current) {
-          pendingRegenerateRef.current = false
         }
       } catch {
         // 评估进度失败不阻塞结果页。
@@ -393,44 +361,29 @@ export function TaskPane({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [taskId, detail?.rev, rankTick])
 
-  // B01/B04：加载当前排序快照 / 推荐批次；失效或错误时清空视图提示。
+  // B01：加载当前排序快照；失效或错误时清空快照数据并提示。
   useEffect(() => {
-    if (taskId === null) {
+    if (taskId === null || activeRankingId === undefined) {
       setRankSnapshot(null)
-      setRecommendationBatch(null)
       return undefined
     }
     const controller = new AbortController()
     void (async () => {
       try {
-        if (activeBatchId !== undefined) {
-          const batch = await fetchRecommendationBatch(taskId, activeBatchId, controller.signal)
-          if (controller.signal.aborted) return
-          setRecommendationBatch(batch)
-          const snapshot = await fetchRanking(taskId, batch.rankingSnapshotId, controller.signal)
-          if (!controller.signal.aborted) setRankSnapshot(snapshot)
-        } else if (activeRankingId !== undefined) {
-          setRecommendationBatch(null)
-          const snapshot = await fetchRanking(taskId, activeRankingId, controller.signal)
-          if (!controller.signal.aborted) setRankSnapshot(snapshot)
-        } else {
-          setRankSnapshot(null)
-          setRecommendationBatch(null)
-        }
+        const snapshot = await fetchRanking(taskId, activeRankingId, controller.signal)
+        if (!controller.signal.aborted) setRankSnapshot(snapshot)
       } catch (error) {
         if (controller.signal.aborted) return
         setRankSnapshot(null)
-        setRecommendationBatch(null)
         notify(messageOf(error), 'error', 6000)
       }
     })()
     return () => controller.abort()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [taskId, activeRankingId, activeBatchId, detail?.rev])
+  }, [taskId, activeRankingId, detail?.rev])
 
   // 切轮 / 切换任务：清空排序快照与推荐批次筛选。
   useEffect(() => {
-    setWhyPaper(null)
     setFilters((previous) => {
       if (previous.rankingId === undefined && previous.recommendationBatchId === undefined) return previous
       const next = { ...previous }
@@ -571,156 +524,39 @@ export function TaskPane({
     })()
   }
 
+  const batchRunHooks = (): RunHooks => ({
+    timeoutError: t('batch.itemTimeout'),
+    onDone: ({ ok, manual, failed, canceled }) => {
+      if (canceled) return
+      notify(
+        tpl(t('bulk.downloadDone'), { ok, manual, failed }),
+        failed > 0 ? 'error' : 'info',
+        8000,
+      )
+      view.reload()
+    },
+  })
+
   /**
-   * 打开下载框并先停在「选目录」阶段。
-   *
-   * 单篇、批量、模型未指定目录的指令都走这里；模型指定了目录则由
-   * runBatchDownload 直接开跑。真正执行仍是最多 5 篇并发，结果实时写入
-   * downloads，弹窗只做集中展示。
+   * 打开下载框（或按 meta 直接开跑）。执行与状态保存在模块级 batchDownloadStore，
+   * 同一任务已在跑时只把弹窗重新打开，不替换清单、不重置进度。
    */
   const stageDownload = (
     entries: readonly BatchDownloadItem[],
     meta: BatchMeta = { origin: 'panel' },
   ): void => {
-    if (taskId === null || entries.length === 0) return
-    if (batchRunningRef.current) {
-      // 上一轮还没跑完：只把弹窗叫回来，不替换清单、也不重复下载。
-      setBatchOpen(true)
-      return
-    }
-    const defaultDir = detail?.downloadDir ?? ''
-    setBatchItems(entries.map((entry) => ({ ...entry })))
-    setBatchMeta(meta)
-    setBatchDefaultDir(defaultDir)
-    setBatchDir(meta.dir ?? defaultDir)
-    setBatchCancelled(false)
-    setBatchPhase('setup')
-    // 选目录阶段也占用弹窗，模型指令先排队，避免被下一单悄悄顶掉。
-    batchBusyRef.current = true
-    setBatchBusy(true)
-    setBatchOpen(true)
-    if (meta.dir !== undefined) runBatchDownload(entries, meta, meta.dir)
+    stageBatchDownload(taskId, entries, meta, detail?.downloadDir ?? '', batchRunHooks())
   }
 
   /** 用户确认目录后开始下载；此后弹窗直接显示进度。 */
   const confirmDownload = (): void => {
-    if (batchPhase !== 'setup' || taskId === null || batchRunningRef.current) return
-    const dir = batchDir.trim()
+    if (batch.phase !== 'setup' || taskId === null || batch.running) return
+    const dir = batch.dir.trim()
     if (dir !== '' && !looksLikeAbsoluteDir(dir)) {
       notify(t('batch.dirInvalid'), 'error', 6000)
       return
     }
-    runBatchDownload(batchItems, batchMeta, dir === '' ? undefined : dir)
-  }
-
-  /** 真正的下载循环：按最多 5 篇并发；已在目标目录的由 Host 跳过。 */
-  const runBatchDownload = (
-    entries: readonly BatchDownloadItem[],
-    meta: BatchMeta,
-    dir: string | undefined,
-  ): void => {
-    if (taskId === null || entries.length === 0) return
-    if (batchRunningRef.current) {
-      setBatchOpen(true)
-      return
-    }
-    const controller = new AbortController()
-    batchAbortRef.current = controller
-    setBatchCancelled(false)
-    setBatchMeta(meta)
-    setBatchItems(entries.map((entry) => ({ ...entry })))
-    setBatchDefaultDir(detail?.downloadDir ?? '')
-    setBatchDir(dir ?? (detail?.downloadDir ?? ''))
-    setBatchPhase('running')
-    setBatchOpen(true)
-    batchBusyRef.current = true
-    setBatchBusy(true)
-    batchRunningRef.current = true
-    setBatchRunning(true)
-    void (async () => {
-      let ok = 0
-      let manualCount = 0
-      let failedCount = 0
-      let changed = false
-      /** 单篇：交给 Host 判断目标目录里是否已有；结果实时写回 downloads。 */
-      const runOne = async (paperId: string): Promise<void> => {
-        const runtime = downloadsRef.current[paperId]
-        // 同一轮里重复取到才是真的跳过；换目录重下由 Host 按路径判断。
-        if (runtime?.state === 'downloading') return
-        changed = true
-        setDownloads((previous) => ({ ...previous, [paperId]: { state: 'downloading' } }))
-        try {
-          const result = await downloadPaperPdf(taskId, paperId, dir, controller.signal, meta.commandId)
-          if (result.status === 'downloaded') {
-            ok += 1
-            setDownloads((previous) => ({
-              ...previous,
-              [paperId]: {
-                state: 'downloaded',
-                ...(result.path === undefined ? {} : { path: result.path }),
-                ...(result.skipped === true ? { skipped: true } : {}),
-              },
-            }))
-          } else {
-            if (isManualPdfFailure(result.reason)) manualCount += 1
-            else failedCount += 1
-            setDownloads((previous) => ({
-              ...previous,
-              [paperId]: {
-                state: 'failed',
-                error: result.error ?? result.status,
-                ...(result.reason === undefined ? {} : { reason: result.reason }),
-              },
-            }))
-          }
-        } catch (error: unknown) {
-          if (controller.signal.aborted) {
-            // 被取消的篇不算失败，回到待下载状态，弹窗里仍能看到它。
-            setDownloads((previous) => {
-              const next = { ...previous }
-              delete next[paperId]
-              return next
-            })
-            return
-          }
-          failedCount += 1
-          setDownloads((previous) => ({
-            ...previous,
-            [paperId]: { state: 'failed', error: messageOf(error) },
-          }))
-        }
-      }
-      // 固定数量的 worker 从同一个游标取任务：并发数不超过 5，也不会重复取到同一篇。
-      let cursor = 0
-      const worker = async (): Promise<void> => {
-        while (cursor < entries.length) {
-          if (controller.signal.aborted) return
-          const entry = entries[cursor]
-          cursor += 1
-          if (entry !== undefined) await runOne(entry.paperId)
-        }
-      }
-      try {
-        await Promise.all(
-          Array.from({ length: Math.min(BATCH_CONCURRENCY, entries.length) }, () => worker()),
-        )
-      } finally {
-        batchRunningRef.current = false
-        batchAbortRef.current = null
-        batchBusyRef.current = false
-        // 置回 false 会触发模型指令消费 effect，自动接着跑队列里的下一条。
-        setBatchBusy(false)
-        setBatchRunning(false)
-      }
-      // 被取消时不报「下载完成」：弹窗里已有「已取消」说明。
-      if (changed && !controller.signal.aborted) {
-        notify(
-          tpl(t('bulk.downloadDone'), { ok, manual: manualCount, failed: failedCount }),
-          failedCount > 0 ? 'error' : 'info',
-          8000,
-        )
-      }
-    })()
+    confirmBatchDownload(taskId, batchRunHooks())
   }
 
   /** 结果页选中项：标题优先取当前页，跨页选中的文献再异步补详情。 */
@@ -734,43 +570,32 @@ export function TaskPane({
     void Promise.all(
       missing.map((paperId) =>
         fetchPaper(taskId, paperId)
-          .then((loaded) => {
-            setBatchItems((previous) =>
-              previous.map((item) =>
-                item.paperId === paperId ? { ...item, title: loaded.paper.title } : item,
-              ),
-            )
-          })
+          .then((loaded) => ({ id: paperId, title: loaded.paper.title }))
           .catch(() => undefined),
       ),
-    )
+    ).then((loadedList) => {
+      const titles = new Map<string, string>()
+      for (const entry of loadedList) {
+        if (entry !== undefined) titles.set(entry.id, entry.title)
+      }
+      fillBatchItemTitles(taskId, titles)
+    })
   }
 
   /** 只有显式的「取消下载」才中止；关闭弹窗仍只隐藏，后台继续跑完。 */
-  const cancelBatch = (): void => {
-    batchAbortRef.current?.abort()
-    if (batchMeta.commandId !== undefined) void cancelTransfer(batchMeta.commandId).catch(() => undefined)
-    setBatchCancelled(true)
-  }
+  const cancelBatch = (): void => cancelBatchDownload(taskId)
 
-  /** 关闭弹窗：选目录阶段直接释放占用，下载中只隐藏、后台继续跑完。 */
-  const closeBatch = (): void => {
-    setBatchOpen(false)
-    if (!batchRunningRef.current) {
-      if (batchPhase === 'setup' && batchMeta.commandId !== undefined) void cancelTransfer(batchMeta.commandId).catch(() => undefined)
-      batchBusyRef.current = false
-      setBatchBusy(false)
-    }
-  }
+  /** 关闭弹窗：选目录阶段释放占用，下载中只隐藏、后台继续跑完。 */
+  const closeBatch = (): void => closeBatchDownload(taskId)
 
   /** 调宿主原生选目录框；结果回填到输入框，用户仍可手动编辑。 */
   const pickBatchDir = (): void => {
-    if (batchPicking) return
+    if (batchPicking || taskId === null) return
     setBatchPicking(true)
-    void chooseDownloadDir(batchDir.trim() === '' ? batchDefaultDir : batchDir)
+    void chooseDownloadDir(batch.dir.trim() === '' ? batch.defaultDir : batch.dir)
       .then((result) => {
         if (result.cancelled) return
-        if (result.path !== undefined && result.path !== '') setBatchDir(result.path)
+        if (result.path !== undefined && result.path !== '') setBatchDir(taskId, result.path)
       })
       .catch((error: unknown) => {
         notify(tpl(t('batch.pickFailed'), { message: messageOf(error) }), 'error', 8000)
@@ -911,7 +736,7 @@ export function TaskPane({
   // 消费模型下载指令：始终串行。上一轮没跑完（含停在选目录）就留在 store
   // 队列里，空闲后自动接着处理下一条，不丢也不重复。
   useEffect(() => {
-    if (taskId === null || batchBusyRef.current || batchBusy || batchRunning) return
+    if (taskId === null || peekBatchDownload(taskId).busy || batchBusy || batchRunning) return
     const command = pendingCommands[0]
     if (command === undefined) return
     if (command.paperIds.length === 0) {
@@ -938,7 +763,7 @@ export function TaskPane({
       ...(command.dir === undefined ? {} : { dir: command.dir }),
     })
     // stageDownload 每次渲染都是新函数，故意不进依赖：占用状态靠
-    // batchBusyRef 同步拦截，空闲后靠 batchBusy 变化重新消费队列。
+    // peekBatchDownload(taskId).busy 同步拦截，空闲后靠 batchBusy 变化重新消费队列。
   }, [taskId, pendingCommands, batchBusy, batchRunning])
 
   // 消费模型 Zotero 指令：同步弹窗同时只能跑一批，弹窗开着时指令留在队列里，
@@ -1029,6 +854,7 @@ export function TaskPane({
               ? { pageBudget: detail.conditions.pageBudget }
               : {}),
           }}
+          {...(adjustingLimit ? { initialStep: 3, focusLimit: true } : {})}
           taskContext={{ id: detail.id, title: detail.title, rev: detail.rev }}
           onOpenTask={onOpenTask ?? (() => undefined)}
           onCancel={() => setEditingPlan(false)}
@@ -1113,28 +939,22 @@ export function TaskPane({
   const page = view.page
   const pageIds = page?.papers.map((paper) => paper.paperId) ?? []
   const rankItemById = new Map((rankSnapshot?.items ?? []).map((item) => [item.paperId, item]))
-  const currentBatch = recommendationBatch !== null && recommendationBatch.id === activeBatchId ? recommendationBatch : null
-  const latestBatchId = detail.recommendations?.at(-1)?.id
-  const currentBatchReadonly = currentBatch !== null && (
-    currentBatch.roundId !== activeRoundId || (latestBatchId !== undefined && currentBatch.id !== latestBatchId)
-  )
   const latestRanking = rankList.rankings.at(-1)
-  const rankSortCount = latestRanking?.counts.evaluated ?? rankSnapshot?.counts.evaluated ?? 0
-  /** 当前生效的排序：推荐批次 / AI 推荐 / 面板选择 / 任务默认。 */
-  const sortValue: string = activeBatchId !== undefined
-    ? '__batch__'
-    : activeRankingId !== undefined
-      ? '__ai__'
-      : filters.sort ?? detail.conditions.sort
-  const handleFeedback = (paperId: string, verdict: FeedbackVerdict | null): void => {
-    if (taskId === null || currentBatch === null) return
-    void setRecommendationFeedback(taskId, currentBatch.id, paperId, verdict)
-      .then((result) => {
-        setRecommendationBatch(result.batch)
-        view.reload()
-      })
-      .catch((error: unknown) => notify(messageOf(error), 'error', 6000))
-  }
+  const activeRankingMeta = activeRankingId === undefined
+    ? undefined
+    : rankList.rankings.find((meta) => meta.id === activeRankingId)
+  const rankSortCount = (activeRankingId === undefined
+    ? undefined
+    : activeRankingMeta?.counts.evaluated ?? (rankSnapshot?.id === activeRankingId ? rankSnapshot.counts.evaluated : undefined))
+    ?? latestRanking?.counts.evaluated ?? rankSnapshot?.counts.evaluated ?? 0
+  // 快照下拉：新的在前；若当前 rankingId 不在列表中（如跨轮残留）也补一项兜底。
+  const rankingSnapshots = rankList.rankings.slice().reverse()
+  const hasActiveRankingOption = activeRankingId === undefined
+    || rankList.rankings.some((meta) => meta.id === activeRankingId)
+  /** 当前生效的排序：AI 推荐 / 面板选择 / 任务默认。 */
+  const sortValue: string = activeRankingId !== undefined
+    ? '__ai__'
+    : filters.sort ?? detail.conditions.sort
   const startRankingFromDialog = (): void => {
     setRankTick((value) => value + 1)
   }
@@ -1283,7 +1103,7 @@ export function TaskPane({
             detail={detail}
             disabled={active}
             collectionModeLabel={collectionModeLabel}
-            onEdit={() => setEditingPlan(true)}
+            onEdit={() => { setAdjustingLimit(false); setEditingPlan(true) }}
           />
         ) : (
           <div className="ls-task-condition-line">
@@ -1300,7 +1120,7 @@ export function TaskPane({
             </span>
             <Button className="ls-btn ls-btn-text" type="button" variant="outline" size="sm"
               disabled={active}
-              onClick={() => setEditingConditions(true)}>
+              onClick={() => { setAdjustingLimit(false); setEditingConditions(true) }}>
               {t('condition.edit')}
             </Button>
           </div>
@@ -1308,9 +1128,10 @@ export function TaskPane({
         <SearchCoverage key={detail.id} t={t} detail={detail} active={active}
           open={showSearchDetails} onOpenChange={setShowSearchDetails}
           statusLine={active ? roundLine : undefined}
-          onEditConditions={() =>
+          onEditConditions={() => {
+            setAdjustingLimit(true)
             detail.plan !== undefined ? setEditingPlan(true) : setEditingConditions(true)
-          }
+          }}
           onChange={() => view.reload()}>
           <div className="ls-search-detail-meta">
             <p>{tpl(t('task.meta'), { origin: t(`task.origin.${detail.origin}`), date: formatDate(detail.createdAt) })}</p>
@@ -1339,6 +1160,7 @@ export function TaskPane({
         <ConditionEditor
           t={t}
           detail={detail}
+          focusLimit={adjustingLimit}
           onCancel={() => {
             setEditingConditions(false)
           }}
@@ -1431,27 +1253,6 @@ export function TaskPane({
       <div ref={bodyRef} style={SCROLL_BODY_STYLE}>
         {tab === 'results' ? (
         <>
-          {!isEmptyDraft && detail.result.sources.length > 0 && (
-            <div style={SOURCE_SUMMARY_ROW_STYLE} aria-label={t('task.sourceSummary.label')}>
-              {detail.result.sources.map((source) => {
-                const label = t(`source.${source.id}`)
-                const state = source.skipped
-                  ? t('task.sourceSummary.skipped')
-                  : !source.ok
-                    ? t('task.sourceSummary.failed')
-                    : String(source.count)
-                return (
-                  <span
-                    key={source.id}
-                    style={source.skipped || !source.ok ? SOURCE_SUMMARY_WARN_STYLE : SOURCE_SUMMARY_CHIP_STYLE}
-                    title={source.error ?? source.note ?? undefined}
-                  >
-                    {label} {state}
-                  </span>
-                )
-              })}
-            </div>
-          )}
           {modelSupplement !== null && (
             <SupplementResultDialog
               t={t}
@@ -1500,14 +1301,16 @@ export function TaskPane({
                   onChange={setFilters}
                 />
                 <div className="ls-results-actions">
-                  <button
+                  <Button
+                    className="ls-btn ls-btn-ghost ls-btn-compact"
                     type="button"
-                    style={PAGE_TOOLBAR_ACTION_STYLE}
+                    variant="outline"
+                    size="sm"
                     title={t('rank.openHint')}
                     onClick={() => setRankDialogOpen(true)}
                   >
                     {t('rank.open')}
-                  </button>
+                  </Button>
                   <RisTools key={`ris:${taskId}`} t={t} taskId={taskId} onSupplement={() => setShowSupplement(true)}
                     onCommitted={() => { view.goToPage(0); view.reload() }} />
                   <ExportMenu t={t} taskId={taskId} filters={filters} onDownloadSearchLog={async () => {
@@ -1539,157 +1342,127 @@ export function TaskPane({
           />
 
           {page !== null && page.total > 0 && (
-            <div style={PAGE_TOOLBAR_ROW_STYLE}>
-              <div style={PAGE_TOOLBAR_LEFT_STYLE}>
-                <label style={PAGE_SORT_LABEL_STYLE}>
-                  <span>{t('filter.sort')}</span>
-                  <select
-                    style={PAGE_SORT_SELECT_STYLE}
-                    value={sortValue}
-                    onChange={(event) => {
-                      const next = event.target.value
-                      if (next === '__ai__') {
-                        if (latestRanking === undefined) return
+            <>
+              <div style={PAGE_TOOLBAR_ROW_STYLE}>
+                <div style={PAGE_TOOLBAR_LEFT_STYLE}>
+                  <label style={PAGE_SORT_LABEL_STYLE}>
+                    <span>{t('filter.sort')}</span>
+                    <select
+                      style={PAGE_SORT_SELECT_STYLE}
+                      value={sortValue}
+                      onChange={(event) => {
+                        const next = event.target.value
+                        if (next === '__ai__') {
+                          if (latestRanking === undefined) return
+                          setFilters((previous) => ({
+                            ...previous,
+                            sort: undefined,
+                            rankingId: latestRanking.id,
+                            recommendationBatchId: undefined,
+                          }))
+                          return
+                        }
+                        const mode = next as SortMode
+                        // 与任务默认排序一致时不写进筛选对象，避免多出一条生效条件。
+                        setFilters((previous) => {
+                          const updated = { ...previous }
+                          delete updated.rankingId
+                          delete updated.recommendationBatchId
+                          return {
+                            ...updated,
+                            sort: mode === detail.conditions.sort ? undefined : mode,
+                          }
+                        })
+                      }}
+                    >
+                      {latestRanking !== undefined && (
+                        <option value="__ai__">{tpl(t('rank.sortOption'), { n: rankSortCount })}</option>
+                      )}
+                      {SORT_MODES.map((mode) => (
+                        <option key={mode} value={mode}>
+                          {t(`sort.${mode}`)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    style={PAGE_TOOLBAR_ACTION_STYLE}
+                    title={t('bulk.selectPageHint')}
+                    onClick={() => selectPage(pageIds)}
+                  >
+                    {t('bulk.selectPage')}
+                  </button>
+                  <button
+                    type="button"
+                    style={
+                      selected.size === 0
+                        ? PAGE_TOOLBAR_ACTION_DISABLED_STYLE
+                        : PAGE_TOOLBAR_ACTION_STYLE
+                    }
+                    disabled={selected.size === 0}
+                    title={t('bulk.unselectAllHint')}
+                    onClick={clearSelection}
+                  >
+                    {t('bulk.unselectAll')}
+                  </button>
+                  {selected.size > 0 && (
+                    <span style={PAGE_TOOLBAR_COUNT_STYLE} title={t('bulk.keepHint')}>
+                      {tpl(t('bulk.count'), { n: selected.size })}
+                    </span>
+                  )}
+                </div>
+                <Pager
+                  t={t}
+                  index={view.pageIndex}
+                  count={view.pageCount}
+                  total={page.total}
+                  onChange={view.goToPage}
+                />
+              </div>
+              {activeRankingId !== undefined && rankList.rankings.length > 0 && (
+                <div style={PAGE_SNAPSHOT_ROW_STYLE}>
+                  <label
+                    style={{ ...PAGE_SORT_LABEL_STYLE, flex: 1, minWidth: 0 }}
+                    title={rankSnapshot?.id === activeRankingId
+                      ? tpl(t('rank.bannerQuestion'), { question: rankSnapshot.question })
+                      : activeRankingMeta?.question}
+                  >
+                    <span>{t('rank.snapshotLabel')}</span>
+                    <select
+                      style={PAGE_SNAPSHOT_SELECT_STYLE}
+                      value={activeRankingId}
+                      onChange={(event) => {
+                        const nextId = event.target.value
+                        if (nextId === '' || nextId === activeRankingId) return
                         setFilters((previous) => ({
                           ...previous,
                           sort: undefined,
-                          rankingId: latestRanking.id,
+                          rankingId: nextId,
                           recommendationBatchId: undefined,
                         }))
-                        return
-                      }
-                      if (next === '__batch__') return
-                      const mode = next as SortMode
-                      // 与任务默认排序一致时不写进筛选对象，避免多出一条生效条件。
-                      setFilters((previous) => {
-                        const updated = { ...previous }
-                        delete updated.rankingId
-                        delete updated.recommendationBatchId
-                        return {
-                          ...updated,
-                          sort: mode === detail.conditions.sort ? undefined : mode,
-                        }
-                      })
-                    }}
-                  >
-                    {activeBatchId !== undefined && (
-                      <option value="__batch__">{t('rank.mode.batch')}</option>
-                    )}
-                    {latestRanking !== undefined && (
-                      <option value="__ai__">{tpl(t('rank.sortOption'), { n: rankSortCount })}</option>
-                    )}
-                    {SORT_MODES.map((mode) => (
-                      <option key={mode} value={mode}>
-                        {t(`sort.${mode}`)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <button
-                  type="button"
-                  style={PAGE_TOOLBAR_ACTION_STYLE}
-                  title={t('bulk.selectPageHint')}
-                  onClick={() => selectPage(pageIds)}
-                >
-                  {t('bulk.selectPage')}
-                </button>
-                <button
-                  type="button"
-                  style={
-                    selected.size === 0
-                      ? PAGE_TOOLBAR_ACTION_DISABLED_STYLE
-                      : PAGE_TOOLBAR_ACTION_STYLE
-                  }
-                  disabled={selected.size === 0}
-                  title={t('bulk.unselectAllHint')}
-                  onClick={clearSelection}
-                >
-                  {t('bulk.unselectAll')}
-                </button>
-                {selected.size > 0 && (
-                  <span style={PAGE_TOOLBAR_COUNT_STYLE} title={t('bulk.keepHint')}>
-                    {tpl(t('bulk.count'), { n: selected.size })}
-                  </span>
-                )}
-              </div>
-              <Pager
-                t={t}
-                index={view.pageIndex}
-                count={view.pageCount}
-                total={page.total}
-                onChange={view.goToPage}
-              />
-            </div>
-          )}
-
-          {rankSnapshot !== null && (activeRankingId !== undefined || activeBatchId !== undefined) && taskId !== null && (
-            <RecommendationBar
-              t={t}
-              rankings={rankList.rankings.length > 0 ? rankList.rankings : [rankSnapshot]}
-              ranking={rankSnapshot}
-              batch={currentBatch}
-              batches={detail.recommendations ?? []}
-              pagePaperIds={pageIds}
-              readonly={currentBatchReadonly}
-              busy={view.busy}
-              onPickRanking={(id) => setFilters((previous) => ({ ...previous, rankingId: id, recommendationBatchId: undefined }))}
-              onPickBatch={(id) => {
-                if (id === '') {
-                  setFilters((previous) => {
-                    const next = { ...previous }
-                    delete next.recommendationBatchId
-                    return next
-                  })
-                  return
-                }
-                const meta = (detail.recommendations ?? []).find((item) => item.id === id)
-                setFilters((previous) => ({
-                  ...previous,
-                  recommendationBatchId: id,
-                  ...(meta === undefined ? {} : { rankingId: meta.rankingSnapshotId }),
-                }))
-              }}
-              onGenerateBatch={async (topN) => {
-                const batch = await createRecommendationBatch(taskId, rankSnapshot.id, topN)
-                setRecommendationBatch(batch)
-                setFilters((previous) => ({
-                  ...previous,
-                  rankingId: batch.rankingSnapshotId,
-                  recommendationBatchId: batch.id,
-                }))
-              }}
-              onRegenerate={async () => {
-                if (currentBatch === null) return
-                pendingRegenerateRef.current = true
-                try {
-                  await regenerateRecommendation(taskId, currentBatch.id)
-                } catch (error) {
-                  pendingRegenerateRef.current = false
-                  throw error
-                }
-                setRankTick((value) => value + 1)
-                notify(t('rank.regenerateStarted'))
-              }}
-              onGroup={async (groupName) => {
-                if (currentBatch === null) return
-                const outcome = await groupFromRecommendation(taskId, currentBatch.id, { scope: 'topN', groupName })
-                notify(tpl(t('rank.group.done'), { n: outcome.updated }))
-                view.reload()
-              }}
-              onDownload={(paperIdsToDownload, label) => {
-                const entries: BatchDownloadItem[] = paperIdsToDownload.map((paperId) => {
-                  const paper = papersByIdRef.current.get(paperId)
-                  return {
-                    paperId,
-                    title: paper?.title ?? '',
-                    ...(paper === undefined
-                      ? {}
-                      : { source: paper.hitSources[0]?.source ?? paper.source ?? 'ris' }),
-                  }
-                })
-                stageDownload(entries, { origin: 'panel', scopeLabel: label })
-              }}
-            />
+                      }}
+                    >
+                      {!hasActiveRankingOption && <option value={activeRankingId}>{activeRankingId}</option>}
+                      {rankingSnapshots.map((meta, index) => {
+                        const shortQuestion = meta.question.length > 48
+                          ? `${meta.question.slice(0, 48)}…`
+                          : meta.question
+                        return (
+                          <option key={meta.id} value={meta.id}>
+                            {tpl(t('rank.snapshotOption'), {
+                              time: formatSnapshotTime(meta.createdAt),
+                              question: shortQuestion,
+                              n: meta.counts.evaluated,
+                            }) + (index === 0 ? t('rank.snapshotLatest') : '')}
+                          </option>
+                        )
+                      })}
+                    </select>
+                  </label>
+                </div>
+              )}
+            </>
           )}
 
           {selected.size > 0 && (
@@ -1760,7 +1533,7 @@ export function TaskPane({
                       onDownload={downloadPaper}
                       onZotero={zoteroPaper}
                       onManageGroups={() => setTab('groups')}
-                      {...(activeRankingId === undefined && activeBatchId === undefined
+                      {...(activeRankingId === undefined
                         ? {}
                         : {
                             rankReason: {
@@ -1771,21 +1544,7 @@ export function TaskPane({
                               ...(rankItemById.get(paper.paperId)?.verdict === undefined
                                 ? {}
                                 : { verdict: rankItemById.get(paper.paperId)!.verdict }),
-                              onExplain: () =>
-                                setWhyPaper({
-                                  paper,
-                                  rankingId: activeRankingId ?? currentBatch?.rankingSnapshotId ?? rankSnapshot?.id ?? '',
-                                }),
                             },
-                            ...(currentBatch === null
-                              ? {}
-                              : {
-                                  recommendation: {
-                                    verdict: currentBatch.feedback[paper.paperId]?.verdict ?? null,
-                                    disabled: currentBatchReadonly,
-                                    onChange: (verdict: FeedbackVerdict | null) => handleFeedback(paper.paperId, verdict),
-                                  },
-                                }),
                           })}
                       {...(onOpenPaper === undefined
                         ? {}
@@ -1916,22 +1675,22 @@ export function TaskPane({
 
       <DownloadDialog
         t={t}
-        open={batchOpen}
-        items={batchItems}
+        open={batch.open}
+        items={batch.items}
         states={detail.states}
-        downloads={downloads}
-        origin={batchMeta.origin}
-        scopeLabel={batchMeta.scopeLabel}
-        reason={batchMeta.reason}
-        cancelled={batchCancelled}
-        started={batchPhase === 'running'}
-        dir={batchDir}
-        defaultDir={batchDefaultDir}
+        downloads={batch.downloads}
+        origin={batch.meta.origin}
+        scopeLabel={batch.meta.scopeLabel}
+        reason={batch.meta.reason}
+        cancelled={batch.cancelled}
+        started={batch.phase === 'running'}
+        dir={batch.dir}
+        defaultDir={batch.defaultDir}
         picking={batchPicking}
-        onDirChange={setBatchDir}
+        onDirChange={(value) => setBatchDir(taskId, value)}
         onPickDir={pickBatchDir}
         onConfirm={confirmDownload}
-        onCancel={batchMeta.origin === 'model' ? cancelBatch : undefined}
+        onCancel={cancelBatch}
         onClose={closeBatch}
       />
       <ZoteroSyncDialog
@@ -1992,6 +1751,7 @@ export function TaskPane({
         <RankDialog
           t={t}
           taskId={taskId}
+          defaultQuestion={(detail?.plan?.goal.value ?? '').trim() || (detail?.title ?? '').trim()}
           open={rankDialogOpen}
           onClose={() => setRankDialogOpen(false)}
           rankings={rankList.rankings}
@@ -2003,17 +1763,6 @@ export function TaskPane({
           selectedIds={ids}
           onStarted={startRankingFromDialog}
           onPickRanking={(id) => setFilters((previous) => ({ ...previous, rankingId: id, recommendationBatchId: undefined }))}
-        />
-      )}
-      {whyPaper !== null && taskId !== null && whyPaper.rankingId !== '' && (
-        <WhyRecommended
-          t={t}
-          taskId={taskId}
-          rankingId={whyPaper.rankingId}
-          paperId={whyPaper.paper.paperId}
-          paperTitle={whyPaper.paper.title}
-          paperAbstract={whyPaper.paper.abstract}
-          onClose={() => setWhyPaper(null)}
         />
       )}
       {taskListDialog}
@@ -2083,8 +1832,6 @@ const ROUND_TEXT_STYLE: CSSProperties = {
 const SCREENINGS: readonly Screening[] = ['unread', 'read', 'included', 'excluded']
 const SORT_MODES: readonly SortMode[] = ['relevance', 'citations', 'year']
 const EXPORT_FORMATS = ['csv', 'ris', 'bibtex', 'md'] as const
-/** 批量下载的并发上限：同时下载 5 篇。 */
-const BATCH_CONCURRENCY = 5
 
 interface SupplementFeedback {
   status: 'added' | 'existing' | 'failed'
@@ -2826,23 +2573,21 @@ const PAGE_SORT_SELECT_STYLE: CSSProperties = {
   background: 'transparent',
   color: 'inherit',
 }
-/** 结果页顶部逐源汇总：条数 / 限流跳过 / 失败。 */
-const SOURCE_SUMMARY_ROW_STYLE: CSSProperties = {
+const PAGE_SNAPSHOT_ROW_STYLE: CSSProperties = {
   display: 'flex',
-  flexWrap: 'wrap',
-  gap: 6,
-  fontSize: 11.5,
-  color: 'var(--ls-ink-2)',
+  alignItems: 'center',
+  padding: '0 0 4px',
 }
-const SOURCE_SUMMARY_CHIP_STYLE: CSSProperties = {
-  padding: '2px 8px',
-  borderRadius: 6,
-  border: '1px solid var(--ls-line)',
-  background: 'var(--ls-surface-2)',
-  whiteSpace: 'nowrap',
+const PAGE_SNAPSHOT_SELECT_STYLE: CSSProperties = {
+  ...PAGE_SORT_SELECT_STYLE,
+  flex: 1,
+  minWidth: 0,
 }
-const SOURCE_SUMMARY_WARN_STYLE: CSSProperties = {
-  ...SOURCE_SUMMARY_CHIP_STYLE,
-  borderColor: 'var(--ls-warn)',
-  color: 'var(--ls-warn)',
+
+/** 快照下拉时间：`MM-DD HH:mm`（本地时区，窄栏紧凑显示）。 */
+function formatSnapshotTime(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return iso
+  const pad = (n: number): string => String(n).padStart(2, '0')
+  return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
 }

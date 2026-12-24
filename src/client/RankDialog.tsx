@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactElement } from 'react'
 import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { RankJob, RankScope, RankingMeta } from '../search/ranking'
+import { RANK_MAX_QUESTION_CHARS, type RankJob, type RankScope, type RankingMeta } from '../search/ranking'
 import { cancelRanking, startRanking } from './api'
 import { SpinnerIcon } from './icons'
 import { tpl, type Translate } from './locales'
@@ -8,6 +8,7 @@ import { tpl, type Translate } from './locales'
 interface Props {
   t: Translate
   taskId: string
+  defaultQuestion?: string
   open: boolean
   onClose(): void
   rankings: readonly RankingMeta[]
@@ -18,10 +19,16 @@ interface Props {
   onPickRanking(id: string): void
 }
 
+/** 重排目标上限 300 字，低于方案目标上限（500 字），预填前需按码点截断。 */
+function clipQuestion(value: string | undefined): string {
+  return Array.from((value ?? '').trim()).slice(0, RANK_MAX_QUESTION_CHARS).join('')
+}
+
 /** 「按目标重排」弹窗：填写研究目标、选择范围与篇数，并展示进度与历史快照。 */
 export function RankDialog({
   t,
   taskId,
+  defaultQuestion,
   open,
   onClose,
   rankings,
@@ -31,18 +38,22 @@ export function RankDialog({
   onStarted,
   onPickRanking,
 }: Props): ReactElement | null {
-  const [question, setQuestion] = useState('')
+  const [question, setQuestion] = useState(() => clipQuestion(defaultQuestion))
   const [scope, setScope] = useState<RankScope['kind']>('task')
   const [count, setCount] = useState('100')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const running = job?.status === 'running'
+  const prefilled = (defaultQuestion ?? '').trim() !== ''
 
   useEffect(() => {
     if (open) {
       setError('')
       setBusy(false)
+      setQuestion(clipQuestion(defaultQuestion))
     }
+    // 仅在打开或切换任务时重置默认目标，避免编辑中被父组件刷新覆盖。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, taskId])
 
   if (!open) return null
@@ -110,10 +121,14 @@ export function RankDialog({
       <div className="ls-rank-dialog-body">
         <p className="ls-plan-hint">{t('rank.dialogHint')}</p>
         <label className="ls-rank-field">
-          <span>{t('rank.question')}</span>
+          <span className="ls-rank-label">
+            <span>{t('rank.question')}</span>
+            {prefilled && <em>{t('rank.questionPrefilled')}</em>}
+          </span>
           <textarea
             className="ls-input ls-rank-question"
-            maxLength={300}
+            data-modal-autofocus
+            maxLength={RANK_MAX_QUESTION_CHARS}
             rows={3}
             value={question}
             placeholder={t('rank.questionPlaceholder')}
@@ -167,24 +182,29 @@ export function RankDialog({
         {rankings.length > 0 && (
           <div className="ls-rank-history">
             <div className="ls-plan-section-title">{t('rank.history')}</div>
-            {rankings.slice().reverse().map((meta) => (
-              <div className="ls-rank-history-row" key={meta.id}>
-                <span>{new Date(meta.createdAt).toLocaleString()} · {tpl(t('rank.historyCounts'), {
-                  evaluated: meta.counts.evaluated,
-                  insufficient: meta.counts.insufficient,
-                  unevaluated: meta.counts.unevaluated,
-                })}</span>
-                <Button
-                  className="ls-btn ls-btn-ghost ls-btn-compact"
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => { onPickRanking(meta.id); onClose() }}
-                >
-                  {t('rank.viewSnapshot')}
-                </Button>
-              </div>
-            ))}
+            <div className="ls-rank-history-list">
+              {rankings.slice().reverse().map((meta) => (
+                <div className="ls-rank-history-row" key={meta.id}>
+                  <div className="ls-rank-history-info">
+                    <p className="ls-rank-history-goal" title={meta.question}>{meta.question}</p>
+                    <span className="ls-rank-history-meta">{new Date(meta.createdAt).toLocaleString()} · {tpl(t('rank.historyCounts'), {
+                      evaluated: meta.counts.evaluated,
+                      insufficient: meta.counts.insufficient,
+                      unevaluated: meta.counts.unevaluated,
+                    })}</span>
+                  </div>
+                  <Button
+                    className="ls-btn ls-btn-ghost ls-btn-compact"
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => { onPickRanking(meta.id); onClose() }}
+                  >
+                    {t('rank.viewSnapshot')}
+                  </Button>
+                </div>
+              ))}
+            </div>
           </div>
         )}
       </div>

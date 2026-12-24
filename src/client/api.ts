@@ -14,7 +14,6 @@ import type {
   RankScope,
   RankingListResult,
   RankingSnapshot,
-  ReasonCardResult,
   RecommendationBatch,
   RecommendationMeta,
 } from '../search/ranking'
@@ -197,7 +196,8 @@ export interface ResultsQuery {
   offset?: number
   limit?: number
   sort?: SortMode
-  source?: SourceId
+  /** 来源筛选：单个 SourceId 或逗号分隔的多个 SourceId（OR 关系）。 */
+  source?: string
   yearFrom?: number
   yearTo?: number
   openAccessOnly?: boolean
@@ -254,19 +254,6 @@ export function cancelRanking(taskId: string): Promise<{ canceled: boolean }> {
 
 export function fetchRanking(taskId: string, rankId: string, signal?: AbortSignal): Promise<RankingSnapshot> {
   return request<RankingSnapshot>(taskPath(taskId, `/rankings/${encodeURIComponent(rankId)}`), { signal })
-}
-
-export function explainPaperReason(
-  taskId: string,
-  rankId: string,
-  paperId: string,
-  force = false,
-  signal?: AbortSignal,
-): Promise<ReasonCardResult> {
-  return request<ReasonCardResult>(
-    taskPath(taskId, `/rankings/${encodeURIComponent(rankId)}/reasons`),
-    { ...writeInit('POST', { paperId, force }), signal },
-  )
 }
 
 export function createRecommendationBatch(

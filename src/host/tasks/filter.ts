@@ -15,6 +15,7 @@ import type {
 } from '../../search/types.js'
 
 export interface PaperFilter {
+  /** 来源过滤：单个 SourceId 或逗号分隔的多个 SourceId（OR 关系）。 */
   source?: string
   yearFrom?: number
   yearTo?: number
@@ -55,9 +56,15 @@ export function filterPapers(task: SearchTask, filter: PaperFilter = {}): Paper[
   const type = filter.type?.trim().toLowerCase() ?? ''
   const venue = filter.venue?.trim().toLowerCase() ?? ''
   const author = filter.author?.trim().toLowerCase() ?? ''
+  const sources = new Set(
+    (filter.source ?? '')
+      .split(',')
+      .map((item) => item.trim())
+      .filter((item) => item !== ''),
+  )
   return task.result.papers.filter((paper) => {
     if (filter.supplementedOnly === true && paper.supplement === undefined) return false
-    if (filter.source !== undefined && !paper.hitSources.some((hit) => hit.source === filter.source)) {
+    if (sources.size > 0 && !paper.hitSources.some((hit) => sources.has(hit.source))) {
       return false
     }
     if (filter.yearFrom !== undefined && (paper.year ?? 0) < filter.yearFrom) return false
