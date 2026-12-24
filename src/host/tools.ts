@@ -458,6 +458,8 @@ const DOWNLOAD_PARAMETERS = {
         'scope=ids 时的确切 paperId 列表。只能填你在工具返回的「paperId:」行里看到的 id，禁止编造或猜测；其余 id 会被忽略。',
     },
     q: { type: 'string', description: '标题/摘要关键词，用于「下载关于 xx 的文献」。' },
+    rankingId: { type: 'string', description: '可选：当前面板使用排序快照 id（与面板视图一致时使用）。' },
+    recommendationBatchId: { type: 'string', description: '可选：当前面板使用推荐批次 id（与面板视图一致时使用）。' },
     groupId: { type: 'string', description: '任务内分组 id；scope=group 时必填。' },
     queryId: { type: 'string', description: '只下某条检索式命中的文献。' },
     source: { type: 'string', enum: [...SOURCE_IDS], description: '只下该数据源命中的文献。' },
@@ -641,6 +643,8 @@ interface DownloadArgs {
   pageBase?: PageBase
   /** 模型显式给出的附加条件（视图筛选由服务层另行合并）。 */
   filter: PaperFilter
+  rankingId?: string
+  recommendationBatchId?: string
 }
 
 /** Zotero 同步 = 同一套范围参数 + 可选的对话里点名的目标目录。 */
@@ -760,7 +764,7 @@ export function literatureTools(service: TaskService, deps: ModelOperationDeps =
       parameters: { type: 'object', properties: {}, additionalProperties: false },
       output: TEXT_OUTPUT,
       async execute(): Promise<{ text: string }> {
-        return { text: formatSources() }
+        return { text: formatSources(service.coverageCapability()) }
       },
     },
     {
@@ -900,6 +904,43 @@ export function literatureTools(service: TaskService, deps: ModelOperationDeps =
       output: TEXT_OUTPUT,
       async execute(args, exec): Promise<{ text: string }> {
         return { text: await runZotero(service, readZoteroArgs(args), exec.agent?.id) }
+      },
+    },
+    {
+      name: 'literature_rank',
+      description:
+        '按用户研究目标对当前任务结果做语义重排序（B01）、生成推荐理由与引文核对（B02）、管理推荐批次与反馈（B04）。' +
+        '必须在用户明确要求「按目标重排 / 评估前 N 篇 / 为什么推荐 / 生成推荐清单 / 记录反馈」时调用；start 绝不自动触发，不要因为检索结束就自行评估。' +
+        'action=start 启动评估（需要 question 研究目标、scope=task|filter|selected、count 默认 100 上限 200）；status 查看进度与已有快照计数；cancel 取消运行中的评估（不产生快照）；' +
+        'explain 读取或生成单篇理由卡并回显引文核对结果（需要 rankingId + paperId，force 可强制重新生成）；recommend 用快照生成前 topN 篇推荐批次（需要 rankingId）；' +
+        'feedback 只写推荐反馈（需要 batchId + paperId + verdict=aligned|offTopic|clear，不改变正式筛读）；list 列出排序快照与推荐批次。' +
+        '输出始终带 taskId、jobId / rankingId / batchId 与计数，方便右侧栏接手查看同一快照。',
+      parameters: {
+        type: 'object',
+        properties: {
+          action: { type: 'string', enum: ['start', 'status', 'cancel', 'explain', 'recommend', 'feedback', 'list'] },
+          taskId: { type: 'string', description: '任务 id；省略时使用当前任务。' },
+          question: { type: 'string', description: 'start 时的用户研究目标（不超过 300 字）。' },
+          scope: { type: 'string', enum: ['task', 'filter', 'selected'], description: 'start 时的评估范围。' },
+          filter: {
+            type: 'object',
+            description: 'scope=filter 时的界面筛选投影（键名同 ResultsQuery：q / source / yearFrom / yearTo / screening / groupId 等）。',
+          },
+          paperIds: { type: 'array', maxItems: 1500, items: { type: 'string' }, description: 'scope=selected 时的 paperId 列表。' },
+          count: { type: 'integer', minimum: 1, maximum: 200, description: '本次评估篇数，默认 100、上限 200。' },
+          rankingId: { type: 'string', description: 'explain / recommend 使用的排序快照 id。' },
+          batchId: { type: 'string', description: 'feedback 使用的推荐批次 id。' },
+          paperId: { type: 'string', description: 'explain / feedback 的单篇 paperId。' },
+          force: { type: 'boolean', description: 'explain 时强制重新生成理由。' },
+          topN: { type: 'integer', minimum: 1, maximum: 1000, description: 'recommend 的推荐前 N 篇。' },
+          verdict: { type: 'string', enum: ['aligned', 'offTopic', 'clear'], description: 'feedback 反馈：aligned=符合方向，offTopic=偏题，clear=清除。' },
+        },
+        required: ['action'],
+        additionalProperties: false,
+      },
+      output: TEXT_OUTPUT,
+      async execute(args, exec): Promise<{ text: string }> {
+        return { text: await runRank(service, asRecord(args), exec.agent?.id, exec.signal) }
       },
     },
     ...modelOperations(service, deps).map(({ run, ...operation }): ToolDefinition => ({
@@ -1366,6 +1407,10 @@ function readScopeArgs(args: unknown, requireReason = true): DownloadArgs {
     }
     input.dir = dir.slice(0, 4096)
   }
+  const rankingId = readText(record['rankingId'], 'rankingId')
+  if (rankingId !== undefined) input.rankingId = rankingId.slice(0, 120)
+  const recommendationBatchId = readText(record['recommendationBatchId'], 'recommendationBatchId')
+  if (recommendationBatchId !== undefined) input.recommendationBatchId = recommendationBatchId.slice(0, 120)
 
   if (record['paperIds'] !== undefined) {
     const papers = record['paperIds']
@@ -1688,9 +1733,19 @@ async function resolveModelScope(
       text: `当前没有检索任务：请先检索文献，或让用户从右侧栏打开一个任务，再让我${verb}。`,
     }
   }
-  const snapshot = await service.getViewSnapshot(sessionId, task.id)
+  const viewState = await service.resolveViewSnapshot(sessionId, task.id)
+  const snapshot = viewState.snapshot
   const needsView =
     args.scope === 'currentPage' || args.scope === 'currentView' || args.scope === 'pages' || args.scope === 'selected'
+  if (viewState.problem === 'stale') {
+    return {
+      ok: false,
+      text: [
+        '面板视图已过期，请刷新右侧栏后重试。',
+        `任务「${task.title}」（id: ${task.id}）的排序 / 推荐批次视图与当前任务不一致，本次没有下发任何${verb}指令。`,
+      ].join('\n'),
+    }
+  }
   if (needsView && snapshot === undefined) {
     return {
       ok: false,
@@ -1706,6 +1761,21 @@ async function resolveModelScope(
         .join('\n'),
     }
   }
+  // 工具显式指定的排序快照 / 推荐批次必须与视图一致；不一致按视图过期处理。
+  if (snapshot !== undefined) {
+    if (args.rankingId !== undefined && snapshot.rankingSnapshotId !== args.rankingId) {
+      return {
+        ok: false,
+        text: ['面板视图已过期，请刷新右侧栏后重试。', `本次没有下发任何${verb}指令。`].join('\n'),
+      }
+    }
+    if (args.recommendationBatchId !== undefined && snapshot.recommendationBatchId !== args.recommendationBatchId) {
+      return {
+        ok: false,
+        text: ['面板视图已过期，请刷新右侧栏后重试。', `本次没有下发任何${verb}指令。`].join('\n'),
+      }
+    }
+  }
 
   // 「当前页 / 第 N 页 / 当前全部 / 勾选的文献」以界面筛选打底；其余范围忽略界面筛选，避免
   // 用户说「把全部文献存进去」时却只处理了筛出来的那批。
@@ -1715,18 +1785,20 @@ async function resolveModelScope(
     mergeDownloadFilter(viewFilter, args.filter),
   )
 
-  // 页码切片的基准必须与界面完全一致：排序取快照（缺省回落任务排序），
+  // 页码切片的基准必须与界面完全一致：先应用排序快照 / 推荐批次顺序（缺省回落任务排序），
   // 且由这一层先排好再交给纯函数切页 —— 下载解析层不引运行时依赖。
   const sort = snapshot?.sort ?? task.conditions.sort
+  const hasRankOrder = snapshot?.rankingSnapshotId !== undefined || snapshot?.recommendationBatchId !== undefined
+  const orderView = (papers: Paper[]): Paper[] => {
+    const ordered = service.applyViewOrder(task, papers, snapshot)
+    return hasRankOrder ? ordered : sortPapersInPlace(ordered, sort)
+  }
   const viewMatched =
     args.scope === 'pages' && (args.pageBase ?? 'view') === 'view'
-      ? sortPapersInPlace(
-          filterPapers(task, await service.resolveDownloadFilter(task.id, viewFilter)),
-          sort,
-        )
+      ? orderView(filterPapers(task, await service.resolveDownloadFilter(task.id, viewFilter)))
       : undefined
 
-  // 当前页优先用面板直接上报的顺序；缺 paperIds 时按视图筛选与排序重算这一页。
+  // 当前页优先用面板直接上报的顺序；缺 paperIds 时按视图筛选与排序 / 批次重算这一页。
   let pagePaperIds: readonly string[] | undefined
   if (args.scope === 'currentPage' && snapshot !== undefined) {
     if (snapshot.pagePaperIds.length > 0) {
@@ -1735,6 +1807,8 @@ async function resolveModelScope(
       const page = await service.results(task.id, {
         ...viewFilter,
         ...(snapshot.sort === undefined ? {} : { sort: snapshot.sort }),
+        ...(snapshot.rankingSnapshotId === undefined ? {} : { rankingId: snapshot.rankingSnapshotId }),
+        ...(snapshot.recommendationBatchId === undefined ? {} : { recommendationBatchId: snapshot.recommendationBatchId }),
         offset: snapshot.pageIndex * snapshot.pageSize,
         limit: snapshot.pageSize,
       })
@@ -1746,10 +1820,7 @@ async function resolveModelScope(
     args.scope === 'group' && args.filter.groupId !== undefined
       ? task.groups.find((group) => group.id === args.filter.groupId)?.name
       : undefined
-  const matched =
-    args.scope === 'pages'
-      ? sortPapersInPlace(filterPapers(task, filter), sort)
-      : filterPapers(task, filter)
+  const matched = orderView(filterPapers(task, filter))
   const resolved = resolveDownloadScope(task, {
     scope: args.scope,
     filter,
@@ -2349,11 +2420,12 @@ function percent(value: number): string {
   return `${Math.round(value * 100)}%`
 }
 
-function formatSources(): string {
+function formatSources(capability?: import('../search/coverage.js').CoverageCapabilitySummary): string {
   const lines = [
     '已接入的文献数据源（默认均为免费；Google Scholar 需在设置页配置 SerpAPI Key，未配置时不参与检索）：',
   ]
   for (const info of PROVIDER_INFOS) {
+    const view = capability?.sources.find((source) => source.id === info.id)
     const caps = [
       info.capabilities.abstract ? '摘要' : '',
       info.capabilities.citationCount ? '被引' : '',
@@ -2363,8 +2435,147 @@ function formatSources(): string {
     lines.push(`- ${info.id}（${info.label}）：${caps.join('、') || '仅题录'}`)
     lines.push(`  学科覆盖：${SOURCE_COVERAGE[info.id]}`)
     lines.push(`  限流：${info.rateLimit}｜语法：${info.syntax}｜${info.optionalKey ? '可选 Key' : '无需 Key'}`)
+    if (view !== undefined) {
+      const state = view.available ? '可用' : `不可用（${view.availableNote ?? '配置缺失'}）`
+      const limit =
+        view.limitOrigin === null
+          ? '无限制'
+          : `限制来源=${view.limitOrigin}${view.limitNote === undefined ? '' : `（${view.limitNote}）`}`
+      lines.push(
+        `  覆盖能力：${state}｜声明分页 ${view.declaredPagination}｜实际可翻页 ${view.pageableNow ? '是' : '否'}｜凭证 ${view.credentials}${
+          view.cooldownUntil === undefined ? '' : `｜冷却至 ${view.cooldownUntil}`
+        }｜${limit}${view.warning === undefined ? '' : `｜告警：${view.warning}`}`,
+      )
+    }
     lines.push(`  首页：${info.homepage}`)
   }
+  return lines.join('\n')
+}
+
+async function runRank(
+  service: TaskService,
+  record: Record<string, unknown>,
+  sessionId: string | undefined,
+  signal: AbortSignal | undefined,
+): Promise<string> {
+  const action = record['action']
+  if (typeof action !== 'string' || !['start', 'status', 'cancel', 'explain', 'recommend', 'feedback', 'list'].includes(action)) {
+    throw new Error('action 只能是 start / status / cancel / explain / recommend / feedback / list')
+  }
+  const taskId = readText(record['taskId'], 'taskId')
+  const task = taskId !== undefined ? await service.get(taskId) : await service.currentTask(sessionId)
+  if (task === undefined) {
+    return '当前没有检索任务：请先检索文献，或让用户从右侧栏打开一个任务。'
+  }
+  const lines = [`任务：${task.title}（id: ${task.id}）`]
+  if (action === 'start') {
+    const question = readText(record['question'], 'question') ?? ''
+    const scopeKind = record['scope']
+    if (scopeKind !== 'task' && scopeKind !== 'filter' && scopeKind !== 'selected') {
+      throw new Error('scope 只能是 task / filter / selected')
+    }
+    const scope: { kind: string; filter?: Record<string, string | number | boolean>; paperIds?: string[] } = { kind: scopeKind }
+    if (scopeKind === 'filter') {
+      const filter = readScopeFilter(asRecord(record['filter'] ?? {}))
+      scope.filter = filter as Record<string, string | number | boolean>
+    }
+    if (scopeKind === 'selected') {
+      const ids = record['paperIds']
+      if (!Array.isArray(ids) || !ids.every((item) => typeof item === 'string')) {
+        throw new Error('scope=selected 需要 paperIds 字符串数组')
+      }
+      scope.paperIds = ids as string[]
+    }
+    const count = readInteger(record['count'], 'count', 200)
+    const outcome = await service.startRanking(task.id, {
+      question,
+      scope: scope as never,
+      ...(count === undefined ? {} : { count }),
+    })
+    lines.push(`已启动评估（jobId=${outcome.jobId}）：question=「${question.slice(0, 120)}」，范围=${scopeKind}${count === undefined ? '' : `，篇数=${count}`}。`)
+    lines.push('评估在后台按批（25 篇/批）进行；可用 action=status 查看进度，完成后右侧栏与 status 均显示新快照与计数。')
+    return lines.join('\n')
+  }
+  if (action === 'cancel') {
+    const outcome = await service.cancelRanking(task.id)
+    lines.push(outcome.canceled ? '已取消运行中的评估，不生成排序快照。' : '当前没有运行中的评估。')
+    return lines.join('\n')
+  }
+  if (action === 'list' || action === 'status') {
+    const rankings = await service.listRankings(task.id)
+    const job = rankings.jobs[0]
+    if (job !== undefined) {
+      lines.push(`评估任务：${job.jobId}｜${job.status}｜批次 ${job.doneBatches}/${job.totalBatches}｜已评估 ${job.evaluated}｜信息不足 ${job.insufficient}｜失败 ${job.failed}${job.rankingId === undefined ? '' : `｜rankingId=${job.rankingId}`}${job.batchId === undefined ? '' : `｜batchId=${job.batchId}`}${job.error === undefined ? '' : `｜错误：${job.error}`}`)
+    } else {
+      lines.push('当前没有评估任务进度。')
+    }
+    lines.push(`排序快照（${rankings.rankings.length} 份）：`)
+    for (const meta of rankings.rankings) {
+      lines.push(`- ${meta.id}｜${meta.createdAt}｜轮次 ${meta.roundId}｜已评估 ${meta.counts.evaluated}（足够 ${meta.counts.sufficient} / 信息不足 ${meta.counts.insufficient} / 失败 ${meta.counts.failed}）｜未评估 ${meta.counts.unevaluated}｜模型 ${meta.model.provider}/${meta.model.model}｜目标：${truncate(meta.question, 80)}`)
+    }
+    if (action === 'list' || record['rankingId'] !== undefined) {
+      const batches = await service.listRecommendations(task.id)
+      lines.push(`推荐批次（${batches.metas.length} 个）：`)
+      for (const meta of batches.metas) {
+        lines.push(`- ${meta.id}｜快照 ${meta.rankingSnapshotId}｜前 ${meta.topN} 篇｜共 ${meta.orderedCount} 篇｜反馈 ${meta.feedbackCount} 条｜${meta.createdAt}`)
+      }
+    }
+    const rankingId = readText(record['rankingId'], 'rankingId')
+    if (rankingId !== undefined) {
+      const snapshot = await service.getRanking(task.id, rankingId)
+      const byId = new Map(task.result.papers.map((paper) => [paper.paperId, paper]))
+      lines.push(`快照 ${snapshot.id} 详情：足够 ${snapshot.counts.sufficient} / 信息不足 ${snapshot.counts.insufficient} / 失败 ${snapshot.counts.failed} / 未评估 ${snapshot.counts.unevaluated}`)
+      snapshot.items.slice(0, 15).forEach((item, index) => {
+        const title = byId.get(item.paperId)?.title ?? item.paperId
+        lines.push(`${index + 1}. ${item.paperId}｜${item.state}${item.score === null ? '' : `｜${item.score}`}${item.verdict === undefined ? '' : `｜${item.verdict}`}｜${truncate(title, 80)}`)
+      })
+    }
+    return lines.join('\n')
+  }
+  if (action === 'explain') {
+    const rankingId = readText(record['rankingId'], 'rankingId')
+    const paperId = readText(record['paperId'], 'paperId')
+    if (rankingId === undefined || paperId === undefined) throw new Error('explain 需要 rankingId 与 paperId')
+    const card = await service.explainPaper(task.id, rankingId, paperId, {
+      force: record['force'] === true,
+      ...(signal === undefined ? {} : { signal }),
+    })
+    lines.push(`理由卡：rankingId=${rankingId}｜paperId=${paperId}｜依据 ${card.basis}｜${card.stale ? '已过期' : '有效'}｜模型 ${card.model.provider}/${card.model.model}`)
+    if (card.basis !== 'fulltext') lines.push(`提示：依据${card.basis === 'abstract' ? '摘要' : '标题'}，摘要未报告的研究设计标为未知。`)
+    for (const entry of card.entries) {
+      const evidence = entry.evidence === undefined
+        ? '无引文'
+        : `[${entry.evidence.verified ? '已核对' : '未核对'}${entry.evidence.offset >= 0 ? ` @${entry.evidence.offset}` : ''}] ${entry.evidence.field}：「${truncate(entry.evidence.quote, 120)}」`
+      lines.push(`- [${entry.group}] ${entry.claim}：${entry.explanation}｜${evidence}${entry.note === undefined ? '' : `｜备注：${entry.note}`}`)
+    }
+    return lines.join('\n')
+  }
+  if (action === 'recommend') {
+    const rankingId = readText(record['rankingId'], 'rankingId')
+    if (rankingId === undefined) throw new Error('recommend 需要 rankingId')
+    const topN = readInteger(record['topN'], 'topN', 1000)
+    const batch = await service.createBatch(task.id, {
+      rankingId,
+      ...(topN === undefined ? {} : { topN }),
+    })
+    const byId = new Map(task.result.papers.map((paper) => [paper.paperId, paper]))
+    lines.push(`已生成推荐批次：batchId=${batch.id}｜rankingId=${batch.rankingSnapshotId}｜前 ${batch.topN} 篇｜共 ${batch.orderedPaperIds.length} 篇`)
+    batch.orderedPaperIds.slice(0, Math.min(batch.topN, 10)).forEach((paperId, index) => {
+      lines.push(`${index + 1}. ${paperId}｜${truncate(byId.get(paperId)?.title ?? paperId, 80)}`)
+    })
+    return lines.join('\n')
+  }
+  // feedback
+  const batchId = readText(record['batchId'], 'batchId')
+  const paperId = readText(record['paperId'], 'paperId')
+  const verdictRaw = record['verdict']
+  if (batchId === undefined || paperId === undefined) throw new Error('feedback 需要 batchId 与 paperId')
+  if (verdictRaw !== 'aligned' && verdictRaw !== 'offTopic' && verdictRaw !== 'clear') {
+    throw new Error('verdict 只能是 aligned / offTopic / clear')
+  }
+  const verdict = verdictRaw === 'clear' ? null : verdictRaw
+  const outcome = await service.setFeedback(task.id, batchId, paperId, verdict)
+  lines.push(`已记录反馈：batchId=${batchId}｜paperId=${paperId}｜verdict=${verdictRaw}｜rev=${outcome.rev}｜当前反馈 ${Object.keys(outcome.batch.feedback).length} 条。正式筛读状态未改变。`)
   return lines.join('\n')
 }
 

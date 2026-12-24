@@ -5,7 +5,9 @@ import { summarizeSearch } from '../../search/completeness.js'
 
 import { DEFAULT_TASK_MAX_ROUNDS } from '../../search/config.js'
 import { clonePlan, planIsStale } from '../../search/plan.js'
+import { toRankingMeta, toRecommendationMeta } from '../../search/ranking.js'
 import type { SearchRound, SearchTask, TaskStats, TaskSummary, TaskDetail } from '../../search/types.js'
+import { coverageCapabilityFor } from './coverage.js'
 import { activeRoundOf, cloneConditions, cloneRound, roundsOf, trimRoundList } from './rounds.js'
 
 export { cloneConditions, cloneRound, roundsOf } from './rounds.js'
@@ -39,7 +41,7 @@ export function toDetail(task: SearchTask): TaskDetail {
   }
   return {
     ...toSummary(task),
-    completeness: summarizeSearch(activeRoundOf(task)?.evidence),
+    completeness: summarizeSearch(activeRoundOf(task)?.evidence, coverageCapabilityFor(task)),
     conditions: cloneConditions(task.conditions),
     ...(task.plan === undefined
       ? {}
@@ -63,6 +65,8 @@ export function toDetail(task: SearchTask): TaskDetail {
       sources: task.result.sources.map((source) => ({ ...source })),
       ...(task.result.fetchedAt === undefined ? {} : { fetchedAt: task.result.fetchedAt }),
     },
+    rankings: (task.rankings ?? []).map(toRankingMeta),
+    recommendations: (task.recommendations ?? []).map(toRecommendationMeta),
   }
 }
 

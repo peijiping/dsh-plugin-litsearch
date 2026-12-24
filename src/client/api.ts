@@ -7,6 +7,17 @@ import type { ResearchOptions } from '../search/research-options'
  */
 
 import { SESSION_HEADER, WRITE_HEADER } from '../search/config'
+import type { CoverageCapabilitySummary } from '../search/coverage'
+import type {
+  FeedbackVerdict,
+  RankJob,
+  RankScope,
+  RankingListResult,
+  RankingSnapshot,
+  ReasonCardResult,
+  RecommendationBatch,
+  RecommendationMeta,
+} from '../search/ranking'
 import type {
   ReportNotes, SaveSubmission, SubmissionComparison, SubmissionMaterialRole, SubmissionPreview,
   SubmissionRoundRef, SubmissionSnapshot, SubmissionSummary,
@@ -205,6 +216,117 @@ export interface ResultsQuery {
   newOnly?: boolean
   supplementedOnly?: boolean
   onlyRelevant?: boolean
+  rankingId?: string
+  recommendationBatchId?: string
+}
+
+export function fetchCoverageCapabilities(
+  taskId?: string,
+  signal?: AbortSignal,
+  fact?: { collectionMode?: 'preview' | 'continuous'; collectionLimit?: number | null; pageBudget?: number | null },
+): Promise<CoverageCapabilitySummary> {
+  const params = new URLSearchParams()
+  if (taskId !== undefined && taskId !== '') params.set('taskId', taskId)
+  if (fact?.collectionMode !== undefined) params.set('collectionMode', fact.collectionMode)
+  if (fact?.collectionLimit !== undefined && fact.collectionLimit !== null) params.set('collectionLimit', String(fact.collectionLimit))
+  if (fact?.pageBudget !== undefined && fact.pageBudget !== null) params.set('pageBudget', String(fact.pageBudget))
+  const suffix = params.toString() === '' ? '' : `?${params.toString()}`
+  return request<CoverageCapabilitySummary>(`/coverage/capabilities${suffix}`, { signal })
+}
+
+export interface StartRankingBody {
+  question: string
+  scope: RankScope
+  count?: number
+}
+
+export function fetchRankings(taskId: string, signal?: AbortSignal): Promise<RankingListResult> {
+  return request<RankingListResult>(taskPath(taskId, '/rankings'), { signal })
+}
+
+export function startRanking(taskId: string, body: StartRankingBody): Promise<{ jobId: string }> {
+  return request<{ jobId: string }>(taskPath(taskId, '/rankings'), writeInit('POST', body))
+}
+
+export function cancelRanking(taskId: string): Promise<{ canceled: boolean }> {
+  return request<{ canceled: boolean }>(taskPath(taskId, '/rankings/cancel'), writeInit('POST', {}))
+}
+
+export function fetchRanking(taskId: string, rankId: string, signal?: AbortSignal): Promise<RankingSnapshot> {
+  return request<RankingSnapshot>(taskPath(taskId, `/rankings/${encodeURIComponent(rankId)}`), { signal })
+}
+
+export function explainPaperReason(
+  taskId: string,
+  rankId: string,
+  paperId: string,
+  force = false,
+  signal?: AbortSignal,
+): Promise<ReasonCardResult> {
+  return request<ReasonCardResult>(
+    taskPath(taskId, `/rankings/${encodeURIComponent(rankId)}/reasons`),
+    { ...writeInit('POST', { paperId, force }), signal },
+  )
+}
+
+export function createRecommendationBatch(
+  taskId: string,
+  rankingId: string,
+  topN?: number,
+): Promise<RecommendationBatch> {
+  return request<RecommendationBatch>(
+    taskPath(taskId, `/rankings/${encodeURIComponent(rankingId)}/recommendations`),
+    writeInit('POST', topN === undefined ? {} : { topN }),
+  )
+}
+
+export function listRecommendations(
+  taskId: string,
+  signal?: AbortSignal,
+): Promise<{ batches: RecommendationBatch[]; metas: RecommendationMeta[] }> {
+  return request(taskPath(taskId, '/recommendations'), { signal })
+}
+
+export function fetchRecommendationBatch(
+  taskId: string,
+  batchId: string,
+  signal?: AbortSignal,
+): Promise<RecommendationBatch> {
+  return request(taskPath(taskId, `/recommendations/${encodeURIComponent(batchId)}`), { signal })
+}
+
+export function setRecommendationFeedback(
+  taskId: string,
+  batchId: string,
+  paperId: string,
+  verdict: FeedbackVerdict | null,
+): Promise<{ rev: number; batch: RecommendationBatch }> {
+  return request(
+    taskPath(taskId, `/recommendations/${encodeURIComponent(batchId)}/feedback`),
+    writeInit('POST', { paperId, verdict }),
+  )
+}
+
+export function regenerateRecommendation(
+  taskId: string,
+  batchId: string,
+  input: { count?: number; topN?: number } = {},
+): Promise<{ jobId: string }> {
+  return request(taskPath(taskId, `/recommendations/${encodeURIComponent(batchId)}/regenerate`), writeInit('POST', input))
+}
+
+export function groupFromRecommendation(
+  taskId: string,
+  batchId: string,
+  body: {
+    scope: 'topN' | 'page' | 'selected'
+    pageIndex?: number
+    pageSize?: number
+    paperIds?: string[]
+    groupName: string
+  },
+): Promise<{ groupId: string; updated: number }> {
+  return request(taskPath(taskId, `/recommendations/${encodeURIComponent(batchId)}/group`), writeInit('POST', body))
 }
 
 export function fetchHealth(signal?: AbortSignal): Promise<HealthInfo> {
@@ -346,6 +468,8 @@ function resultParams(query: ResultsQuery): URLSearchParams {
   if (query.newOnly === true) params.set('new', '1')
   if (query.supplementedOnly === true) params.set('supplementedOnly', '1')
   if (query.onlyRelevant === true) params.set('onlyRelevant', '1')
+  if (query.rankingId !== undefined && query.rankingId !== '') params.set('rankingId', query.rankingId)
+  if (query.recommendationBatchId !== undefined && query.recommendationBatchId !== '') params.set('recommendationBatchId', query.recommendationBatchId)
   return params
 }
 

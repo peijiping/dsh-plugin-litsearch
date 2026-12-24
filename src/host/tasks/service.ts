@@ -27,6 +27,43 @@ import { relevanceFromPlan } from '../../search/relevance.js'
 import { lookupPaper, matchesIdentifier, parseIdentifier } from '../../search/lookup.js'
 import { SearchError } from '../../search/errors.js'
 import type { ReportNotes, SubmissionMaterialRole } from '../../search/submission.js'
+import {
+  RANK_BATCH_SIZE,
+  RANK_DEFAULT_COUNT,
+  RANK_MAX_BATCHES,
+  RANK_MAX_COUNT,
+  RANK_MAX_QUESTION_CHARS,
+  RANK_MAX_SNAPSHOTS,
+  RANK_PROMPT_VERSION,
+  applyBatchOrder,
+  applyRankingSort,
+  buildBatchOrder,
+  buildRankOrder,
+  candidateFingerprint,
+  clampTopN,
+  materialOf,
+  normalizeQuestion,
+  orderHash,
+  rankOrderHash,
+  rankOrderIds,
+  reasonIsStale,
+  textFingerprint,
+  toRankingMeta,
+  toRecommendationMeta,
+  type FeedbackVerdict,
+  type RankItem,
+  type RankJob,
+  type RankScope,
+  type RankingCounts,
+  type RankingListResult,
+  type RankingSnapshot,
+  type ReasonCard,
+  type ReasonCardResult,
+  type RecommendationBatch,
+} from '../../search/ranking.js'
+import type { RankService } from '../rank/service.js'
+import { toPaperFilter } from './download.js'
+import { pruneRoundBindings } from './ranking-store.js'
 import { cooldownUntil, sourceHealthList } from '../../search/health.js'
 import { PROVIDER_INFOS } from '../../search/providers/index.js'
 import { searchSources } from '../../search/aggregate.js'
@@ -121,6 +158,7 @@ import { TaskStore } from './store.js'
 import { listSubmissionRounds } from './submission-capture.js'
 import { SubmissionStore } from './submission-store.js'
 import { Submissions } from './submissions.js'
+import { coverageCapabilityFor } from './coverage.js'
 import { reportRecord } from './task-migration.js'
 import { cloneRound, roundsOf, toDetail, toSummary } from './summary.js'
 
@@ -255,6 +293,33 @@ export interface ResultsFilter extends PaperFilter {
   offset?: number
   limit?: number
   sort?: SortMode
+  /** B01：按排序快照重排当前筛选结果。 */
+  rankingId?: string
+  /** B04：只看该推荐批次并按批次顺序展示。 */
+  recommendationBatchId?: string
+}
+
+export interface TaskServiceDeps {
+  /** B01/B02 模型服务；不注入时排序 / 理由接口报模型不可用。 */
+  rankService?: RankService
+}
+
+export interface RankingStartInput {
+  question: string
+  scope: RankScope
+  count?: number
+  /** 据上一批反馈重新推荐时的约束。 */
+  basis?: { fromBatchId: string; aligned: string[]; offTopic: string[] }
+  /** 评估完成时自动生成推荐批次（重新推荐用）。 */
+  batch?: { topN: number; fromBatchId?: string }
+}
+
+export interface RecommendationGroupInput {
+  scope: 'topN' | 'page' | 'selected'
+  pageIndex?: number
+  pageSize?: number
+  paperIds?: string[]
+  groupName: string
 }
 
 export interface TaskListFilter {
@@ -281,6 +346,9 @@ export class TaskService {
   private readonly switchingRounds = new Set<string>()
   private readonly zoteroWrite = new ZoteroWriteAccess(storageRoot())
   private readonly zoteroSyncQueue = new Map<string, Promise<unknown>>()
+  private readonly rankService: RankService | undefined
+  /** B01：每个任务当前 / 最近一次评估任务（内存，不落盘）。 */
+  private readonly rankJobs = new Map<string, { job: RankJob; controller: AbortController; roundId: string }>()
 
   zoteroAuthorization(authorize = false) {
     const settings = getSettings()
@@ -314,7 +382,8 @@ export class TaskService {
 
   private currentTaskAt = 0
 
-  constructor() {
+  constructor(deps: TaskServiceDeps = {}) {
+    this.rankService = deps.rankService
     this.ready = this.restore()
   }
 
@@ -472,6 +541,8 @@ export class TaskService {
     if (task === undefined) throw new SearchError('not_found', `任务不存在：${id}`)
     // 旧版本落盘的任务没有 rounds，所有读路径统一补成数组。
     if (!Array.isArray(task.rounds)) task.rounds = []
+    if (!Array.isArray(task.rankings)) task.rankings = []
+    if (!Array.isArray(task.recommendations)) task.recommendations = []
     return task
   }
 
@@ -495,6 +566,7 @@ export class TaskService {
     const task = await this.get(id)
     if (this.isRunning(id)) throw new SearchError('conflict', '任务正在执行操作，请稍后调整轮次')
     if (mode === 'switch' && activeRoundOf(task)?.id === roundId) return
+    this.abortRankingJob(id)
     const index = task.rounds.findIndex((round) => round.id === roundId)
     const round = task.rounds[index]
     if (!round) throw new SearchError('not_found', '轮次不存在')
@@ -699,10 +771,16 @@ export class TaskService {
    * 面板上报当前视图。会话 id 以请求头为准覆盖 body，防止伪造别的会话的视图；
    * 时间也由 Host 重置，避免客户端时钟偏差影响过期判断。
    */
-  saveViewSnapshot(sessionId: string, snapshot: ViewSnapshot): boolean {
+  async saveViewSnapshot(sessionId: string, snapshot: ViewSnapshot): Promise<boolean> {
     if (sessionId === '' || snapshot.taskId === '') return false
     const localId = this.sessionTasks.get(sessionId)
     if (localId !== undefined && localId !== snapshot.taskId) return false
+    const orderCheck = await this.checkViewOrder(snapshot)
+    if (!orderCheck.ok) return false
+    if (snapshot.roundId !== undefined) {
+      const task = await this.tryGet(snapshot.taskId)
+      if (task !== undefined && (activeRoundOf(task)?.id ?? '') !== snapshot.roundId) return false
+    }
     this.views.set(sessionId, { ...snapshot, sessionId, at: Date.now() })
     if (this.views.size <= MAX_VIEWS) return true
     let oldestKey: string | undefined
@@ -1180,9 +1258,27 @@ export class TaskService {
     const task = await this.get(id)
     const limit = clampInt(filter.limit ?? task.conditions.pageSize, 1, MAX_PAGE_LIMIT)
     const offset = clampInt(filter.offset ?? 0, 0, Number.MAX_SAFE_INTEGER)
-    const papers = filterPapers(task, await this.withBaseFilter(task, filter))
-
-    sortPapers(papers, filter.sort ?? task.conditions.sort)
+    const filtered = filterPapers(task, await this.withBaseFilter(task, filter))
+    let papers: Paper[]
+    let order: ResultsPage['order']
+    if (filter.recommendationBatchId !== undefined) {
+      const batch = (task.recommendations ?? []).find((item) => item.id === filter.recommendationBatchId)
+      if (batch === undefined) throw new SearchError('not_found', '推荐批次不存在或已被清理')
+      papers = applyBatchOrder(filtered, batch)
+      order = {
+        batchId: batch.id,
+        rankingId: batch.rankingSnapshotId,
+        orderHash: orderHash(batch.roundId, batch.orderedPaperIds),
+      }
+    } else if (filter.rankingId !== undefined) {
+      const snapshot = (task.rankings ?? []).find((item) => item.id === filter.rankingId)
+      if (snapshot === undefined) throw new SearchError('not_found', '排序快照不存在或已被清理')
+      papers = applyRankingSort(filtered, snapshot)
+      order = { rankingId: snapshot.id, orderHash: rankOrderHash(snapshot.roundId, snapshot) }
+    } else {
+      sortPapers(filtered, filter.sort ?? task.conditions.sort)
+      papers = filtered
+    }
 
     return {
       taskId: task.id,
@@ -1190,6 +1286,7 @@ export class TaskService {
       total: papers.length,
       offset,
       limit,
+      ...(order === undefined ? {} : { order }),
       // 旧任务的结果未落盘相关性；返回时按当前方案词表现算补齐，不影响存储。
       papers: papers.slice(offset, offset + limit).map((paper) => {
         const relevance = relevanceFromPlan(paper, task.plan)
@@ -1298,7 +1395,543 @@ export class TaskService {
     const task = await this.get(id)
     const round = roundId ? task.rounds.find((r) => r.id === roundId) : activeRoundOf(task)
     if (roundId && !round) throw new SearchError('not_found', '轮次不存在')
-    return renderSearchReport(task, round)
+    return renderSearchReport(task, round, this.coverageCapability(task))
+  }
+
+  /** C01：来源覆盖能力摘要；带任务 / 采集方式时附限制判断。 */
+  coverageCapability(task?: SearchTask, fact?: import('../../search/coverage.js').CoverageTaskFact) {
+    return coverageCapabilityFor(task, fact)
+  }
+
+  // ---- B01：语义排序快照 ----------------------------------------------------
+
+  async listRankings(id: string): Promise<RankingListResult> {
+    const task = await this.get(id)
+    const current = this.rankJobs.get(id)?.job
+    return {
+      jobs: current === undefined ? [] : [{ ...current }],
+      rankings: (task.rankings ?? []).map(toRankingMeta),
+    }
+  }
+
+  async cancelRanking(id: string): Promise<{ canceled: boolean }> {
+    const entry = this.rankJobs.get(id)
+    if (entry === undefined || entry.job.status !== 'running') return { canceled: false }
+    entry.job.status = 'canceled'
+    entry.controller.abort()
+    return { canceled: true }
+  }
+
+  private abortRankingJob(id: string): void {
+    const entry = this.rankJobs.get(id)
+    if (entry === undefined || entry.job.status !== 'running') return
+    entry.job.status = 'canceled'
+    entry.controller.abort()
+  }
+
+  /** 按 scope 取候选（保持任务结果的 RRF 原序）。 */
+  private resolveRankCandidates(task: SearchTask, scope: RankScope): Paper[] {
+    if (scope.kind === 'task') return [...task.result.papers]
+    if (scope.kind === 'filter') return filterPapers(task, toPaperFilter(scope.filter ?? {}))
+    if (scope.kind === 'selected') {
+      const wanted = new Set((scope.paperIds ?? []).filter((item): item is string => typeof item === 'string'))
+      return task.result.papers.filter((paper) => wanted.has(paper.paperId))
+    }
+    throw new SearchError('bad_request', '排序范围无效')
+  }
+
+  async startRanking(id: string, input: RankingStartInput): Promise<{ jobId: string }> {
+    const task = await this.get(id)
+    if (this.isRunning(id)) throw new SearchError('conflict', '本轮检索尚未结束')
+    const existing = this.rankJobs.get(id)
+    if (existing?.job.status === 'running') throw new SearchError('conflict', '已有评估在进行')
+    const question = normalizeQuestion(typeof input.question === 'string' ? input.question : '')
+    if (question === '') throw new SearchError('bad_request', '请填写研究目标')
+    if (Array.from(question).length > RANK_MAX_QUESTION_CHARS) {
+      throw new SearchError('bad_request', `研究目标过长（上限 ${RANK_MAX_QUESTION_CHARS} 字）`)
+    }
+    if (input.count !== undefined && (!Number.isInteger(input.count) || input.count < 1 || input.count > RANK_MAX_COUNT)) {
+      throw new SearchError('bad_request', `评估篇数必须是 1..${RANK_MAX_COUNT} 的整数`)
+    }
+    if (input.scope === null || typeof input.scope !== 'object' || !['task', 'filter', 'selected'].includes(input.scope.kind)) {
+      throw new SearchError('bad_request', '排序范围无效')
+    }
+    const candidates = this.resolveRankCandidates(task, input.scope)
+    if (candidates.length === 0) throw new SearchError('bad_request', '当前范围没有可评估的论文')
+    const requestedCount = Math.min(input.count ?? RANK_DEFAULT_COUNT, candidates.length, RANK_MAX_COUNT)
+    const evaluatedCandidates = candidates.slice(0, requestedCount)
+    const papersById = new Map(evaluatedCandidates.map((paper) => [paper.paperId, paper]))
+    const items: RankItem[] = evaluatedCandidates.map((paper, index) => {
+      const sufficient = paper.abstract.trim() !== ''
+      return {
+        paperId: paper.paperId,
+        state: sufficient ? 'evaluated' : 'insufficient',
+        score: null,
+        originalIndex: index,
+        textFingerprint: textFingerprint(`${paper.title}\n${paper.abstract}`),
+      }
+    })
+    const evaluables = evaluatedCandidates.filter((paper) => paper.abstract.trim() !== '')
+    const batches: Paper[][] = []
+    for (let index = 0; index < evaluables.length; index += RANK_BATCH_SIZE) {
+      batches.push(evaluables.slice(index, index + RANK_BATCH_SIZE))
+    }
+    const insufficientCount = items.filter((item) => item.state === 'insufficient').length
+    const roundId = activeRoundOf(task)?.id ?? ''
+    const jobId = `rj_${Date.now()}_${randomUUID().slice(0, 6)}`
+    const controller = new AbortController()
+    const job: RankJob = {
+      jobId,
+      status: 'running',
+      totalBatches: batches.length,
+      doneBatches: 0,
+      evaluated: insufficientCount,
+      insufficient: insufficientCount,
+      failed: 0,
+      startedAt: new Date().toISOString(),
+    }
+    const entry = { job, controller, roundId }
+    this.rankJobs.set(id, entry)
+    const candidatesHash = candidateFingerprint(candidates.map((paper) => paper.paperId))
+    void this.runRankingJob(task.id, entry, input, {
+      question,
+      scope: input.scope,
+      requestedCount,
+      roundId,
+      candidatesHash,
+      items,
+      batches,
+      papersById,
+      scopeSize: candidates.length,
+    }).catch((error: unknown) => {
+      console.warn('[dsh-plugin-litsearch] 评估任务异常：', error)
+      if (entry.job.status === 'running') {
+        entry.job.status = 'failed'
+        entry.job.error = error instanceof Error ? error.message : String(error)
+      }
+    })
+    return { jobId }
+  }
+
+  private async runRankingJob(
+    taskId: string,
+    entry: { job: RankJob; controller: AbortController; roundId: string },
+    input: RankingStartInput,
+    plan: {
+      question: string
+      scope: RankScope
+      requestedCount: number
+      roundId: string
+      candidatesHash: string
+      items: RankItem[]
+      batches: Paper[][]
+      papersById: Map<string, Paper>
+      scopeSize: number
+    },
+  ): Promise<void> {
+    const { job, controller, roundId } = entry
+    const items = plan.items.map((item) => ({ ...item }))
+    const byPaperId = new Map(items.map((item) => [item.paperId, item]))
+    let model: { provider: string; model: string } | undefined
+    let lastError: string | undefined
+    for (const batch of plan.batches) {
+      if (controller.signal.aborted || job.status === 'canceled') return
+      const task = await this.tryGet(taskId)
+      if (task === undefined || (activeRoundOf(task)?.id ?? '') !== roundId) {
+        job.status = 'canceled'
+        controller.abort()
+        return
+      }
+      if (this.rankService === undefined) {
+        lastError = '模型不可用：宿主没有可用的模型服务'
+        for (const paper of batch) {
+          const item = byPaperId.get(paper.paperId)
+          if (item !== undefined) { item.state = 'failed'; item.score = null }
+        }
+        job.failed += batch.length
+        job.evaluated += batch.length
+        job.doneBatches += 1
+        continue
+      }
+      try {
+        const result = await this.rankService.evaluateBatch(
+          plan.question,
+          batch.map((paper) => ({ paperId: paper.paperId, title: paper.title, abstract: paper.abstract })),
+          {
+            signal: controller.signal,
+            ...(input.basis === undefined ? {} : { context: buildBasisContext(input.basis, plan.papersById) }),
+          },
+        )
+        if (controller.signal.aborted || (job.status as string) === 'canceled') return
+        model = result.model
+        for (const paper of batch) {
+          const item = byPaperId.get(paper.paperId)
+          if (item === undefined) continue
+          const scored = result.items.find((row) => row.paperId === paper.paperId)
+          if (scored === undefined) {
+            item.state = 'failed'
+            item.score = null
+          } else {
+            item.state = 'evaluated'
+            item.score = scored.score
+            if (scored.verdict !== undefined) item.verdict = scored.verdict
+            else delete item.verdict
+          }
+        }
+      } catch (error) {
+        if (controller.signal.aborted || (job.status as string) === 'canceled' || (error instanceof Error && error.name === 'AbortError')) return
+        lastError = error instanceof Error ? error.message : String(error)
+        for (const paper of batch) {
+          const item = byPaperId.get(paper.paperId)
+          if (item !== undefined) {
+            item.state = 'failed'
+            item.score = null
+          }
+        }
+      }
+      const failedInBatch = batch.filter((paper) => byPaperId.get(paper.paperId)?.state === 'failed').length
+      job.failed += failedInBatch
+      job.evaluated += batch.length
+      job.doneBatches += 1
+    }
+    if (controller.signal.aborted || job.status === 'canceled') return
+    const task = await this.tryGet(taskId)
+    if (task === undefined || (activeRoundOf(task)?.id ?? '') !== roundId) {
+      job.status = 'canceled'
+      return
+    }
+    const sortedItems = buildRankOrder({ items })
+    const sufficient = sortedItems.filter((item) => item.state === 'evaluated').length
+    const failed = sortedItems.filter((item) => item.state === 'failed').length
+    const insufficient = sortedItems.filter((item) => item.state === 'insufficient').length
+    const counts: RankingCounts = {
+      scope: plan.scopeSize,
+      evaluated: items.length,
+      sufficient,
+      insufficient,
+      failed,
+      unevaluated: Math.max(0, task.result.papers.length - items.length),
+    }
+    const createdAt = new Date().toISOString()
+    const snapshotId = `rk_${Date.now()}_${randomUUID().slice(0, 6)}`
+    const snapshot: RankingSnapshot = {
+      id: snapshotId,
+      taskId,
+      roundId,
+      createdAt,
+      question: plan.question,
+      scope: plan.scope,
+      requestedCount: plan.requestedCount,
+      candidatesHash: plan.candidatesHash,
+      model: model ?? { provider: '', model: '' },
+      promptVersion: RANK_PROMPT_VERSION,
+      counts,
+      items: sortedItems,
+    }
+    let newBatch: RecommendationBatch | undefined
+    if (input.batch !== undefined) {
+      const topN = clampTopN(input.batch.topN, sortedItems.length)
+      newBatch = {
+        id: `rb_${Date.now()}_${randomUUID().slice(0, 6)}`,
+        taskId,
+        roundId,
+        rankingSnapshotId: snapshotId,
+        createdAt,
+        topN,
+        orderedPaperIds: buildBatchOrder(snapshot, topN),
+        feedback: {},
+        ...(input.basis === undefined ? {} : { basis: input.basis }),
+        ...(model === undefined ? {} : { model }),
+      }
+    }
+    try {
+      await this.store.checkpoint(task, (draft) => {
+        if ((activeRoundOf(draft)?.id ?? '') !== roundId) return false
+        draft.rankings = [...(draft.rankings ?? []), snapshot].slice(-RANK_MAX_SNAPSHOTS)
+        if (newBatch !== undefined) {
+          draft.recommendations = [...(draft.recommendations ?? []), newBatch].slice(-RANK_MAX_BATCHES)
+        }
+      })
+    } catch (error) {
+      job.status = 'failed'
+      job.error = error instanceof Error ? error.message : String(error)
+      return
+    }
+    if (this.rankJobs.get(taskId) !== entry) return
+    job.status = 'done'
+    job.rankingId = snapshotId
+    if (newBatch !== undefined) job.batchId = newBatch.id
+    job.evaluated = counts.evaluated
+    job.insufficient = counts.insufficient
+    job.failed = counts.failed
+    if (lastError !== undefined && sufficient === 0 && failed > 0) job.error = lastError
+    this.events.publish(toSummary(task))
+  }
+
+  async getRanking(id: string, rankId: string): Promise<RankingSnapshot> {
+    const task = await this.get(id)
+    const snapshot = (task.rankings ?? []).find((item) => item.id === rankId)
+    if (snapshot === undefined) throw new SearchError('not_found', '排序快照不存在或已被清理')
+    const clone = structuredClone(snapshot)
+    const byId = new Map(task.result.papers.map((paper) => [paper.paperId, paper]))
+    if (clone.reasonCards !== undefined) {
+      for (const [paperId, card] of Object.entries(clone.reasonCards)) {
+        const paper = byId.get(paperId)
+        card.stale = paper === undefined ? true : reasonIsStale(card, materialOf(paper))
+      }
+    }
+    return clone
+  }
+
+  async explainPaper(
+    id: string,
+    rankId: string,
+    paperId: string,
+    opts: { force?: boolean; signal?: AbortSignal } = {},
+  ): Promise<ReasonCardResult> {
+    const task = await this.get(id)
+    const snapshot = (task.rankings ?? []).find((item) => item.id === rankId)
+    if (snapshot === undefined) throw new SearchError('not_found', '排序快照不存在或已被清理')
+    if (!snapshot.items.some((item) => item.paperId === paperId)) {
+      throw new SearchError('not_found', '该论文不在排序快照中')
+    }
+    const paper = task.result.papers.find((item) => item.paperId === paperId)
+    if (paper === undefined) throw new SearchError('not_found', '任务里没有这篇文献')
+    const material = materialOf(paper)
+    const existing = snapshot.reasonCards?.[paperId]
+    if (existing !== undefined && opts.force !== true && !reasonIsStale(existing, material)) {
+      return { ...structuredClone(existing), stale: false }
+    }
+    if (this.rankService === undefined) {
+      throw new SearchError('upstream_error', '模型不可用：宿主没有可用的模型服务')
+    }
+    const basis = paper.abstract.trim() === '' ? 'title' : 'abstract'
+    const outcome = await this.rankService.explainPaper(
+      snapshot.question,
+      { paperId, title: paper.title, abstract: paper.abstract },
+      { ...(opts.signal === undefined ? {} : { signal: opts.signal }), basis },
+    )
+    const card: ReasonCard = {
+      rankingId: rankId,
+      paperId,
+      createdAt: new Date().toISOString(),
+      model: outcome.model,
+      material,
+      basis: outcome.basis,
+      entries: outcome.entries,
+    }
+    await this.store.checkpoint(task, (draft) => {
+      const target = (draft.rankings ?? []).find((item) => item.id === rankId)
+      if (target === undefined) throw new SearchError('not_found', '排序快照不存在或已被清理')
+      target.reasonCards = { ...(target.reasonCards ?? {}), [paperId]: card }
+    })
+    this.events.publish(toSummary(task))
+    return { ...card, stale: false }
+  }
+
+  // ---- B04：推荐批次、反馈与分组 ----------------------------------------------
+
+  async createBatch(id: string, input: { rankingId: string; topN?: number }): Promise<RecommendationBatch> {
+    const task = await this.get(id)
+    const snapshot = (task.rankings ?? []).find((item) => item.id === input.rankingId)
+    if (snapshot === undefined) throw new SearchError('not_found', '排序快照不存在或已被清理')
+    const currentRound = activeRoundOf(task)?.id ?? ''
+    if (snapshot.roundId !== currentRound) {
+      throw new SearchError('conflict', '排序快照属于旧轮次，请在当前轮次重新评估')
+    }
+    const count = snapshot.items.length
+    if (count === 0) throw new SearchError('bad_request', '排序快照没有可推荐的论文')
+    const topN = clampTopN(input.topN, count)
+    const batch: RecommendationBatch = {
+      id: `rb_${Date.now()}_${randomUUID().slice(0, 6)}`,
+      taskId: id,
+      roundId: snapshot.roundId,
+      rankingSnapshotId: snapshot.id,
+      createdAt: new Date().toISOString(),
+      topN,
+      orderedPaperIds: buildBatchOrder(snapshot, topN),
+      feedback: {},
+      model: snapshot.model,
+    }
+    await this.store.checkpoint(task, (draft) => {
+      draft.recommendations = [...(draft.recommendations ?? []), batch].slice(-RANK_MAX_BATCHES)
+    })
+    this.events.publish(toSummary(task))
+    return batch
+  }
+
+  async listRecommendations(id: string): Promise<{ batches: RecommendationBatch[]; metas: ReturnType<typeof toRecommendationMeta>[] }> {
+    const task = await this.get(id)
+    const batches = (task.recommendations ?? []).map((batch) => structuredClone(batch))
+    return { batches, metas: (task.recommendations ?? []).map(toRecommendationMeta) }
+  }
+
+  async getBatch(id: string, batchId: string): Promise<RecommendationBatch> {
+    const task = await this.get(id)
+    const batch = (task.recommendations ?? []).find((item) => item.id === batchId)
+    if (batch === undefined) throw new SearchError('not_found', '推荐批次不存在或已被清理')
+    return structuredClone(batch)
+  }
+
+  async setFeedback(
+    id: string,
+    batchId: string,
+    paperId: string,
+    verdict: FeedbackVerdict | null,
+  ): Promise<{ rev: number; batch: RecommendationBatch }> {
+    const task = await this.get(id)
+    const exists = (task.recommendations ?? []).find((item) => item.id === batchId)
+    if (exists === undefined) throw new SearchError('not_found', '推荐批次不存在或已被清理')
+    if (!exists.orderedPaperIds.includes(paperId)) {
+      throw new SearchError('bad_request', '该论文不在当前推荐批次中')
+    }
+    if (verdict !== null && verdict !== 'aligned' && verdict !== 'offTopic') {
+      throw new SearchError('bad_request', '反馈只能是 aligned / offTopic / null')
+    }
+    await this.store.checkpoint(task, (draft) => {
+      const batch = (draft.recommendations ?? []).find((item) => item.id === batchId)
+      if (batch === undefined) throw new SearchError('not_found', '推荐批次不存在或已被清理')
+      const feedback = { ...batch.feedback }
+      if (verdict === null) delete feedback[paperId]
+      else feedback[paperId] = { paperId, verdict, at: new Date().toISOString() }
+      batch.feedback = feedback
+    })
+    this.events.publish(toSummary(task))
+    const updated = (task.recommendations ?? []).find((item) => item.id === batchId)
+    if (updated === undefined) throw new SearchError('not_found', '推荐批次不存在或已被清理')
+    return { rev: task.rev, batch: structuredClone(updated) }
+  }
+
+  async regenerateBatch(
+    id: string,
+    batchId: string,
+    input: { count?: number; topN?: number } = {},
+  ): Promise<{ jobId: string }> {
+    const task = await this.get(id)
+    const batch = (task.recommendations ?? []).find((item) => item.id === batchId)
+    if (batch === undefined) throw new SearchError('not_found', '推荐批次不存在或已被清理')
+    const snapshot = (task.rankings ?? []).find((item) => item.id === batch.rankingSnapshotId)
+    if (snapshot === undefined) throw new SearchError('not_found', '排序快照不存在或已被清理')
+    const aligned: string[] = []
+    const offTopic: string[] = []
+    for (const entry of Object.values(batch.feedback)) {
+      if (entry.verdict === 'aligned') aligned.push(entry.paperId)
+      else if (entry.verdict === 'offTopic') offTopic.push(entry.paperId)
+    }
+    return this.startRanking(id, {
+      question: snapshot.question,
+      scope: snapshot.scope,
+      count: input.count ?? snapshot.requestedCount,
+      basis: { fromBatchId: batch.id, aligned, offTopic },
+      batch: { topN: input.topN ?? batch.topN, fromBatchId: batch.id },
+    })
+  }
+
+  async groupFromBatch(
+    id: string,
+    batchId: string,
+    input: RecommendationGroupInput,
+  ): Promise<{ groupId: string; updated: number }> {
+    const task = await this.get(id)
+    const batch = (task.recommendations ?? []).find((item) => item.id === batchId)
+    if (batch === undefined) throw new SearchError('not_found', '推荐批次不存在或已被清理')
+    const name = (input.groupName ?? '').trim().slice(0, 60)
+    if (name === '') throw new SearchError('bad_request', '请填写分组名称')
+    let paperIds: string[]
+    if (input.scope === 'topN') {
+      paperIds = batch.orderedPaperIds.slice(0, batch.topN)
+    } else if (input.scope === 'page') {
+      const pageSize = clampInt(input.pageSize ?? 20, 1, 200)
+      const pageIndex = clampInt(input.pageIndex ?? 0, 0, Number.MAX_SAFE_INTEGER)
+      paperIds = batch.orderedPaperIds.slice(pageIndex * pageSize, pageIndex * pageSize + pageSize)
+    } else if (input.scope === 'selected') {
+      const wanted = new Set((input.paperIds ?? []).filter((item): item is string => typeof item === 'string'))
+      const known = new Set(batch.orderedPaperIds)
+      const invalid = [...wanted].filter((item) => !known.has(item))
+      if (invalid.length > 0) throw new SearchError('conflict', '所选文献不在当前推荐批次中，请刷新后重试')
+      paperIds = batch.orderedPaperIds.filter((item) => wanted.has(item))
+    } else {
+      throw new SearchError('bad_request', '分组范围无效')
+    }
+    if (paperIds.length === 0) throw new SearchError('bad_request', '没有可加入分组的文献')
+    const existing = task.groups.find((group) => group.name.trim() === name)
+    const groupId = existing?.id ?? `g_${Date.now().toString(36)}_${randomUUID().slice(0, 4)}`
+    let updated = 0
+    await this.store.checkpoint(task, (draft) => {
+      if (existing === undefined && !draft.groups.some((group) => group.id === groupId)) {
+        draft.groups.push({ id: groupId, name, order: draft.groups.length })
+      }
+      let states = draft.states
+      for (let index = 0; index < paperIds.length; index += 50) {
+        const chunk = paperIds.slice(index, index + 50)
+        const outcome = applyAnnotations(
+          { ...draft, states },
+          chunk.map((paperId) => ({ paperId, groupId })),
+        )
+        states = outcome.states
+        updated += outcome.updated
+      }
+      draft.states = states
+    })
+    this.events.publish(toSummary(task))
+    return { groupId, updated }
+  }
+
+  /** 视图快照的排序 / 批次一致性校验；返回是否仍有效与失败原因。 */
+  async checkViewOrder(snapshot: ViewSnapshot): Promise<{ ok: true } | { ok: false; reason: string }> {
+    const task = await this.tryGet(snapshot.taskId)
+    if (task === undefined) return { ok: false, reason: '任务不存在' }
+    const currentRound = activeRoundOf(task)?.id ?? ''
+    if (snapshot.recommendationBatchId !== undefined) {
+      const batch = (task.recommendations ?? []).find((item) => item.id === snapshot.recommendationBatchId)
+      if (batch === undefined) return { ok: false, reason: '推荐批次不存在或已被清理' }
+      if (snapshot.roundId !== undefined && snapshot.roundId !== batch.roundId) return { ok: false, reason: '推荐批次属于其他轮次' }
+      if (batch.roundId !== currentRound) return { ok: false, reason: '推荐批次属于旧轮次' }
+      const expected = orderHash(batch.roundId, batch.orderedPaperIds)
+      if (snapshot.orderHash !== undefined && snapshot.orderHash !== expected) {
+        return { ok: false, reason: '推荐批次顺序已变化' }
+      }
+      if (snapshot.orderHash === undefined && snapshot.pagePaperIds.length > 0) {
+        return { ok: false, reason: '缺少视图顺序指纹' }
+      }
+    }
+    if (snapshot.rankingSnapshotId !== undefined) {
+      const ranking = (task.rankings ?? []).find((item) => item.id === snapshot.rankingSnapshotId)
+      if (ranking === undefined) return { ok: false, reason: '排序快照不存在或已被清理' }
+      if (ranking.roundId !== currentRound) return { ok: false, reason: '排序快照属于旧轮次' }
+      const expected = rankOrderHash(ranking.roundId, ranking)
+      if (snapshot.orderHash !== undefined && snapshot.orderHash !== expected) {
+        return { ok: false, reason: '排序顺序已变化' }
+      }
+    }
+    return { ok: true }
+  }
+
+  /** 读取视图快照并校验排序 / 批次一致性；失效时返回 undefined 并清理。 */
+  async resolveViewSnapshot(
+    sessionId: string | undefined,
+    taskId: string,
+  ): Promise<{ snapshot?: ViewSnapshot; problem?: 'missing' | 'stale' }> {
+    const snapshot = await this.getViewSnapshot(sessionId, taskId)
+    if (snapshot === undefined) return { problem: 'missing' }
+    const check = await this.checkViewOrder(snapshot)
+    if (check.ok) return { snapshot }
+    if (sessionId !== undefined) this.views.delete(sessionId)
+    return { problem: 'stale' }
+  }
+
+  /** 按视图快照的排序 / 批次重排论文，供结果端点与下载范围共用。 */
+  applyViewOrder(task: SearchTask, papers: readonly Paper[], snapshot: ViewSnapshot | undefined): Paper[] {
+    if (snapshot === undefined) return [...papers]
+    if (snapshot.recommendationBatchId !== undefined) {
+      const batch = (task.recommendations ?? []).find((item) => item.id === snapshot.recommendationBatchId)
+      if (batch !== undefined) return applyBatchOrder(papers, batch)
+    }
+    if (snapshot.rankingSnapshotId !== undefined) {
+      const ranking = (task.rankings ?? []).find((item) => item.id === snapshot.rankingSnapshotId)
+      if (ranking !== undefined) return applyRankingSort(papers, ranking)
+    }
+    return [...papers]
   }
 
   async exportRoundReport(id: string, roundId: string): Promise<string> {
@@ -2180,6 +2813,12 @@ export class TaskService {
 
   dispose(): void {
     this.runner.cancelAll()
+    for (const entry of this.rankJobs.values()) {
+      if (entry.job.status === 'running') {
+        entry.job.status = 'canceled'
+        entry.controller.abort()
+      }
+    }
     void this.store.flush()
   }
 
@@ -2193,6 +2832,7 @@ export class TaskService {
     if (this.isRunning(task.id)) {
       throw new SearchError('conflict', '任务正在运行')
     }
+    if (mode === 'new' || mode === 'current') this.abortRankingJob(task.id)
     const nextWorkspace = normalizeWorkspace(workspace)
     if (nextWorkspace !== undefined && nextWorkspace !== task.workspace) {
       task.workspace = nextWorkspace
@@ -2295,6 +2935,24 @@ export class TaskService {
     }
     return condition
   }
+}
+
+function buildBasisContext(
+  basis: { fromBatchId: string; aligned: string[]; offTopic: string[] },
+  papersById: ReadonlyMap<string, Paper>,
+): string[] {
+  const label = (paperId: string): string => {
+    const paper = papersById.get(paperId)
+    return paper === undefined ? paperId : `${paperId}（${paper.title.slice(0, 120)}）`
+  }
+  const lines: string[] = ['参考用户对上一批推荐的反馈，重排相关度，但不得排除用户未标记的论文：']
+  if (basis.aligned.length > 0) {
+    lines.push(`- 用户标记为「符合方向」：${basis.aligned.slice(0, 20).map(label).join('；')}`)
+  }
+  if (basis.offTopic.length > 0) {
+    lines.push(`- 用户标记为「偏题」：${basis.offTopic.slice(0, 20).map(label).join('；')}`)
+  }
+  return lines
 }
 
 function mergeConditions(

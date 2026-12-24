@@ -134,6 +134,37 @@ export function SearchCoverage({ detail, active, t, open, onOpenChange, onEditCo
               {r.warnings.length > 0 && <span style={{ color: 'var(--ls-warn)' }}>{r.warnings.map((w) => w === 'reportedTotalChanged' ? t('coverage.totalChanged') : w).join(' · ')}</span>}
             </div>)}
           </details>}
+          {!!c?.advice?.length && <details open>
+            <summary>{t('coverage.advice')}</summary>
+            {c.advice.map((advice, index) => (
+              <div className="ls-coverage-advice" key={`${advice.action}:${index}`}>
+                <span className="ls-rank-badge">{t(`coverage.action.${advice.action}`)}</span>
+                <strong>{advice.label}</strong>
+                <span>{advice.detail}</span>
+              </div>
+            ))}
+          </details>}
+          {c?.capability !== undefined && <details>
+            <summary>{t('coverage.capability')}</summary>
+            {c.capability.sources.map((source) => (
+              <div className="ls-search-source" key={source.id}>
+                <strong>{t(`source.${source.id}`)}</strong>
+                <span>
+                  {source.available ? t('plan.coverage.available') : `${t('plan.coverage.unavailable')}${source.availableNote ? `（${source.availableNote}）` : ''}`}
+                  {' · '}{source.pageableNow ? t('plan.coverage.pageable') : t('plan.coverage.firstPageOnly')}
+                  {' · '}{source.limitOrigin === null
+                    ? t('coverage.origin.none')
+                    : source.limitOrigin === 'runtime' && source.limitNote !== undefined
+                      ? source.limitNote
+                      : source.limitOrigin === 'config' && source.limitNote !== undefined
+                        ? `${t('coverage.origin.config')} · ${source.limitNote}`
+                        : t(`coverage.origin.${source.limitOrigin}`)}
+                </span>
+                {source.cooldownUntil !== undefined && <span style={{ color: 'var(--ls-warn)' }}>{tpl(t('coverage.cooldownUntil'), { time: new Date(source.cooldownUntil).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) })}</span>}
+                {source.warning !== undefined && <span style={{ color: 'var(--ls-warn)' }}>{source.warning}</span>}
+              </div>
+            ))}
+          </details>}
           {effectiveLimit != null && <p>{tpl(t('coverage.limit'), { n: effectiveLimit })}</p>}
           <details><summary>{t('coverage.statistics')}</summary>
             <p>{tpl(t('coverage.counts'), { observed: c?.observed ?? 0, filtered: c?.filtered ?? 0, invalid: c?.invalid ?? 0, kept: c?.kept ?? 0, merged: c?.merged ?? 0, after: c?.afterMergeFilter ?? 0, saved: c?.saved ?? 0 })}</p>

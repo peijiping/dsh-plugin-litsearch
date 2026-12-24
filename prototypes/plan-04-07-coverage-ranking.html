@@ -1,0 +1,1881 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>原型 · 04–07 新功能在现有界面中的位置</title>
+<style>
+:root{
+  --ls-canvas:#f5f6f9; --ls-surface:#ffffff; --ls-surface-2:#f8f9fc;
+  --ls-ink-1:#202535; --ls-ink-2:#606a7d; --ls-ink-3:#606a7d; --ls-placeholder:#687286;
+  --ls-line:#e2e5ee; --ls-line-strong:#c6ccdb;
+  --ls-accent:#5058d6; --ls-accent-hover:#4149bd; --ls-accent-on:#ffffff;
+  --ls-accent-2:#4149bd; --ls-accent-ink:#454dc4;
+  --ls-accent-soft:#eff0ff; --ls-accent-soft-2:#e3e5ff;
+  --ls-accent-line:#bfc3f5; --ls-accent-line-strong:#8a92e8;
+  --ls-success:#187450; --ls-success-soft:#eaf6ef;
+  --ls-warn:#935d13; --ls-warn-soft:#fff5df; --ls-warn-line:#e8cf9f;
+  --ls-error:#bb3b4a; --ls-error-soft:#fff0f2;
+  --ls-info:#0e7c86; --ls-info-soft:#e2f4f5;
+  --ls-shadow-1:0 1px 2px rgba(16,24,40,.04);
+  --ls-shadow-2:0 1px 2px rgba(16,24,40,.04),0 10px 24px -18px rgba(16,24,40,.22);
+  --ls-font:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  --ls-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --app-bg:#e9ecf2; --workspace-bg:#f3f5f9;
+  --overlay:rgba(17,24,39,.42);
+}
+[data-ds-dark-theme]{
+  --ls-canvas:#11141b; --ls-surface:#191d27; --ls-surface-2:#202532;
+  --ls-ink-1:#e9ecf5; --ls-ink-2:#a3adc3; --ls-ink-3:#a3adc3; --ls-placeholder:#a3adc3;
+  --ls-line:#313849; --ls-line-strong:#515d74;
+  --ls-accent:#858cff; --ls-accent-hover:#979dff; --ls-accent-on:#11152a;
+  --ls-accent-2:#979dff; --ls-accent-ink:#b0b5ff;
+  --ls-accent-soft:rgba(124,124,255,.16); --ls-accent-soft-2:rgba(124,124,255,.26);
+  --ls-accent-line:rgba(124,124,255,.38); --ls-accent-line-strong:rgba(124,124,255,.62);
+  --ls-success:#7bd6a6; --ls-success-soft:rgba(79,209,165,.14);
+  --ls-warn:#ebc37c; --ls-warn-soft:rgba(240,179,87,.14); --ls-warn-line:rgba(240,179,87,.35);
+  --ls-error:#ffa3ae; --ls-error-soft:rgba(242,119,122,.14);
+  --ls-info:#4fb3b8; --ls-info-soft:rgba(79,179,184,.14);
+  --ls-shadow-1:none; --ls-shadow-2:none;
+  --app-bg:#0b0d12; --workspace-bg:#11141b;
+  --overlay:rgba(0,0,0,.58);
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--app-bg);color:var(--ls-ink-1);font-family:var(--ls-font);font-size:13px;line-height:1.5;-webkit-font-smoothing:antialiased}
+button,input,textarea,select{font-family:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--ls-accent);outline-offset:2px}
+code{font-family:var(--ls-mono);font-size:11.5px;background:var(--ls-surface-2);border:1px solid var(--ls-line);border-radius:4px;padding:0 4px}
+
+/* ---------- 演示外壳（不是插件界面） ---------- */
+.demo-bar{position:sticky;top:0;z-index:80;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:7px 14px;background:var(--ls-surface);border-bottom:1px solid var(--ls-line)}
+.demo-brand{display:flex;align-items:center;gap:7px;font-weight:650;font-size:13px;white-space:nowrap}
+.demo-pill{font-size:10.5px;font-weight:600;color:var(--ls-accent-ink);background:var(--ls-accent-soft);border:1px solid var(--ls-accent-line);border-radius:999px;padding:0 7px}
+.demo-group{display:inline-flex;align-items:center;gap:5px}
+.demo-label{font-size:11px;color:var(--ls-ink-3)}
+.demo-seg{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--ls-line);border-radius:8px;background:var(--ls-surface-2)}
+.demo-seg button{border:1px solid transparent;background:transparent;color:var(--ls-ink-2);padding:3px 8px;border-radius:6px;font-size:11.5px;line-height:1.45;white-space:nowrap}
+.demo-seg button[aria-pressed="true"]{background:var(--ls-surface);border-color:var(--ls-accent-line);color:var(--ls-accent-ink);font-weight:600}
+.demo-note{margin-left:auto;color:var(--ls-ink-3);font-size:11px}
+.demo-theme{border:1px solid var(--ls-line-strong);background:var(--ls-surface);color:var(--ls-ink-2);border-radius:999px;padding:4px 10px;font-size:11.5px}
+.app-frame{display:grid;grid-template-columns:minmax(0,1fr) 470px;max-width:1360px;height:calc(100vh - 50px);min-height:640px;margin:0 auto;background:var(--workspace-bg);border-left:1px solid var(--ls-line);border-right:1px solid var(--ls-line);overflow:hidden}
+.guide-panel{overflow-y:auto;padding:22px 26px;display:flex;flex-direction:column;gap:12px;background:var(--workspace-bg)}
+.guide-inner{max-width:680px;display:flex;flex-direction:column;gap:11px}
+.guide-eyebrow{font-size:11px;font-weight:650;letter-spacing:.08em;text-transform:uppercase;color:var(--ls-accent-ink)}
+.guide-title{font-size:19px;font-weight:660;line-height:1.35;margin:2px 0 0}
+.guide-lead{margin:0;color:var(--ls-ink-2);font-size:12.5px;line-height:1.7}
+.guide-legend{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:11.5px;color:var(--ls-ink-2)}
+.legend-item{display:inline-flex;align-items:center;gap:5px}
+.legend-box{display:inline-block;width:22px;height:12px;border-radius:4px;border:1px solid var(--ls-line-strong);background:var(--ls-surface)}
+.legend-box.new{border:1px dashed var(--ls-accent-line-strong);background:color-mix(in srgb,var(--ls-accent-soft) 50%,var(--ls-surface))}
+.guide-card{background:var(--ls-surface);border:1px solid var(--ls-line);border-radius:10px;padding:11px 12px;display:grid;gap:6px;box-shadow:var(--ls-shadow-1)}
+.guide-card-head{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.guide-id{font-size:10.5px;font-weight:700;color:var(--ls-accent-ink);background:var(--ls-accent-soft);border:1px solid var(--ls-accent-line);border-radius:5px;padding:0 5px;line-height:1.7}
+.guide-card-head strong{font-size:13px;font-weight:650}
+.guide-where{font-size:12px;line-height:1.65;color:var(--ls-ink-2)}
+.guide-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+.guide-actions .ls-btn{min-height:28px;padding:3px 9px;font-size:12px}
+.guide-toggles{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:11.5px;color:var(--ls-ink-2);margin-top:2px}
+.guide-toggle{border:1px solid var(--ls-line-strong);background:var(--ls-surface);color:var(--ls-ink-2);border-radius:7px;padding:2px 8px;font-size:11.5px;line-height:1.55}
+.guide-toggle[aria-pressed="true"]{border-color:var(--ls-accent-line-strong);background:var(--ls-accent-soft);color:var(--ls-accent-ink);font-weight:600}
+.guide-foot{font-size:11.5px;color:var(--ls-ink-3);line-height:1.65;border-top:1px solid var(--ls-line);padding-top:9px}
+
+/* ---------- 侧栏容器 ---------- */
+.side-panel{background:var(--ls-canvas);border-left:1px solid var(--ls-line);display:flex;min-height:0;overflow:hidden}
+#plugin-root{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;background:var(--ls-canvas)}
+#plugin-root .task-scroll{flex:1 1 0;min-height:0;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;gap:10px;padding:0 12px 16px}
+
+/* ---------- 真实插件设计令牌 / 工具类（来自 src/client/theme.ts） ---------- */
+.ls-root{font-family:var(--ls-font);font-size:13px;line-height:1.5;color:var(--ls-ink-1);container-type:inline-size}
+.ls-root button{border:none;box-shadow:none;background:none;color:inherit;font:inherit;padding:0}
+.ls-root a{text-decoration:none}
+.ls-page-title{font-size:19px;font-weight:600;line-height:1.35;letter-spacing:-.01em;color:var(--ls-ink-1);overflow-wrap:anywhere}
+.ls-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:30px;box-sizing:border-box;border-radius:8px;font-size:12.5px;font-weight:500;line-height:1.4;padding:4px 8px;cursor:pointer;white-space:nowrap;transition:background .15s,border-color .15s,color .15s}
+.ls-btn:disabled{opacity:.5;cursor:default}
+.ls-btn-primary{background:var(--ls-accent)!important;border:1px solid var(--ls-accent)!important;color:var(--ls-accent-on)!important}
+.ls-btn-primary:hover:not(:disabled){background:var(--ls-accent-hover)!important;border-color:var(--ls-accent-hover)!important}
+.ls-btn-ghost{background:var(--ls-surface)!important;border:1px solid var(--ls-line-strong)!important;color:var(--ls-ink-2)!important}
+.ls-btn-ghost:hover:not(:disabled){border-color:var(--ls-line-strong)!important;background:var(--ls-surface-2)!important;color:var(--ls-ink-1)!important}
+.ls-btn-quiet{background:transparent!important;border:1px solid transparent!important;color:var(--ls-ink-2)!important}
+.ls-btn-quiet:hover:not(:disabled){background:var(--ls-surface-2)!important;border-color:var(--ls-line)!important;color:var(--ls-ink-1)!important}
+.ls-btn-text{background:transparent!important;border:none!important;color:var(--ls-accent-ink)!important;min-height:28px;padding:4px 0!important;font-size:12px!important}
+.ls-btn-text:hover:not(:disabled){text-decoration:underline;text-underline-offset:2px}
+.ls-btn-compact{min-height:30px;padding:4px 9px;font-size:12px}
+.ls-icon-btn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:6px;background:var(--ls-surface-2);color:var(--ls-ink-2)}
+.ls-count-pill{display:inline-flex;align-items:center;border-radius:6px;padding:1px 7px;font-size:12px;line-height:1.55;background:var(--ls-accent-soft);color:var(--ls-accent-ink);white-space:nowrap}
+.ls-count-pill[data-zero="true"]{background:var(--ls-surface-2);color:var(--ls-ink-3)}
+
+/* 任务头 / 方案摘要卡（对照 TaskPane） */
+.ls-task-head{padding:10px 12px 6px;display:flex;flex-direction:column;gap:8px;flex:0 0 auto}
+.task-header-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.task-header-lead{display:flex;align-items:flex-start;gap:4px;min-width:0;flex:1 1 200px}
+.task-header-lead .ls-page-title{flex:1;min-width:0}
+.task-switch{width:28px;min-width:28px;padding:0!important;flex:0 0 auto}
+.task-actions{display:flex;flex-wrap:wrap;align-items:center;gap:5px;row-gap:6px}
+.task-actions .ls-btn{min-height:28px;padding:3px 7px;font-size:11.5px}
+.ls-task-plan{margin-top:0;padding:8px 10px;border-radius:10px;border:1px solid var(--ls-line);background:var(--ls-surface-2);display:flex;flex-direction:column;gap:5px}
+.plan-head{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.plan-title{font-size:12.5px;font-weight:650}
+.plan-badge{font-size:10.5px;line-height:1.3;padding:2px 6px;border-radius:999px;border:1px solid var(--ls-line);color:var(--ls-ink-2);background:var(--ls-surface);white-space:nowrap}
+.plan-muted{font-size:11px;color:var(--ls-ink-3)}
+.plan-head .ls-btn-text{margin-left:auto;min-height:22px!important;font-size:11.5px!important}
+.plan-request{font-size:12px;line-height:1.5;color:var(--ls-ink-1);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.plan-meta{display:flex;flex-wrap:wrap;gap:4px 8px;font-size:11.5px;color:var(--ls-ink-2)}
+.ls-task-collection-mode{padding:1px 7px;border-radius:6px;background:var(--ls-accent-soft);color:var(--ls-accent-ink);white-space:nowrap;font-size:11.5px}
+
+/* 状态条（对照 SearchCoverage） */
+.ls-search-status{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:8px 10px;border:1px solid var(--ls-line);border-radius:8px;background:var(--ls-surface-2);min-width:0}
+.ls-search-status-copy{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;flex:1 1 180px;min-width:0;font-size:12px;overflow-wrap:anywhere}
+.ls-search-status-copy strong{display:inline-flex;align-items:center;gap:6px;font-weight:500}
+.ls-search-status-note{flex-basis:100%;color:var(--ls-warn);font-size:11.5px;overflow-wrap:anywhere}
+.ls-search-detail-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+
+/* 标签页 */
+.ls-seg{display:flex;gap:3px;padding:3px;border-radius:10px;background:var(--ls-surface-2);overflow-x:auto;scrollbar-width:none}
+.ls-seg::-webkit-scrollbar{display:none}
+.ls-seg-item{flex:0 0 auto;display:inline-flex;align-items:center;gap:3px;border-radius:6px;border:1px solid var(--ls-line);background:var(--ls-surface);color:var(--ls-ink-2);font-size:12px;font-weight:500;line-height:1.4;white-space:nowrap;cursor:pointer;padding:5px 9px}
+.ls-task-tabs{margin:2px 12px 8px;gap:12px;padding:0;border-radius:0;border-bottom:1px solid var(--ls-line);background:transparent;flex:0 0 auto}
+.ls-task-tabs .ls-seg-item{position:relative;min-height:30px;padding:4px 0 6px;border:none;border-radius:0;background:transparent;font-size:13px;color:var(--ls-ink-2)}
+.ls-task-tabs .ls-seg-item[aria-current="page"]{color:var(--ls-accent-ink);font-weight:600}
+.ls-task-tabs .ls-seg-item[aria-current="page"]::after{content:'';position:absolute;left:0;right:0;bottom:0;height:2px;border-radius:2px;background:var(--ls-accent)}
+
+/* 结果工具栏 / 排序行 / 分页 */
+.results-toolbar{display:flex;flex-direction:column;gap:6px}
+.results-toolbar-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-height:30px;font-size:12px;color:var(--ls-ink-2)}
+.results-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-left:auto}
+.results-actions .ls-btn{min-height:28px;padding:3px 8px;font-size:12px}
+.filter-btn{border:1px solid var(--ls-line-strong)!important;border-radius:7px;background:var(--ls-surface)!important;padding:3px 8px!important;font-size:12px!important;color:var(--ls-ink-2)!important;min-height:28px;display:inline-flex;align-items:center;gap:5px}
+.sort-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-height:30px}
+.sort-label{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--ls-ink-3)}
+.sort-label select{max-width:190px}
+.page-actions{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.page-action{border:1px solid transparent;border-radius:6px;padding:2px 6px;font-size:12px;color:var(--ls-ink-2);min-height:26px}
+.page-action:hover{background:var(--ls-surface-2);border-color:var(--ls-line)}
+.page-action:disabled{opacity:.45;cursor:default}
+.page-count{font-size:11.5px;color:var(--ls-ink-3);font-variant-numeric:tabular-nums}
+.pager{display:flex;align-items:center;gap:4px;margin-left:auto;font-size:11.5px;color:var(--ls-ink-2);flex-wrap:wrap}
+.pager button{border:1px solid var(--ls-line);border-radius:6px;padding:1px 6px;min-height:24px;font-size:11.5px;color:var(--ls-ink-2);background:var(--ls-surface)}
+.pager button:disabled{opacity:.4;cursor:default}
+.pager .page-count{white-space:nowrap}
+
+.ls-root select,.ls-root textarea,.ls-root input[type="text"],.ls-root input[type="number"]{box-sizing:border-box;min-height:30px;border:1px solid var(--ls-line-strong);border-radius:8px;background:var(--ls-surface);color:var(--ls-ink-1);font-size:12.5px;line-height:1.55;padding:4px 8px}
+.ls-root select:focus,.ls-root textarea:focus,.ls-root input:focus{outline:2px solid var(--ls-accent-line);outline-offset:1px;border-color:var(--ls-accent-line-strong)}
+.ls-root input[type="checkbox"]{appearance:none;-webkit-appearance:none;position:relative;flex:0 0 auto;width:15px;height:15px;margin:0;border:1px solid var(--ls-line-strong);border-radius:4px;background:var(--ls-surface);cursor:pointer}
+.ls-root input[type="checkbox"]:checked{border-color:var(--ls-accent);background:var(--ls-accent)}
+.ls-root input[type="checkbox"]:checked::after{content:'';position:absolute;left:4.5px;top:2.5px;width:4px;height:7px;border:solid var(--ls-accent-on);border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+
+/* 文献列表（对照 PaperCard） */
+.ls-paper-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.ls-paper-card{display:grid;grid-template-columns:16px minmax(0,1fr);column-gap:8px;row-gap:6px;min-width:0;padding:12px;border:1px solid var(--ls-line);border-radius:10px;background:var(--ls-surface);box-shadow:none}
+.ls-paper-card[data-selected="true"]{border-color:var(--ls-accent);background:var(--ls-accent-soft)}
+.ls-paper-card > *{grid-column:2;min-width:0}
+.ls-paper-heading{display:contents}
+.ls-paper-heading > input[type="checkbox"]{grid-column:1;grid-row:1;width:16px;height:16px;margin-top:3px}
+.ls-paper-title{grid-column:2;grid-row:1;font-size:13px;font-weight:600;line-height:1.55;color:var(--ls-ink-1);overflow-wrap:anywhere}
+.ls-paper-title:hover{color:var(--ls-accent-ink)}
+.paper-meta{font-size:11.5px;line-height:1.55;color:var(--ls-ink-3);overflow-wrap:anywhere}
+.ls-paper-badges{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.paper-badge{display:inline-flex;align-items:center;padding:1px 6px;border-radius:5px;border:1px solid var(--ls-line);background:var(--ls-surface);color:var(--ls-ink-3);font-size:10.5px;line-height:1.6;white-space:nowrap}
+.ls-paper-abstract{margin-top:1px;font-size:12px;line-height:1.65;color:var(--ls-ink-2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ls-paper-footer{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding-top:8px;margin-top:2px;border-top:1px solid var(--ls-line)}
+.ls-paper-state{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.ls-paper-state select{max-width:108px;min-height:26px!important;font-size:11.5px!important;padding:2px 5px!important}
+.ls-paper-actions{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-left:auto}
+.ls-paper-actions button,.ls-paper-actions a{color:var(--ls-ink-2);font-size:11.5px;padding:3px 5px;border-radius:6px;white-space:nowrap;min-height:24px;display:inline-flex;align-items:center;gap:4px}
+.ls-paper-actions button:hover,.ls-paper-actions a:hover{background:var(--ls-surface-2);color:var(--ls-ink-1)}
+.paper-empty{border:1px dashed var(--ls-line-strong);border-radius:10px;padding:16px 12px;text-align:center;font-size:12px;color:var(--ls-ink-3);line-height:1.7}
+
+/* 新增标记：虚线 + 小标签 */
+.new-block{position:relative;border:1px dashed var(--ls-accent-line-strong);border-radius:10px;background:color-mix(in srgb,var(--ls-accent-soft) 46%,var(--ls-surface));padding:10px;display:grid;gap:7px}
+.new-tag{display:inline-flex;align-items:center;font-style:normal;font-size:10px;font-weight:700;line-height:1.6;letter-spacing:.02em;color:var(--ls-accent-ink);background:var(--ls-accent-soft);border:1px solid var(--ls-accent-line);border-radius:4px;padding:0 4px;white-space:nowrap;vertical-align:1px}
+.new-inline{position:relative;display:inline-flex;align-items:center;gap:4px;border:1px dashed var(--ls-accent-line-strong);border-radius:8px;padding:1px 2px 1px 3px}
+.new-badge{display:inline-flex;align-items:center;gap:3px;border:1px solid var(--ls-accent-line);background:var(--ls-accent-soft);color:var(--ls-accent-ink);border-radius:5px;padding:0 5px;font-size:10.5px;line-height:1.7;white-space:nowrap}
+
+.rank-banner,.batch-banner{padding:9px 10px}
+.rank-banner-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12.5px}
+.rank-metrics{display:inline-flex;gap:4px;flex-wrap:wrap;margin-left:auto}
+.metric-chip{background:var(--ls-surface);border:1px solid var(--ls-line);border-radius:5px;padding:0 6px;font-size:11px;line-height:1.7;color:var(--ls-ink-2);white-space:nowrap}
+.banner-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.banner-actions .ls-btn{min-height:28px;padding:3px 8px;font-size:12px}
+.batch-stats{display:flex;flex-wrap:wrap;gap:5px;align-items:center;font-size:11.5px;color:var(--ls-ink-2)}
+.feedback-row{display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding-top:7px;margin-top:1px;border-top:1px dashed var(--ls-accent-line)}
+.feedback-label{font-size:11px;color:var(--ls-ink-2)}
+.feedback-btn{border:1px solid var(--ls-line-strong)!important;border-radius:6px;padding:1px 8px!important;font-size:11.5px!important;color:var(--ls-ink-2)!important;background:var(--ls-surface)!important;min-height:24px;line-height:1.55}
+.feedback-btn:hover:not(:disabled){border-color:var(--ls-accent-line-strong)!important}
+.feedback-btn.aligned[aria-pressed="true"]{border-color:color-mix(in srgb,var(--ls-success) 45%,transparent)!important;background:var(--ls-success-soft)!important;color:var(--ls-success)!important;font-weight:600}
+.feedback-btn.off[aria-pressed="true"]{border-color:var(--ls-warn-line)!important;background:var(--ls-warn-soft)!important;color:var(--ls-warn)!important;font-weight:600}
+
+/* 方案页（对照 NewTaskPlanPage） */
+.ls-plan-page{flex:1;min-height:0;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
+.ls-plan-head{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.ls-plan-heading{display:flex;flex-direction:column;gap:2px;min-width:0}
+.ls-plan-title{font-size:18px;font-weight:650;line-height:1.35;letter-spacing:-.01em}
+.ls-plan-sub{font-size:12px;line-height:1.5;color:var(--ls-ink-2)}
+.ls-plan-stepper{display:flex;flex-wrap:wrap;gap:2px;padding:3px;border:1px solid var(--ls-line);border-radius:10px;background:var(--ls-surface-2)}
+.ls-plan-step{display:inline-flex;align-items:center;gap:5px;min-height:28px;padding:4px 8px 4px 5px;border-radius:7px;border:1px solid transparent;background:transparent;color:var(--ls-ink-2);font-size:12px;line-height:1.3;cursor:default}
+.ls-plan-step[aria-current="step"]{border-color:var(--ls-accent-line);background:var(--ls-surface);color:var(--ls-accent-ink);font-weight:600;box-shadow:var(--ls-shadow-1)}
+.ls-plan-step-no{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;flex:0 0 auto;border-radius:50%;border:1px solid var(--ls-line-strong);background:var(--ls-surface);color:var(--ls-ink-2);font-size:10.5px;font-weight:650}
+.ls-plan-step[aria-current="step"] .ls-plan-step-no{border-color:var(--ls-accent);background:var(--ls-accent);color:var(--ls-accent-on)}
+.ls-plan-step[data-done="true"] .ls-plan-step-no{border-color:var(--ls-accent-line-strong);background:var(--ls-accent-soft);color:var(--ls-accent-ink)}
+.ls-plan-card{display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:12px;border:1px solid var(--ls-line);background:var(--ls-surface);box-shadow:var(--ls-shadow-1)}
+.ls-plan-section-title{font-size:12px;font-weight:650;letter-spacing:.02em;color:var(--ls-ink-1)}
+.ls-plan-section-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.ls-plan-heading .ls-plan-section-title{margin:0}
+.ls-plan-hint{margin:0;font-size:11.5px;line-height:1.55;color:var(--ls-ink-2)}
+.ls-plan-faint{margin:0;font-size:11.5px;line-height:1.5;color:var(--ls-ink-3)}
+.ls-plan-strategy-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.ls-plan-strategy{display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:9px 10px;border-radius:10px;border:1px solid var(--ls-line);background:var(--ls-surface);color:var(--ls-ink-1);text-align:left;cursor:pointer}
+.ls-plan-strategy[aria-pressed="true"]{border-color:var(--ls-accent-line-strong);background:var(--ls-accent-soft);box-shadow:inset 0 0 0 1px var(--ls-accent-line)}
+.ls-plan-strategy-name{font-size:12.5px;font-weight:650}
+.ls-plan-strategy-desc{font-size:11px;line-height:1.45;color:var(--ls-ink-2)}
+.ls-plan-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.ls-plan-row label{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--ls-ink-2)}
+.ls-plan-sources{display:flex;flex-direction:column;gap:6px}
+.ls-plan-source{display:flex;align-items:flex-start;gap:9px;width:100%;padding:9px 10px;border-radius:10px;border:1px solid var(--ls-line);background:var(--ls-surface);color:var(--ls-ink-1);text-align:left;cursor:pointer}
+.ls-plan-source[aria-pressed="true"]{border-color:var(--ls-accent);background:var(--ls-accent-soft)}
+.ls-plan-check{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;flex:0 0 auto;margin-top:1px;border-radius:5px;border:1px solid var(--ls-line-strong);background:var(--ls-surface);color:transparent;font-size:11px;font-weight:700}
+.ls-plan-source[aria-pressed="true"] .ls-plan-check{border-color:var(--ls-accent);background:var(--ls-accent);color:var(--ls-accent-on)}
+.ls-plan-source-body{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
+.ls-plan-source-name{font-size:13px;font-weight:650}
+.ls-plan-caps{display:flex;flex-wrap:wrap;gap:4px}
+.ls-plan-cap{padding:1px 5px;border-radius:4px;border:1px solid var(--ls-line);background:var(--ls-surface-2);color:var(--ls-ink-2);font-size:10.5px;line-height:1.4;white-space:nowrap}
+.ls-plan-source[aria-pressed="true"] .ls-plan-cap{background:var(--ls-surface)}
+.ls-plan-badge{display:inline-flex;align-items:center;padding:1px 7px;border-radius:999px;border:1px solid var(--ls-line);background:var(--ls-surface-2);color:var(--ls-ink-2);font-size:10.5px;line-height:1.5;white-space:nowrap}
+.ls-plan-badge--accent{border-color:var(--ls-accent-line);background:var(--ls-accent-soft);color:var(--ls-accent-ink)}
+.ls-plan-block{display:flex;flex-direction:column;gap:8px;padding:11px;border-radius:10px;border:1px solid var(--ls-line);background:var(--ls-surface)}
+.ls-plan-block-head{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.ls-plan-block-name{font-size:13px;font-weight:650}
+.ls-plan-code{display:block;margin:0;padding:8px 10px;border-radius:7px;border:1px solid var(--ls-line);background:var(--ls-surface-2);color:var(--ls-ink-1);font-family:var(--ls-mono);font-size:11.5px;line-height:1.55;white-space:pre-wrap;word-break:break-word}
+.ls-plan-preview{display:flex;flex-direction:column;gap:5px;padding:8px 9px;border-radius:9px;border:1px solid var(--ls-line);background:var(--ls-surface-2)}
+.ls-plan-preview-head{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.ls-plan-preview-source{font-size:12px;font-weight:650}
+.ls-plan-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:30px;padding:4px 9px;border-radius:8px;border:1px solid var(--ls-line-strong);background:var(--ls-surface);color:var(--ls-ink-1);font-size:12px;font-weight:550;line-height:1.35;white-space:nowrap}
+.ls-plan-btn--ghost{border-color:var(--ls-line);background:transparent;color:var(--ls-ink-2)}
+.ls-plan-btn--primary{border-color:var(--ls-accent);background:var(--ls-accent);color:var(--ls-accent-on);font-weight:600}
+.ls-plan-footer{position:sticky;bottom:0;z-index:2;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:9px 11px;border-radius:10px;border:1px solid var(--ls-line);background:var(--ls-surface);box-shadow:var(--ls-shadow-2)}
+
+/* ---------- 居中弹窗（对照真实 Modal） ---------- */
+.modal-overlay{position:fixed;inset:0;z-index:100;background:var(--overlay);display:flex;align-items:center;justify-content:center;padding:16px}
+.ls-modal{background:var(--ls-surface);color:var(--ls-ink-1);border:1px solid var(--ls-line);border-radius:14px;box-shadow:var(--ls-shadow-2);width:min(760px,calc(100vw - 32px));max-height:calc(100vh - 32px);display:flex;flex-direction:column;overflow:hidden;font-size:13px;line-height:1.6}
+.ls-modal.narrow{width:min(560px,calc(100vw - 32px))}
+.modal-head{padding:14px 16px 8px;display:flex;align-items:flex-start;gap:10px}
+.modal-head-main{flex:1;min-width:0;display:grid;gap:3px}
+.modal-title-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.modal-title{font-size:15px;font-weight:650;line-height:1.4;color:var(--ls-ink-1)}
+.modal-sub{font-size:12px;color:var(--ls-ink-2);line-height:1.55;overflow-wrap:anywhere}
+.modal-close{width:28px;height:28px;border-radius:7px;color:var(--ls-ink-2);display:inline-flex;align-items:center;justify-content:center;font-size:16px;line-height:1;flex:0 0 auto}
+.modal-close:hover{background:var(--ls-surface-2);color:var(--ls-ink-1)}
+.modal-body{padding:0 16px 14px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;min-height:0}
+.modal-footer{padding:9px 16px;border-top:1px solid var(--ls-line);background:var(--ls-surface-2);display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;flex:0 0 auto}
+.modal-footer .footer-note{margin-right:auto;font-size:11.5px;color:var(--ls-ink-3)}
+
+/* 弹窗内组件 */
+.ls-search-detail-flow{display:grid;gap:9px;font-size:12.5px;min-width:0}
+.ls-search-detail-flow p{margin:0;overflow-wrap:anywhere}
+.ls-coverage-state{justify-self:start;padding:4px 7px;border:1px solid var(--ls-line);background:var(--ls-surface-2);border-radius:6px;font-size:12px;font-weight:600}
+.ls-search-counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.ls-search-counts > div{padding:10px;border:1px solid var(--ls-line);border-radius:10px;background:var(--ls-surface-2)}
+.ls-search-counts span{font-size:12px;color:var(--ls-ink-2)}
+.ls-search-counts strong{display:block;font-size:25px;line-height:1.3;font-weight:500;font-variant-numeric:tabular-nums;margin-top:6px}
+.ls-search-detail-flow details{padding:0 10px;border:1px solid var(--ls-line);border-radius:8px;background:var(--ls-surface)}
+.ls-search-detail-flow summary{padding:8px 0;margin:0;font-size:12.5px;font-weight:600;cursor:pointer}
+.ls-search-detail-flow details[open]{padding-bottom:8px}
+.ls-search-detail-flow details[open] > summary{border-bottom:1px solid var(--ls-line);margin-bottom:8px}
+.ls-search-source{background:var(--ls-surface-2);border:1px solid var(--ls-line);border-radius:6px;padding:7px 8px;margin-top:6px;font-size:12px;display:grid;gap:3px}
+.ls-search-detail-meta{padding:9px 10px;border:1px solid var(--ls-line);border-radius:8px;background:var(--ls-surface-2);line-height:1.8;font-size:12px;color:var(--ls-ink-2)}
+.ls-search-detail-meta p{margin:0}
+.ls-search-report{background:var(--ls-surface-2);padding:8px;border-radius:6px;max-height:300px;overflow:auto;font-size:11.5px;line-height:1.65;white-space:pre-wrap;margin:0}
+.advice-row{border:1px solid var(--ls-line);border-radius:9px;padding:8px 9px;background:var(--ls-surface);display:grid;gap:4px}
+.advice-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px}
+.advice-head strong{font-weight:650}
+.advice-counts{font-size:11.5px;color:var(--ls-ink-2);line-height:1.55}
+.advice-actions{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.advice-actions .ls-btn{min-height:26px;padding:2px 8px;font-size:11.5px}
+.advice-note{border:1px solid var(--ls-line);background:var(--ls-surface-2);border-radius:7px;padding:6px 8px;font-size:11.5px;color:var(--ls-ink-2);line-height:1.55}
+
+/* 弹窗表单 / 进度 */
+.form-field{display:grid;gap:4px}
+.form-label{font-size:12px;font-weight:600;color:var(--ls-ink-1)}
+.form-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.form-row label{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--ls-ink-2)}
+.form-hint{font-size:11.5px;color:var(--ls-ink-2);line-height:1.6}
+.progress{height:6px;border-radius:99px;background:var(--ls-line);overflow:hidden}
+.progress > span{display:block;height:100%;border-radius:99px;background:var(--ls-accent);transition:width .25s}
+.info-box{border:1px solid var(--ls-line);background:var(--ls-surface-2);border-radius:8px;padding:7px 9px;font-size:11.5px;color:var(--ls-ink-2);line-height:1.55}
+.warn-box{border:1px solid var(--ls-warn-line);background:var(--ls-warn-soft);color:var(--ls-warn);border-radius:8px;padding:7px 9px;font-size:11.5px;line-height:1.55;display:grid;gap:5px}
+.ok-box{border:1px solid color-mix(in srgb,var(--ls-success) 32%,transparent);background:var(--ls-success-soft);color:var(--ls-success);border-radius:8px;padding:7px 9px;font-size:11.5px;line-height:1.55;display:grid;gap:4px}
+.spinner{width:13px;height:13px;border-radius:50%;border:2px solid var(--ls-line-strong);border-top-color:var(--ls-accent);animation:spin .8s linear infinite;display:inline-block;vertical-align:-2px}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* 理由卡（B02） */
+.reason-cols{display:grid;grid-template-columns:minmax(0,.88fr) minmax(0,1.12fr);gap:8px;align-items:start}
+.reason-group-title{font-size:11.5px;font-weight:650;margin:2px 0 0}
+.reason-group-title.matches{color:var(--ls-success)}
+.reason-group-title.mismatches{color:var(--ls-warn)}
+.reason-group-title.unknown{color:var(--ls-ink-2)}
+.reason-entry{border:1px solid var(--ls-line);border-radius:9px;padding:8px 9px;background:var(--ls-surface);display:grid;gap:5px}
+.reason-entry.matches{border-left:3px solid var(--ls-success)}
+.reason-entry.mismatches{border-left:3px solid var(--ls-warn)}
+.reason-entry.unknown{border-left:3px solid var(--ls-line-strong)}
+.reason-claim{font-size:12px;font-weight:650;display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.reason-explain{font-size:11.5px;color:var(--ls-ink-2);line-height:1.58}
+.quote-box{border:1px solid var(--ls-line);background:var(--ls-surface-2);border-radius:8px;padding:7px 8px;display:grid;gap:4px}
+.quote-meta{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:10.5px;color:var(--ls-ink-3)}
+.quote-text{font-size:11.5px;line-height:1.6;color:var(--ls-ink-1);overflow-wrap:anywhere}
+.abstract-box{border:1px solid var(--ls-line);border-radius:9px;background:var(--ls-surface-2);padding:9px 10px;display:grid;gap:5px}
+.abstract-title{font-size:12.5px;font-weight:640;line-height:1.45}
+.abstract-text{font-size:11.5px;line-height:1.7;color:var(--ls-ink-2);overflow-wrap:anywhere}
+.abstract-text mark{background:var(--ls-warn-soft);color:inherit;border-bottom:2px solid var(--ls-warn);padding:0 1px;border-radius:2px}
+.reason-basis{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:11.5px}
+.basis-pill{display:inline-flex;align-items:center;padding:1px 7px;border-radius:999px;border:1px solid var(--ls-line);background:var(--ls-surface-2);color:var(--ls-ink-2);font-size:11px;line-height:1.6}
+.basis-pill.info{border-color:color-mix(in srgb,var(--ls-info) 35%,transparent);background:var(--ls-info-soft);color:var(--ls-info)}
+.basis-pill.warn{border-color:var(--ls-warn-line);background:var(--ls-warn-soft);color:var(--ls-warn)}
+.basis-pill.ok{border-color:color-mix(in srgb,var(--ls-success) 35%,transparent);background:var(--ls-success-soft);color:var(--ls-success)}
+.basis-pill.err{border-color:color-mix(in srgb,var(--ls-error) 35%,transparent);background:var(--ls-error-soft);color:var(--ls-error)}
+
+/* 下载预演 */
+.preflight-list{display:flex;flex-direction:column;gap:4px;border:1px solid var(--ls-line);border-radius:8px;padding:6px;background:var(--ls-surface-2);max-height:300px;overflow:auto}
+.preflight-row{display:grid;grid-template-columns:44px 62px minmax(0,1fr);gap:8px;align-items:baseline;padding:3px 4px;border-bottom:1px dashed var(--ls-line);font-size:11.5px}
+.preflight-row:last-child{border-bottom:none}
+.preflight-rank{font-weight:650;color:var(--ls-accent-ink);font-variant-numeric:tabular-nums}
+.preflight-id{font-family:var(--ls-mono);color:var(--ls-ink-2);font-size:11px}
+.preflight-title{color:var(--ls-ink-1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.preflight-summary{display:flex;flex-wrap:wrap;gap:5px;align-items:center;font-size:11.5px;color:var(--ls-ink-2)}
+.snapshot-line{font-family:var(--ls-mono);font-size:11px;color:var(--ls-ink-2);border:1px dashed var(--ls-line-strong);border-radius:7px;padding:6px 8px;background:var(--ls-surface-2);line-height:1.7;overflow-wrap:anywhere}
+
+/* 提示 */
+.toast-wrap{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:120;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
+.toast{background:var(--ls-ink-1);color:var(--ls-surface);border-radius:9px;padding:7px 12px;font-size:12px;box-shadow:var(--ls-shadow-2);max-width:min(620px,92vw);text-align:center;line-height:1.5}
+.proto-footnote{font-size:11px;color:var(--ls-ink-3);text-align:center;padding:2px 0 4px}
+
+@container (max-width:360px){
+  .ls-plan-strategy-grid{grid-template-columns:1fr}
+  .ls-paper-footer{gap:5px}
+  .ls-paper-actions{margin-left:0}
+  .ls-page-title{font-size:17px}
+}
+@media (max-width:980px){
+  .app-frame{grid-template-columns:minmax(0,1fr);height:calc(100vh - 50px)}
+  .guide-panel{display:none}
+  .side-panel{border-left:none}
+  .demo-note{display:none}
+}
+@media (max-width:600px){
+  .reason-cols{grid-template-columns:1fr}
+  .modal-head{padding:12px 12px 6px}
+  .modal-body{padding:0 12px 12px}
+  .modal-footer{padding:8px 12px}
+  .ls-search-counts > div{padding:7px}
+  .ls-search-counts strong{font-size:22px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header class="demo-bar" role="banner">
+  <div class="demo-brand">文献检索插件 · 04–07 原型 <span class="demo-pill">对照已实现界面</span></div>
+  <div class="demo-group">
+    <span class="demo-label">页面</span>
+    <div class="demo-seg" id="page-seg" role="group" aria-label="切换页面"></div>
+  </div>
+  <div class="demo-group">
+    <span class="demo-label">显示</span>
+    <div class="demo-seg" id="mode-seg" role="group" aria-label="切换显示模式"></div>
+  </div>
+  <span class="demo-note">右侧为插件真实布局的静态还原 · 新功能用虚线框 +「新增」标出 · 不发起真实请求</span>
+  <button type="button" class="demo-theme" id="theme-btn" onclick="toggleTheme()">切换深色</button>
+</header>
+<main class="app-frame">
+  <aside class="guide-panel" id="guide-panel" aria-label="开发落点导览"></aside>
+  <section class="side-panel" aria-label="文献检索插件右侧栏">
+    <div id="plugin-root" class="ls-root ls-task-panel"></div>
+  </section>
+</main>
+<div id="modal-host"></div>
+<div class="toast-wrap" id="toast-host" aria-live="polite"></div>
+<script>
+/* ================= 基础工具 ================= */
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let toastTimer = null;
+function toast(msg) {
+  const host = document.getElementById('toast-host');
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.textContent = msg;
+  host.appendChild(el);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.remove(); }, 3200);
+}
+const ICON = {
+  run: '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12-7.5-12-7.5Z"/></svg>',
+  switch: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 8h15l-3-3M20 16H5l3 3"/></svg>',
+  history: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1M3.5 4.5v4.5H8"/><path d="M12 7.5V12l3 2"/></svg>',
+  chat: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 5h16v11H9l-5 4V5Z"/></svg>',
+  spark: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M12 2.5 14 9l6.5 2-6.5 2-2 6.5-2-6.5L3.5 11 10 9l2-6.5Z"/></svg>',
+  warn: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17.5v.01"/></svg>',
+  check: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>',
+  arrow: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>'
+};
+
+/* ================= 数据（保持与原型场景一致） ================= */
+const SOURCES = [
+  { id:'pubmed', name:'PubMed', pageable:true, key:'none', fields:'native', bool:'native', wildcard:'native', date:'yearRange', limit:'生物医学与临床研究主库，支持字段标签、布尔与通配符；临床以外学科覆盖有限。' },
+  { id:'europepmc', name:'Europe PMC', pageable:true, key:'none', fields:'native', bool:'native', wildcard:'native', date:'yearRange', limit:'补充 PubMed 的生物医学与预印本；含 PubMed 字段标签时等价性未核实。' },
+  { id:'openalex', name:'OpenAlex', pageable:true, key:'optional', fields:'removed', bool:'unverified', wildcard:'native', date:'yearRange', limit:'多学科与开放获取元数据，覆盖广；字段被去除、布尔语义未核实，支持分页续取。' },
+  { id:'crossref', name:'Crossref', pageable:true, key:'none', fields:'removed', bool:'native', wildcard:'native', date:'yearRange', limit:'DOI 与期刊题录全面，适合补全；仅题录元数据，支持分页续取。' },
+  { id:'semanticscholar', name:'Semantic Scholar', pageable:false, key:'optional', fields:'removed', bool:'unverified', wildcard:'native', date:'yearRange', limit:'语义相关度较好，适合发现相近研究；有速率额度，仅取首页。' },
+  { id:'arxiv', name:'arXiv', pageable:false, key:'none', fields:'native', bool:'native', wildcard:'native', date:'yearRange', limit:'计算机、工程与预印本必查；以预印本为主，需核对正式版，仅取首页。' },
+  { id:'pubtator', name:'PubTator', pageable:false, key:'none', fields:'removed', bool:'removed', wildcard:'removed', date:'none', limit:'生物医学实体与关系补充；仅纯文本匹配，布尔与字段被移除，仅取首页，日期不支持。' },
+  { id:'doaj', name:'DOAJ', pageable:false, key:'none', fields:'removed', bool:'native', wildcard:'native', date:'yearRange', limit:'开放获取期刊补充，适合核对 OA 版本；仅开放获取期刊，仅取首页。' },
+  { id:'openreview', name:'OpenReview', pageable:false, key:'none', fields:'removed', bool:'removed', wildcard:'removed', date:'yearRange', limit:'计算机顶会与评审内容；仅纯文本匹配，字段、布尔、NOT 与通配符会被移除。' },
+  { id:'openaire', name:'OpenAIRE', pageable:false, key:'none', fields:'removed', bool:'unverified', wildcard:'native', date:'yearRange', limit:'欧洲仓储与跨库成果补充；字段被去除、布尔语义未核实，仅取首页。' },
+  { id:'googlescholar', name:'Google Scholar', pageable:false, key:'required', configured:false, fields:'removed', bool:'native', wildcard:'unverified', date:'yearRange', limit:'广度补充（可选）；需自备 SerpAPI Key，未配置时不可用，仅取首页。' }
+];
+const CAP_LABEL = { native:'支持', removed:'移除', rewritten:'转化', unverified:'未核实', continuous:'连续', firstPageOnly:'仅首页', none:'免密钥', optionalKey:'可选 Key', requiredKey:'需 Key', yearRange:'年份', no:'无' };
+const KEY_LABEL = { none:'免密钥', optional:'可选 Key', required:'需 Key' };
+
+const ABSTRACT_P101 = 'Background: Large language models (LLMs) are increasingly proposed for clinical decision support, yet real-world clinical deployment and external validation remain limited. Methods: We conducted a prospective multicentre evaluation of a clinical decision support system powered by a large language model, integrated into routine clinical workflows at three hospitals in two provinces. Clinicians used the system during 1,248 consecutive encounters across internal medicine and emergency departments. Results: The system was deployed with clinician oversight and achieved a 92% documentation completion rate. A retrospective single-centre subgroup analysis of algorithm-only benchmarks showed lower clinical utility. Conclusions: Real-world clinical integration is feasible, but external validation beyond the participating hospitals has not yet been reported.';
+const STALE_ABSTRACT = ABSTRACT_P101.replace('Conclusions:', 'Addendum: An updated record was indexed on 2026-12-20. Conclusions:');
+
+const CURATED_TITLES = [
+  ['Large language models for clinical decision support: a multicentre prospective evaluation in three hospitals', 'npj Digital Medicine', 2024, 'Chen L, Wang H, Zhao Y, et al.'],
+  ['Deploying large language models in routine clinical workflows: a prospective cohort study', 'Journal of Medical Internet Research', 2025, 'Liu M, Garcia R, Patel S, et al.'],
+  ['Clinical decision support with LLMs: external validation across primary care settings', 'BMJ Health & Care Informatics', 2024, 'Smith J, Ahmed K, Ross T, et al.'],
+  ['A randomised trial of LLM-assisted triage in emergency departments', 'The Lancet Digital Health', 2025, 'Kim S, Brown A, Wu Q, et al.'],
+  ['Benchmarking large language models on medical question answering', 'arXiv', 2024, 'Zhang Y, Li X, et al.'],
+  ['Retrieval-augmented generation for clinical note summarisation in two hospitals', 'JAMIA', 2024, 'Nguyen T, Evans P, et al.'],
+  ['Prompt engineering strategies for diagnostic reasoning: a single-centre retrospective study', 'Artificial Intelligence in Medicine', 2023, 'Fischer M, Klein J, et al.'],
+  ['Evaluating LLM safety in clinical deployment: a prospective monitoring study', 'Nature Medicine', 2025, 'Walker R, Ito H, et al.'],
+  ['Large language models in radiology reporting: a multicentre clinical validation', 'Radiology', 2024, 'Gomez P, Shah N, et al.'],
+  ['Comparing LLMs with clinicians on differential diagnosis accuracy', 'NEJM AI', 2025, 'Davis C, Lin W, et al.'],
+  ['Algorithm-only LLM reasoning benchmarks for medical exams', 'arXiv', 2024, 'Park H, Rao V, et al.'],
+  ['Multicentre implementation of an LLM triage assistant in primary care', 'Family Medicine and Community Health', 2025, 'Olsen K, Li J, et al.'],
+  ['Real-world evaluation of an LLM discharge summary assistant in a tertiary hospital', 'JAMIA Open', 2024, 'Tan R, Meyer A, et al.'],
+  ['Clinical implementation of large language models in hospital information systems', 'International Journal of Medical Informatics', 2025, 'Xu Y, Cooper D, et al.'],
+  ['Large language models for patient education: a prospective clinic study', 'Patient Education and Counseling', 2024, 'Martin S, Wu L, et al.'],
+  ['Human-AI collaboration in clinical decision support: a multicentre evaluation', 'npj Digital Medicine', 2025, 'Clark E, Zhou F, et al.'],
+  ['LLM-based clinical documentation in outpatient clinics: a mixed-methods study', 'BMC Medical Informatics and Decision Making', 2024, 'Lewis B, Sato K, et al.'],
+  ['Large language models in nursing triage: prospective workflow evaluation', 'Journal of Clinical Nursing', 2024, 'Young A, Patel N, et al.'],
+  ['Clinical decision support with large language models: implementation science review', 'Implementation Science', 2023, 'Hall M, Rivera D, et al.'],
+  ['Safety monitoring of generative AI clinical assistants: a prospective cohort', 'BMJ Quality & Safety', 2025, 'Ward T, Sun Q, et al.']
+];
+const EXTRA_TITLES = [
+  'Real-world clinical deployment of LLM decision support in internal medicine',
+  'Large language model documentation assistance in emergency care: prospective evaluation',
+  'Clinical validation of an LLM medication reconciliation assistant across wards',
+  'Prospective evaluation of LLM-assisted discharge planning in two hospitals',
+  'Human oversight of large language models in clinical triage workflows',
+  'Large language models for outpatient follow-up summarisation: implementation report',
+  'Evaluating clinician trust and adoption of LLM clinical decision support',
+  'Clinical utility of retrieval-augmented large language models in oncology care'
+];
+function buildPapers() {
+  const list = [];
+  for (let i = 0; i < 20; i += 1) {
+    const [title, venue, year, authors] = CURATED_TITLES[i];
+    list.push({
+      id: 'p' + String(101 + i), title, venue, year, authors,
+      score: 98 - i * 1.6, verdict: i < 4 ? '真实临床应用，多中心前瞻评估' : i >= 10 ? '偏纯算法研究' : '与临床应用目标相关',
+      state: 'evaluated', citedBy: 140 - i * 5, openAccess: i % 3 !== 0,
+      pdf: i % 4 === 0 ? 'available' : i % 4 === 1 ? 'unknown' : i % 4 === 2 ? 'downloaded' : 'unknown',
+      abstract: i === 0 ? ABSTRACT_P101 : 'A clinical evaluation of large language model-based decision support in routine care. ' + (i < 10 ? 'Prospective real-world deployment with clinician oversight across participating sites.' : 'Retrospective benchmark analysis of model outputs without prospective clinical deployment.')
+    });
+  }
+  for (let i = 0; i < 72; i += 1) {
+    const title = EXTRA_TITLES[i % EXTRA_TITLES.length] + ' — cohort ' + (i + 1);
+    const score = Math.max(12, 64 - Math.floor(i / 3) * 1.2);
+    list.push({
+      id: 'p' + String(121 + i), title,
+      venue: ['JAMIA', 'BMJ Open', 'JMIR', 'BMC Medical Informatics and Decision Making', 'Digital Health'][i % 5],
+      year: 2020 + (i % 6), authors: ['Wang H, Li X, et al.', 'Garcia R, Kim S, et al.', 'Taylor J, Zhou L, et al.'][i % 3],
+      score, verdict: score >= 45 ? '与临床应用目标相关' : '证据有限，偏方法研究', state: 'evaluated',
+      citedBy: Math.max(0, 80 - i), openAccess: i % 2 === 0,
+      pdf: i % 3 === 0 ? 'downloaded' : i % 3 === 1 ? 'unknown' : 'available',
+      abstract: 'A ' + (score >= 45 ? 'prospective clinical evaluation' : 'retrospective algorithm benchmark') + ' of large language models in clinical care, reported across ' + (score >= 45 ? 'two or more hospitals.' : 'a single centre and offline test sets.')
+    });
+  }
+  for (let i = 0; i < 8; i += 1) {
+    list.push({
+      id: 'p' + String(193 + i), title: ['Radiology workflow study with missing abstract', 'Nursing documentation LLM pilot (abstract unavailable)', 'Outpatient triage automation report (abstract missing)', 'Clinical summarisation prototype (abstract missing)', 'LLM chart review evaluation (abstract unavailable)', 'Primary care triage assistant (abstract missing)', 'Medication safety LLM screening (abstract unavailable)', 'Discharge letter generation study (abstract missing)'][i],
+      venue: ['Radiology AI', 'JMIR Nursing', 'BMC Primary Care'][i % 3], year: 2024, authors: 'Liu et al.',
+      score: null, verdict: '', state: 'insufficient', citedBy: 0, openAccess: false, pdf: 'unknown',
+      abstract: ''
+    });
+  }
+  return list;
+}
+const EVALUATED = buildPapers();
+const EVALUATED_BY_ID = new Map(EVALUATED.map((p) => [p.id, p]));
+const UNEVALUATED_SAMPLES = [
+  { ...EVALUATED_BY_ID.get('p101'), id:'p301', title:'Large language models for community health screening in rural clinics', venue:'BMC Primary Care', year:2024, score:null, verdict:'', state:'unevaluated', abstract:'A community screening pilot of large language models; not yet assessed against the research goal.', citedBy: 6, openAccess: true, pdf:'unknown' },
+  { ...EVALUATED_BY_ID.get('p101'), id:'p302', title:'A survey of clinical adoption of generative AI tools across hospitals', venue:'Digital Health', year:2025, score:null, verdict:'', state:'unevaluated', abstract:'Survey of adoption and barriers for generative AI tools in hospital settings.', citedBy: 3, openAccess: false, pdf:'unknown' }
+];
+const UNEVALUATED_BY_ID = new Map(UNEVALUATED_SAMPLES.map((p) => [p.id, p]));
+const PAPER_BY_ID = new Map([...EVALUATED_BY_ID, ...UNEVALUATED_BY_ID]);
+const RRF_ORDER = ['p105', 'p101', 'p121', 'p107', 'p301', 'p131'];
+const RANK_ORDER_IDS = EVALUATED.filter((p) => p.state === 'evaluated').map((p) => p.id);
+const B3_ORDER = EVALUATED;
+const B3_TOP_IDS = new Set(B3_ORDER.slice(0, 20).map((p) => p.id));
+const B2_ORDER = EVALUATED.slice(20).concat(EVALUATED.slice(0, 20));
+const PAGE_SIZE = 20;
+function hashOrder(ids) {
+  let h = 2166136261;
+  for (const ch of ids.join(',')) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+const ORDER_HASH_B3 = hashOrder(B3_ORDER.map((p) => p.id));
+const ORDER_HASH_B2 = hashOrder(B2_ORDER.map((p) => p.id));
+
+/* ================= 状态 ================= */
+const SCREEN_LABEL = { unread:'未读', read:'已读', included:'纳入', excluded:'排除' };
+const PDF_LABEL = { unknown:'未获取全文', available:'有全文直链', downloaded:'已下载', missing:'文件已删除' };
+const state = {
+  page: 'task',
+  newUI: true,
+  theme: 'light',
+  tab: 'results',
+  round: 2,
+  modal: null,
+  // C01
+  covCooldownUntil: Date.now() + 42000,
+  covRetried: false,
+  covAdviceOpen: {},
+  covLogOpen: false,
+  allCapsOpen: false,
+  // 方案第 3 步
+  planMode: 'continuous',
+  planSources: new Set(['pubmed', 'europepmc', 'openalex', 'crossref']),
+  // B01
+  question: '优先真实临床应用，少看纯算法研究',
+  rankScope: 'filter',
+  rankCount: 100,
+  rankRunning: false,
+  rankProgress: 0,
+  rankDone: false,
+  sort: 'relevance',
+  // 正式筛读 / 分组（与反馈分离）
+  screenings: { p101: 'included', p105: 'excluded', p103: 'read' },
+  groups: {},
+  selected: new Set(),
+  // B02
+  reasonFor: 'p101',
+  reasonStale: false,
+  reasonHighlight: null,
+  reasonRegenerated: false,
+  // B04
+  batchActive: false,
+  batchCurrent: 'b3',
+  batchPage: 1,
+  feedback: {},
+  feedback4: {},
+  oldFeedback: {},
+  generatedOnce: false,
+  newOrder: [],
+  groupCreated: false,
+  groupBatch: null,
+  groupName: '推荐优先',
+  staleView: false
+};
+state.feedback = {
+  [B3_ORDER[0].id]: 'aligned',
+  [B3_ORDER[2].id]: 'aligned',
+  [B3_ORDER[21].id]: 'offTopic'
+};
+state.oldFeedback = {
+  [B2_ORDER[0].id]: 'aligned',
+  [B2_ORDER[1].id]: 'offTopic'
+};
+
+/* ================= 小工具 ================= */
+function toggleTheme() {
+  state.theme = state.theme === 'light' ? 'dark' : 'light';
+  if (state.theme === 'dark') document.documentElement.dataset.dsDarkTheme = '';
+  else delete document.documentElement.dataset.dsDarkTheme;
+  document.getElementById('theme-btn').textContent = state.theme === 'light' ? '切换深色' : '切换浅色';
+}
+function setPage(page) {
+  state.page = page;
+  state.modal = null;
+  render();
+}
+function setNewUI(value) {
+  state.newUI = value;
+  if (!value) {
+    if (state.modal !== 'coverage') state.modal = null;
+    state.batchActive = false;
+    state.rankRunning = false;
+    if (rankTimer !== null) { clearInterval(rankTimer); rankTimer = null; }
+  }
+  render();
+  toast(value ? '已显示 04–07 新增部分（虚线框 + 新增标）' : '已切到现状：只显示 01–03 已实现界面');
+}
+function closeModal() {
+  if (state.modal === 'rank' && state.rankRunning) { rankCancel(); return; }
+  state.modal = null;
+  render();
+}
+function overlayClose(event) {
+  if (event.target === event.currentTarget) closeModal();
+}
+function pagerHtml(page, pages, total, prev, next, suffix = '') {
+  return `<div class="pager">
+    <button type="button" ${page <= 1 ? 'disabled' : ''} onclick="${prev}">首页</button>
+    <button type="button" ${page <= 1 ? 'disabled' : ''} onclick="${prev}">上一页</button>
+    <span class="page-count">第 ${page}/${pages} 页 · 共 ${total} 篇${suffix}</span>
+    <button type="button" ${page >= pages ? 'disabled' : ''} onclick="${next}">下一页</button>
+    <button type="button" ${page >= pages ? 'disabled' : ''} onclick="${next}">末页</button>
+  </div>`;
+}
+function capStatus(source) {
+  const selected = state.planSources.has(source.id);
+  if (source.key === 'required' && source.configured === false) return { origin: 'config', text: '不可用 · 限制来自当前配置', note: '缺少 SerpAPI Key：未配置时不参与检索' };
+  if (state.planMode === 'preview') return { origin: 'selection', text: '本次仅取首页 · 限制来自当前选择', note: source.pageable ? 'Provider 支持连续翻页；当前检索方式为首页试搜' : '未接入续页；当前为首页试搜' };
+  if (!source.pageable) return { origin: 'provider', text: '仅首页 · 限制来自插件', note: '未接入续页' };
+  return { origin: null, text: '可连续翻页', note: source.key === 'optional' ? '未配置可选 Key 时匿名限流更严' : '' };
+}
+function sourceCapsHtml(src) {
+  return [
+    ['字段', CAP_LABEL[src.fields]], ['布尔', CAP_LABEL[src.bool]], ['通配符', CAP_LABEL[src.wildcard]],
+    ['分页', src.pageable ? '连续' : '仅首页'], ['凭证', KEY_LABEL[src.key]], ['日期', CAP_LABEL[src.date]]
+  ].map(([k, v]) => `<span class="ls-plan-cap">${k}: ${esc(v)}</span>`).join('');
+}
+
+/* ================= 演示外壳 / 左侧导览 ================= */
+function renderDemoBar() {
+  document.getElementById('page-seg').innerHTML = [
+    ['task', '任务结果页'], ['plan', '方案 · 第 3 步']
+  ].map(([key, label]) => `<button type="button" aria-pressed="${state.page === key}" onclick="setPage('${key}')">${label}</button>`).join('');
+  document.getElementById('mode-seg').innerHTML = [
+    ['off', '现状（仅已实现）'], ['on', '含 04–07 新增']
+  ].map(([val, label]) => `<button type="button" aria-pressed="${state.newUI === (val === 'on')}" onclick="setNewUI(${val === 'on'})">${label}</button>`).join('');
+}
+
+function guideAction(label, handler) {
+  return `<button type="button" class="ls-btn ls-btn-ghost" onclick="${handler}">${label}</button>`;
+}
+function renderGuide() {
+  const cooling = state.covCooldownUntil > Date.now();
+  const host = document.getElementById('guide-panel');
+  host.innerHTML = `<div class="guide-inner">
+    <div>
+      <div class="guide-eyebrow">04–07 · 原型对照</div>
+      <h1 class="guide-title">新功能具体加在现有界面的哪里？</h1>
+      <p class="guide-lead">右侧是当前已实现的任务页 / 方案页布局（依据 <code>TaskPane</code>、<code>NewTaskPlanPage</code>、<code>SearchCoverage</code>、<code>PaperCard</code> 还原）。点击顶部「现状 / 含新增」可直接对比：<b>白色实线</b>是现有界面，<b>靛蓝虚线 +「新增」</b>是 04–07 要开发的位置。</p>
+    </div>
+    <div class="guide-legend">
+      <span class="legend-item"><span class="legend-box"></span>现有界面（已实现）</span>
+      <span class="legend-item"><span class="legend-box new"></span>04–07 新增（虚线框）</span>
+      <span class="legend-item">当前：<b>${state.newUI ? '含新增' : '仅现状'}</b></span>
+    </div>
+
+    <section class="guide-card">
+      <div class="guide-card-head"><span class="guide-id">04 · C01</span><strong>检索前能力摘要 + 检索后执行报告</strong></div>
+      <div class="guide-where">落点：<b>方案第 3 步的数据源卡片</b>（检索前，加能力摘要/限制来源）；<b>任务页状态条 →「查看详情」弹窗</b>（检索后，加逐源下一步建议）。现有三层计数、来源明细、完整日志原样保留。</div>
+      <div class="guide-actions">
+        ${guideAction('查看方案第 3 步', 'guideToPlan()')}
+        ${guideAction('打开检索详情弹窗', 'guideOpenCoverage()')}
+      </div>
+    </section>
+
+    <section class="guide-card">
+      <div class="guide-card-head"><span class="guide-id">05 · B01</span><strong>按研究目标语义重排序</strong></div>
+      <div class="guide-where">落点：<b>结果工具栏右侧新增按钮「按目标重排」</b>（打开弹窗）；完成后在<b>现有排序下拉</b>新增「AI 推荐（已评估 100 篇）」，并在<b>分页行下方</b>出现推荐横幅与计数。原「相关度 / 被引次数 / 年份」不变。</div>
+      <div class="guide-actions">
+        ${guideAction(state.rankDone ? '查看重排结果 / 重新评估' : '打开「按目标重排」弹窗', 'guideOpenRank()')}
+      </div>
+    </section>
+
+    <section class="guide-card">
+      <div class="guide-card-head"><span class="guide-id">06 · B02</span><strong>推荐理由与原文定位</strong></div>
+      <div class="guide-where">落点：<b>文献卡片底部操作行新增「为什么推荐」</b>（与「下载 PDF / 存到 Zotero / 打开 / 全文 / DOI」并列）；点击打开<b>居中弹窗</b>，中文解释与原文分栏，未命中的引文标为未核实，只有摘要时标注「依据摘要」。</div>
+      <div class="guide-actions">
+        ${guideAction('打开「为什么推荐」弹窗', 'guideOpenReason()')}
+      </div>
+    </section>
+
+    <section class="guide-card">
+      <div class="guide-card-head"><span class="guide-id">07 · B04</span><strong>推荐批次、反馈与批量操作</strong></div>
+      <div class="guide-where">落点：<b>结果列表上方新增推荐批次条</b>；<b>卡片底部新增反馈按钮</b>（与筛读下拉框分开）；批量动作复用现有下载 / Zotero 流程，新增「下载预演」弹窗；<b>ViewSnapshot</b> 扩展批次与 orderHash 校验。</div>
+      <div class="guide-actions">
+        ${guideAction('生成推荐批次（切到第 2 页）', 'guideBatch()')}
+        ${guideAction('打开下载预演', 'guidePreflight()')}
+      </div>
+      <div class="guide-toggles">
+        <button type="button" class="guide-toggle" aria-pressed="${state.staleView}" onclick="guideToggleStale()">模拟视图过期</button>
+        <button type="button" class="guide-toggle" aria-pressed="${state.round === 3}" onclick="guideToggleRound()">${state.round === 3 ? '回到第 2 轮' : '模拟切换到另一轮次'}</button>
+        <span>${state.batchActive ? `当前：批次 ${state.batchCurrent === 'b2' ? '#2（旧）' : state.batchCurrent === 'b4' ? '#4' : '#3'} · 第 ${state.batchPage}/5 页` : '尚未生成推荐批次'}</span>
+      </div>
+    </section>
+
+    <div class="guide-foot">保持不变（已实现）：任务头（开始检索 / 保存投稿清单 / 轮次 / 加入对话）、检索方案摘要卡、状态条、6 个结果标签页、筛选、排序下拉、文献卡片（筛读 / 分组 / 下载 PDF / 存到 Zotero / 打开 / 全文 / DOI）、分页。<br>另：C01 的 429 冷却${cooling ? `还剩约 ${Math.ceil((state.covCooldownUntil - Date.now()) / 1000)} 秒` : '已结束，可重试'}（打开检索详情可见倒计时）。</div>
+  </div>`;
+}
+
+/* ================= 插件界面：任务结果页 ================= */
+function currentBatchMeta() {
+  const b = state.batchCurrent;
+  if (b === 'b2') return { id: 'rb_2', rankId: 'rk_2a10', no: 2, readonly: true, topN: 20, label: '批次 #2（旧批次 · 只读）' };
+  if (b === 'b4') return { id: 'rb_4', rankId: 'rk_71c3', no: 4, readonly: false, topN: 20, label: '批次 #4（按反馈重新推荐）' };
+  return { id: 'rb_3', rankId: 'rk_4f2a', no: 3, readonly: false, topN: 20, label: '批次 #3（当前）' };
+}
+function currentBatchOrder() {
+  if (state.batchCurrent === 'b2') return B2_ORDER;
+  if (state.batchCurrent === 'b4') return state.newOrder.length ? state.newOrder : EVALUATED;
+  return B3_ORDER;
+}
+function currentFeedback() {
+  if (state.batchCurrent === 'b2') return state.oldFeedback;
+  if (state.batchCurrent === 'b4') return state.feedback4;
+  return state.feedback;
+}
+function recomputeOrder(base, feedback) {
+  const idx = new Map(base.map((p, i) => [p.id, i]));
+  const rank = (f) => (f === 'aligned' ? 0 : f === 'offTopic' ? 2 : 1);
+  return [...base].sort((a, c) => {
+    const d = rank(feedback[a.id]) - rank(feedback[c.id]);
+    return d !== 0 ? d : idx.get(a.id) - idx.get(c.id);
+  });
+}
+function feedbackStats(meta) {
+  const map = currentFeedback();
+  const entries = Object.entries(map);
+  return {
+    total: entries.length,
+    aligned: entries.filter(([, v]) => v === 'aligned').length,
+    offTopic: entries.filter(([, v]) => v === 'offTopic').length
+  };
+}
+
+function paperCardHtml(paper, opts = {}) {
+  const id = paper.id;
+  const screening = state.screenings[id] || 'unread';
+  const group = state.groups[id] || '';
+  const selected = state.selected.has(id);
+  const newUI = state.newUI;
+  const batchMeta = state.batchActive ? currentBatchMeta() : null;
+  const batchFb = batchMeta ? currentFeedback()[id] : undefined;
+  const sources = [paper.id.startsWith('p3') ? null : 'PubMed', paper.id.startsWith('p3') ? 'Semantic Scholar' : 'Europe PMC'].filter(Boolean);
+  const badges = [
+    ...sources.map((s) => `<span class="paper-badge">${s}</span>`),
+    `<span class="paper-badge" style="color:${screening === 'included' ? 'var(--ls-success)' : screening === 'excluded' ? 'var(--ls-error)' : 'var(--ls-ink-2)'}">${SCREEN_LABEL[screening]}</span>`,
+    group !== '' ? `<span class="paper-badge">${esc(group)}</span>` : '',
+    paper.citedBy !== undefined ? `<span class="paper-badge">被引 ${paper.citedBy}</span>` : '',
+    paper.openAccess ? '<span class="paper-badge">开放获取</span>' : '',
+    `<span class="paper-badge" style="color:${paper.pdf === 'downloaded' ? 'var(--ls-success)' : paper.pdf === 'available' ? 'var(--ls-info)' : 'var(--ls-ink-3)'}">${PDF_LABEL[paper.pdf] || PDF_LABEL.unknown}</span>`,
+    paper.state === 'unevaluated' ? '<span class="paper-badge" style="color:var(--ls-ink-3)">未评估</span>' : '',
+    paper.state === 'insufficient' ? '<span class="paper-badge" style="color:var(--ls-warn)">信息不足 · 保留原序</span>' : '',
+    opts.rankBadge || ''
+  ].join('');
+  const canWhy = newUI && state.rankDone && paper.state === 'evaluated' && !opts.noWhy;
+  const whyBtn = canWhy
+    ? `<span class="new-inline"><button type="button" onclick="openReason('${id}')">为什么推荐</button>${state.batchActive ? '' : '<span class="new-tag">新增</span>'}</span>`
+    : '';
+  const groupOptions = [`<option value="">未分组</option>`, state.groupCreated ? `<option value="${esc(state.groupName)}" ${group === state.groupName ? 'selected' : ''}>${esc(state.groupName)}</option>` : ''].join('');
+  const feedbackRow = state.batchActive && newUI ? `<div class="feedback-row">
+      ${state.batchActive && batchMeta && batchMeta.readonly ? '' : '<span class="new-tag">新增</span>'}
+      <span class="feedback-label">本批次反馈：</span>
+      <button type="button" class="feedback-btn aligned" aria-pressed="${batchFb === 'aligned'}" ${batchMeta.readonly ? 'disabled' : ''} onclick="setFeedback('${id}','aligned')">符合方向</button>
+      <button type="button" class="feedback-btn off" aria-pressed="${batchFb === 'offTopic'}" ${batchMeta.readonly ? 'disabled' : ''} onclick="setFeedback('${id}','offTopic')">偏题</button>
+      <span class="page-count">仅用于重新推荐；正式筛读仍看下方下拉框</span>
+    </div>` : '';
+  return `<li>
+    <article class="ls-paper-card" data-selected="${selected}">
+      <div class="ls-paper-heading">
+        <input type="checkbox" aria-label="选择这篇文献" ${selected ? 'checked' : ''} onchange="toggleSelect('${id}')" />
+        <a class="ls-paper-title" href="#" onclick="event.preventDefault();toast('打开文献详情（现有功能）')">${esc(paper.title)}</a>
+      </div>
+      <div class="paper-meta">${esc(paper.authors)} · ${esc(paper.venue)} · ${paper.year}${state.batchActive ? ` · <span style="font-family:var(--ls-mono)">${esc(id)}</span>` : ''}</div>
+      <div class="ls-paper-badges">${badges}</div>
+      <div class="ls-paper-abstract">${paper.abstract ? esc(paper.abstract) : '摘要缺失，无法根据摘要判断研究设计。'}</div>
+      ${feedbackRow}
+      <footer class="ls-paper-footer">
+        <div class="ls-paper-state">
+          <select aria-label="筛读状态" onchange="setScreening('${id}', this.value)">
+            ${['unread','read','included','excluded'].map((v) => `<option value="${v}" ${screening === v ? 'selected' : ''}>${SCREEN_LABEL[v]}</option>`).join('')}
+          </select>
+          <select aria-label="分组" onchange="setGroup('${id}', this.value)">
+            ${groupOptions}
+          </select>
+        </div>
+        <div class="ls-paper-actions">
+          <button type="button" onclick="toast('下载 PDF（现有 DownloadDialog）')">下载 PDF</button>
+          <button type="button" onclick="toast('存入 Zotero（现有 ZoteroSyncDialog）')">存到 Zotero</button>
+          <button type="button" onclick="toast('打开文献详情（现有功能）')">打开</button>
+          <button type="button" onclick="toast('全文阅读（现有功能）')">全文</button>
+          <a href="https://doi.org/10.1000/example" target="_blank" rel="noreferrer">DOI</a>
+          ${whyBtn}
+        </div>
+      </footer>
+    </article>
+  </li>`;
+}
+
+function rankBannerHtml() {
+  return `<div class="new-block rank-banner">
+    <div class="rank-banner-head">
+      <span class="new-tag">新增</span>
+      <strong>从已评估的 100 篇中推荐前 20 篇</strong>
+      <div class="rank-metrics">
+        <span class="metric-chip">已评估 100</span>
+        <span class="metric-chip">信息不足 8</span>
+        <span class="metric-chip">未评估 1,100</span>
+      </div>
+    </div>
+    <div class="form-hint">评估只依据标题与摘要；信息不足 8 篇保留原 RRF 顺序，其余 1,100 篇未评估、仍在后面可浏览。切换原序不会改变筛读状态。</div>
+    <div class="banner-actions">
+      <button type="button" class="ls-btn ls-btn-primary" onclick="generateBatch()">生成推荐批次（前 20 篇）${ICON.arrow}</button>
+      <button type="button" class="ls-btn ls-btn-ghost" onclick="setSort('relevance')">切回原序</button>
+      <button type="button" class="ls-btn ls-btn-ghost" onclick="openRank()">重新评估</button>
+      <span class="page-count">排序快照 rk_4f2a · 模型 deepseek-chat</span>
+    </div>
+  </div>`;
+}
+
+function batchBannerHtml() {
+  const meta = currentBatchMeta();
+  const stats = feedbackStats(meta);
+  const b = state.batchCurrent;
+  return `<div class="new-block batch-banner">
+    <div class="rank-banner-head">
+      <span class="new-tag">新增</span>
+      <strong>${b === 'b2' ? '旧批次 #2（只读）' : b === 'b4' ? '批次 #4 · 按反馈重新推荐' : '推荐批次 #3'}</strong>
+      <span class="new-badge">前 20 篇</span>
+      <div class="rank-metrics">
+        <select aria-label="选择推荐批次" onchange="selectBatch(this.value)" style="min-height:26px!important;font-size:11.5px!important;max-width:210px;padding:1px 6px!important">
+          <option value="b3" ${b === 'b3' ? 'selected' : ''}>批次 #3（当前 · 从已评估 100 篇取前 20）</option>
+          ${state.generatedOnce ? `<option value="b4" ${b === 'b4' ? 'selected' : ''}>批次 #4（按反馈重新推荐）</option>` : ''}
+          <option value="b2" ${b === 'b2' ? 'selected' : ''}>批次 #2（旧批次 · 只读）</option>
+        </select>
+      </div>
+    </div>
+    <div class="batch-stats">
+      <span class="metric-chip">已评估 100</span><span class="metric-chip">信息不足 8</span><span class="metric-chip">未评估 1,100</span>
+      <span class="metric-chip">已反馈 ${stats.total}</span><span class="metric-chip">符合方向 ${stats.aligned}</span><span class="metric-chip">偏题 ${stats.offTopic}</span>
+    </div>
+    <div class="form-hint">${b === 'b2'
+      ? '旧批次顺序与反馈保留供对照，不被新推荐改写；按钮为只读。'
+      : b === 'b4'
+        ? '依据批次 #3 的反馈重新推荐生成；旧批次 #3 仍可在下拉中查看。'
+        : '按快照顺序浏览全部已评估 100 篇（每页 20 条，共 5 页）；前 20 篇带推荐徽标。反馈与正式筛读 / 分组分开保存。'}</div>
+    <div class="banner-actions">
+      <button type="button" class="ls-btn ls-btn-primary" ${meta.readonly ? 'disabled' : ''} onclick="regenerateBatch()">${b === 'b4' ? '已按反馈重新推荐' : state.generatedOnce ? '查看按反馈重新推荐结果' : '据此重新推荐'}</button>
+      <button type="button" class="ls-btn ls-btn-ghost" ${meta.readonly || state.groupCreated ? 'disabled' : ''} onclick="openGroupConfirm()">${state.groupCreated ? '已建立分组：' + esc(state.groupName) : '建立分组'}</button>
+      <button type="button" class="ls-btn ls-btn-ghost" onclick="openPreflight()">下载预演</button>
+      <button type="button" class="ls-btn ls-btn-ghost" onclick="zoteroBatch()">交给 Zotero</button>
+      <button type="button" class="ls-btn ls-btn-text" onclick="exitBatch()">退出推荐视图</button>
+    </div>
+    ${state.groupCreated ? `<div class="ok-box">${ICON.check}<span>已建立分组「${esc(state.groupName)}」：批次 #3 前 20 篇写入正式分组；这些条目的筛读仍为原值，反馈记录仍只属于批次。</span></div>` : ''}
+  </div>`;
+}
+
+function renderTaskPanel() {
+  const round3 = state.round === 3;
+  const newUI = state.newUI;
+  if (state.rankDone && !newUI) { state.rankDone = false; state.sort = 'relevance'; }
+  if (state.batchActive && !newUI) state.batchActive = false;
+  if (state.sort === 'ai' && !newUI) state.sort = 'relevance';
+
+  const meta = state.batchActive ? currentBatchMeta() : null;
+  const batchOrder = state.batchActive ? currentBatchOrder() : [];
+  const batchPages = 5;
+  const batchPage = Math.min(batchPages, Math.max(1, state.batchPage));
+  const batchStart = (batchPage - 1) * PAGE_SIZE;
+  const batchPageItems = state.batchActive ? batchOrder.slice(batchStart, batchStart + PAGE_SIZE) : [];
+  const orderHash = state.batchCurrent === 'b2' ? ORDER_HASH_B2 : state.batchCurrent === 'b4' ? hashOrder((state.newOrder.length ? state.newOrder : B3_ORDER).map((p) => p.id)) : ORDER_HASH_B3;
+
+  let listItems = [];
+  let pager = '';
+  let sortValue = state.sort;
+  if (round3) {
+    listItems = [];
+  } else if (state.batchActive) {
+    sortValue = 'ai';
+    listItems = batchPageItems;
+    pager = pagerHtml(batchPage, batchPages, 100, 'batchPageGo(-1)', 'batchPageGo(1)', '（批次内）');
+  } else if (state.rankDone && state.sort === 'ai') {
+    listItems = RANK_ORDER_IDS.slice(0, 5).map((id) => PAPER_BY_ID.get(id));
+    pager = pagerHtml(1, 60, 1200, 'toast(\'原型仅演示第 1 页\')', 'toast(\'原型仅演示第 1 页\')').replace('共 1200 篇', '共 1,200 篇');
+  } else {
+    listItems = RRF_ORDER.map((id) => PAPER_BY_ID.get(id));
+    pager = pagerHtml(1, 60, 1200, 'toast(\'原型仅演示第 1 页\')', 'toast(\'原型仅演示第 1 页\')').replace('共 1200 篇', '共 1,200 篇');
+  }
+
+  const cards = round3 ? '' : listItems.map((paper, idx) => {
+    let rankBadge = '';
+    if (newUI && state.rankDone && (state.sort === 'ai' || state.batchActive)) {
+      if (state.batchActive) {
+        const globalRank = batchStart + idx + 1;
+        rankBadge = globalRank <= (meta ? meta.topN : 20)
+          ? `<span class="new-badge">推荐 · 前 20</span>`
+          : `<span class="new-badge">批次内 #${globalRank}</span>`;
+      } else {
+        rankBadge = `<span class="new-badge">AI 推荐 #${idx + 1}</span>`;
+      }
+    }
+    return paperCardHtml(paper, { rankBadge });
+  }).join('');
+
+  const sortOptions = [
+    ['relevance', '相关度'], ['citations', '被引次数'], ['year', '年份'],
+    ...(newUI && state.rankDone ? [['ai', 'AI 推荐（已评估 100 篇）']] : [])
+  ].map(([value, label]) => `<option value="${value}" ${sortValue === value ? 'selected' : ''}>${label}</option>`).join('');
+
+  const coolLeft = Math.max(0, Math.ceil((state.covCooldownUntil - Date.now()) / 1000));
+  const cooling = coolLeft > 0;
+
+  const coverageBar = `<section class="ls-search-status" aria-label="本轮检索完整性">
+      <div class="ls-search-status-copy" role="status" aria-live="polite">
+        <strong style="color:${round3 ? 'var(--ls-accent-ink)' : 'var(--ls-warn)'}">${round3 ? '第 3 轮尚未执行' : '尚未确认取全'}</strong>
+        ${round3 ? '' : '<span>本轮保存 1,200 篇</span>'}
+        ${round3 ? '' : `<span class="ls-search-status-note">来源限流冷却中（${cooling ? 'OpenAlex 约 ' + coolLeft + ' 秒后可重试' : 'OpenAlex 已可重试'}）；Crossref 仅首页，无法继续翻页</span>`}
+      </div>
+      <div class="ls-search-detail-actions">
+        ${round3 ? '' : `<button class="ls-btn ls-btn-ghost ls-btn-compact" type="button" disabled title="当前没有可续取的分页或失败来源">检索更多文献</button>`}
+        <button class="ls-btn ls-btn-text" type="button" aria-haspopup="dialog" onclick="openCoverage()">查看详情</button>
+      </div>
+    </section>`;
+
+  const resultsToolbar = `<div class="results-toolbar">
+      <div class="results-toolbar-row">
+        ${round3 ? '' : '<span>全文已获取 23 / 1,200</span>'}
+        <button type="button" class="filter-btn" onclick="toast('筛选器（现有功能）')">☰ 筛选 <span class="ls-count-pill" data-zero="true">0</span></button>
+        <div class="results-actions">
+          <button type="button" class="ls-btn ls-btn-quiet" onclick="toast('RIS 工具（现有功能）')">RIS 工具</button>
+          <button type="button" class="ls-btn ls-btn-quiet" onclick="toast('按当前筛选导出（现有功能）')">导出 <span style="font-size:10px">▾</span></button>
+          ${newUI ? `<span class="new-inline"><button type="button" class="ls-btn ls-btn-ghost" onclick="openRank()">${ICON.spark} 按目标重排</button><span class="new-tag">新增</span></span>` : ''}
+        </div>
+      </div>
+    </div>`;
+
+  const sortRow = round3 ? '' : `<div class="sort-row">
+      <label class="sort-label">排序
+        <select aria-label="排序" onchange="setSort(this.value)" ${state.batchActive ? 'disabled' : ''}>
+          ${sortOptions}
+        </select>
+      </label>
+      ${newUI && state.rankDone && !state.batchActive ? '<span class="new-tag">新增选项：AI 推荐</span>' : ''}
+      <div class="page-actions">
+        <button type="button" class="page-action" onclick="selectPage()">本页全选</button>
+        <button type="button" class="page-action" ${state.selected.size === 0 ? 'disabled' : ''} onclick="clearSelection()">取消全选</button>
+        ${state.selected.size > 0 ? `<span class="page-count">已选 ${state.selected.size} 篇（跨页保留）</span>` : ''}
+      </div>
+      ${pager}
+    </div>`;
+
+  const banner = round3
+    ? `<div class="warn-box">${ICON.warn}<span><b>已切换到第 3 轮</b>：上一轮的推荐批次与勾选已清除，不会应用到新结果。第 3 轮尚未评估，需要按研究目标重新评估后才能生成推荐批次。</span><div><button type="button" class="ls-btn ls-btn-ghost ls-btn-compact" onclick="roundBack()">回到第 2 轮查看旧批次</button></div></div>`
+    : state.batchActive && newUI
+      ? batchBannerHtml()
+      : (state.rankDone && newUI ? rankBannerHtml() : '');
+
+  const listBlock = round3
+    ? `<div class="paper-empty">第 3 轮尚未执行或尚未评估；切回第 2 轮可查看旧推荐批次（只读）。</div>`
+    : listItems.length > 0
+      ? `<ul class="ls-paper-list">${cards}</ul>
+         ${state.batchActive ? pager : ''}
+         <div class="proto-footnote">${state.batchActive
+            ? `原型在推荐批次内渲染整页 20 条，便于与「下载预演」逐条核对 ID；共 ${batchPages} 页 × 20 条 = 已评估 100 篇。`
+            : '原型仅渲染当前页前几条示例卡片；真实每页 20 条。'}</div>`
+      : `<div class="paper-empty">当前筛选没有匹配文献。</div>`;
+
+  const tabItems = [
+    ['results', '结果（1,200）', true], ['overview', '概览'], ['fulltext', '全文台账'], ['groups', '分组'], ['notes', '笔记'], ['compare', '对比']
+  ];
+  const tabs = tabItems.map(([key, label, current]) => `<div class="ls-seg-item" role="tab" aria-selected="${!!current}" aria-current="${current ? 'page' : ''}" tabindex="0" onclick="clickTab('${key}')">${label}</div>`).join('');
+
+  document.getElementById('plugin-root').innerHTML = `
+    <header class="ls-task-head">
+      <div class="task-header-top">
+        <div class="task-header-lead">
+          <div class="ls-page-title">大语言模型临床决策支持（近五年）</div>
+          <button type="button" class="ls-btn ls-btn-quiet task-switch" title="切换任务" aria-label="切换任务" onclick="toast('任务列表（现有功能）')">${ICON.switch}</button>
+        </div>
+        <div class="task-actions">
+          <button type="button" class="ls-btn ls-btn-ghost" title="按当前查询条件重新执行本轮检索，不新增轮次" onclick="toast('开始检索（现有功能）')">${ICON.run} 开始检索</button>
+          <button type="button" class="ls-btn ls-btn-ghost" onclick="toast('保存投稿清单（现有功能）')">保存投稿清单</button>
+          <button type="button" class="ls-btn ls-btn-ghost" title="查看检索历史" onclick="toast('检索历史与轮次（现有功能）')">${ICON.history} 第${state.round}轮查询</button>
+          <button type="button" class="ls-btn ls-btn-quiet" title="把任务 id 与当前检索条件作为引用写入会话草稿" onclick="toast('加入对话（现有功能）')">${ICON.chat} 加入对话</button>
+        </div>
+      </div>
+      <section class="ls-task-plan" aria-label="检索方案">
+        <div class="plan-head">
+          <span class="plan-title">检索方案</span><span class="plan-badge">方案 v3</span><span class="plan-badge">手工创建</span>
+          <span class="plan-muted">deepseek/deepseek-chat</span>
+          <button type="button" class="ls-btn-text" onclick="toast('修改方案（现有功能）')">修改方案</button>
+        </div>
+        <div class="plan-request">原始需求：近五年大语言模型在临床决策支持中的真实应用，优先临床应用研究。</div>
+        <div class="plan-meta">
+          <span>检索块 2/2 启用</span>
+          <span>数据源：PubMed / Europe PMC / OpenAlex / Crossref</span>
+          <span class="ls-task-collection-mode">连续收集</span>
+          <span>语种：不限</span>
+          <span>优先考虑：3 项</span>
+        </div>
+      </section>
+      ${coverageBar}
+    </header>
+    <div class="ls-seg ls-task-tabs" role="tablist">${tabs}</div>
+    <div class="task-scroll">
+      ${resultsToolbar}
+      ${sortRow}
+      ${banner}
+      ${listBlock}
+    </div>`;
+
+  if (cooling && state.modal === 'coverage') scheduleTick();
+}
+
+/* ================= 插件界面：方案第 3 步（检索前 C01） ================= */
+function renderPlanPage() {
+  const newUI = state.newUI;
+  const modePreview = state.planMode === 'preview';
+  const continuous = SOURCES.filter((s) => s.pageable && !(s.key === 'required' && s.configured === false));
+  const firstPage = SOURCES.filter((s) => !s.pageable && !(s.key === 'required' && s.configured === false));
+  const configBlocked = SOURCES.filter((s) => s.key === 'required' && s.configured === false);
+  const sourceRows = SOURCES.map((src) => {
+    const selected = state.planSources.has(src.id);
+    const cs = capStatus(src);
+    const unavailable = src.key === 'required' && src.configured === false;
+    const originBadge = newUI
+      ? `<span class="new-badge">${unavailable ? '不可用 · 限制来自当前配置' : modePreview ? '本次仅取首页 · 限制来自当前选择' : cs.origin === 'provider' ? '仅首页 · 限制来自插件' : '可连续翻页'}</span>`
+      : '';
+    const newNote = newUI
+      ? `<span class="ls-plan-hint" style="${cs.origin === 'config' ? 'color:var(--ls-warn)' : ''}">${esc(cs.note || (cs.origin === 'provider' ? '未接入续页（限制来自插件）' : ''))}${src.key === 'optional' && !unavailable && cs.origin === null ? '；可选 Key 未配置时匿名限流更严' : ''}</span>`
+      : '';
+    return `<button type="button" class="ls-plan-source" aria-pressed="${selected}" ${unavailable ? 'style="opacity:.72"' : ''} onclick="togglePlanSource('${src.id}')">
+      <span class="ls-plan-check">${selected ? '✓' : ''}</span>
+      <span class="ls-plan-source-body">
+        <span class="ls-plan-source-name" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">${esc(src.name)}${originBadge}</span>
+        <span class="ls-plan-caps">${sourceCapsHtml(src)}</span>
+        <span class="ls-plan-hint">${esc(src.limit)}</span>
+        ${newNote}
+      </span>
+    </button>`;
+  }).join('');
+
+  const newSummary = !newUI ? '' : `<div class="new-block">
+      <div class="rank-banner-head">
+        <span class="new-tag">新增</span>
+        <strong>检索前 · 来源覆盖能力摘要</strong>
+        <span class="page-count">Provider + 当前设置，与 literature_sources、检索报告共用</span>
+      </div>
+      ${modePreview
+        ? `<div class="form-hint">当前检索方式为「首页试搜」：所有已选来源本次仅取首页，<b>限制来自当前选择</b>；切回「连续收集」后恢复各来源真实分页能力。</div>`
+        : `<div class="form-hint"><b>可连续翻页（${continuous.length} 个）</b>：${continuous.map((s) => esc(s.name)).join('、')}；<b>仅首页（${firstPage.length} 个，限制来自插件 · 未接入续页）</b>：${firstPage.map((s) => esc(s.name)).join('、')}；<b>不可用（${configBlocked.length} 个，限制来自当前配置）</b>：${configBlocked.map((s) => esc(s.name)).join('、')}（缺少 SerpAPI Key）。</div>`}
+      <div class="form-hint">能力摘要会随本次采集方式和配置变化；不承诺未接入的续页，也不隐藏不可用来源。</div>
+    </div>`;
+
+  const previewCards = [
+    { source: 'PubMed', mode: '原样传递', ok: true, note: '预览仅验证检索式与首页可用性，不写入任务结果' },
+    { source: 'Crossref', mode: '明确改写', ok: true, note: '字段被移除，保留布尔与分页' }
+  ].map((p) => `<div class="ls-plan-preview">
+      <div class="ls-plan-preview-head">
+        <span class="ls-plan-preview-source">${p.source}</span>
+        <span class="ls-plan-badge ls-plan-badge--accent">${p.mode}</span>
+        <span class="ls-plan-badge">预览可用</span>
+      </div>
+      <div class="ls-plan-hint">${p.note}</div>
+    </div>`).join('');
+
+  document.getElementById('plugin-root').innerHTML = `
+    <div class="ls-plan-page">
+      <div class="ls-plan-head">
+        <div class="ls-plan-heading">
+          <div class="ls-plan-title">新建检索方案</div>
+          <div class="ls-plan-sub">从需求到可执行检索式，分 4 步确认后保存或开始检索。</div>
+        </div>
+        <button type="button" class="ls-plan-btn ls-plan-btn--ghost" onclick="toast('返回历史任务（现有功能）')">返回历史</button>
+      </div>
+      <div class="ls-plan-stepper" role="list">
+        <div class="ls-plan-step" data-done="true"><span class="ls-plan-step-no">✓</span>需求拆解</div>
+        <div class="ls-plan-step" data-done="true"><span class="ls-plan-step-no">✓</span>概念与词表</div>
+        <div class="ls-plan-step" aria-current="step"><span class="ls-plan-step-no">3</span>数据源与检索式</div>
+        <div class="ls-plan-step"><span class="ls-plan-step-no">4</span>确认</div>
+      </div>
+
+      <div class="ls-plan-card">
+        <div class="ls-plan-section-title">检索策略</div>
+        <div class="ls-plan-strategy-grid">
+          <button type="button" class="ls-plan-strategy" aria-pressed="false" onclick="toast('切换策略会重置推荐来源（现有功能）')">
+            <span class="ls-plan-strategy-name">快速预览</span><span class="ls-plan-strategy-desc">少量核心来源，快速确认方向。</span>
+          </button>
+          <button type="button" class="ls-plan-strategy" aria-pressed="false" onclick="toast('切换策略会重置推荐来源（现有功能）')">
+            <span class="ls-plan-strategy-name">专题调研</span><span class="ls-plan-strategy-desc">覆盖主要相关来源，适合系统调研。</span>
+          </button>
+          <button type="button" class="ls-plan-strategy" aria-pressed="true" onclick="toast('切换策略会重置推荐来源（现有功能）')">
+            <span class="ls-plan-strategy-name">穷尽收集</span><span class="ls-plan-strategy-desc">启用全部免费来源并按分页继续收集，受保存上限与页数预算约束。</span>
+          </button>
+        </div>
+
+        <div class="ls-plan-section-title">执行设置</div>
+        <div class="ls-plan-hint">控制每个「检索式 × 数据源」取多少页以及保存上限；切换检索策略会重置为推荐值，之后可手动覆盖。</div>
+        <div class="ls-plan-row">
+          <label>检索方式
+            <select aria-label="检索方式" onchange="setPlanMode(this.value)">
+              <option value="continuous" ${state.planMode === 'continuous' ? 'selected' : ''}>连续收集</option>
+              <option value="preview" ${state.planMode === 'preview' ? 'selected' : ''}>首页试搜</option>
+            </select>
+          </label>
+          <label>本轮保存上限 <input type="number" value="1000" style="width:84px" /></label>
+          <label>本次请求页数 <input type="number" value="50" style="width:76px" /></label>
+        </div>
+
+        <div class="ls-plan-section-head">
+          <div class="ls-plan-section-title">数据源</div>
+          <button type="button" class="ls-plan-btn ls-plan-btn--ghost" onclick="toast('恢复推荐来源（现有功能）')">恢复推荐来源</button>
+        </div>
+        <div class="ls-plan-hint">只对已选来源预览与发起请求；未选来源不请求。</div>
+        ${newSummary}
+        <div class="ls-plan-sources">${sourceRows}</div>
+
+        <div class="ls-plan-section-title">检索块</div>
+        <div class="ls-plan-hint">勾选检索块后，对其覆盖的来源生成适配检索式并预览首页可用性。</div>
+        <div class="ls-plan-block">
+          <div class="ls-plan-block-head">
+            <button type="button" class="ls-plan-badge ls-plan-badge--accent" onclick="toast('检索块开关（现有功能）')">ON</button>
+            <span class="ls-plan-block-name">核心概念组合</span>
+            <span class="ls-plan-badge">必选</span>
+            <span class="ls-plan-badge">自动排列</span>
+          </div>
+          <code class="ls-plan-code">("large language model*" OR "LLM" OR "generative AI") AND ("clinical decision support" OR "clinical decision-making")</code>
+          <div class="ls-plan-preview">${previewCards}</div>
+        </div>
+      </div>
+
+      <div class="ls-plan-footer">
+        <div class="ls-plan-row">
+          <button type="button" class="ls-plan-btn ls-plan-btn--ghost" onclick="setPage('task')">返回任务页</button>
+          <button type="button" class="ls-plan-btn ls-plan-btn--ghost" onclick="toast('保存草稿（现有功能）')">保存草稿</button>
+        </div>
+        <div class="ls-plan-row">
+          <span class="ls-plan-faint">${newUI ? '虚线框「新增」部分为 C01 补充；其余为 01–03 已实现界面' : '当前为已实现界面（未显示 04–07 新增）'}</span>
+          <button type="button" class="ls-plan-btn ls-plan-btn--primary" onclick="toast('下一步：确认（现有功能）')">下一步：确认</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+function renderPlugin() {
+  if (state.page === 'plan') renderPlanPage();
+  else renderTaskPanel();
+}
+
+/* ================= 弹窗：C01 检索详情 ================= */
+function renderCoverageModal() {
+  const coolLeft = Math.max(0, Math.ceil((state.covCooldownUntil - Date.now()) / 1000));
+  const cooling = coolLeft > 0;
+  const allCaps = state.allCapsOpen ? SOURCES.map((src) => {
+    const cs = capStatus(src);
+    const cls = cs.origin === 'config' ? 'err' : cs.origin === 'provider' ? 'warn' : cs.origin === 'selection' ? 'info' : 'ok';
+    return `<div class="advice-row" style="padding:6px 8px"><div class="advice-head"><strong>${esc(src.name)}</strong><span class="basis-pill ${cls}">${esc(cs.text)}</span>${src.key === 'optional' ? '<span class="basis-pill">可选 Key</span>' : src.key === 'required' ? '<span class="basis-pill err">需 Key</span>' : ''}</div><div class="advice-counts">${esc(src.limit)}</div></div>`;
+  }).join('') : '';
+
+  const adviceRows = [
+    {
+      key: 'pubmed', name: 'PubMed', chips: ['可连续', '已翻完'], chipCls: ['ok', 'ok'],
+      counts: '总命中 1,284 · 已取回 1,284 · 过滤后 1,188',
+      label: '外部补查建议', cls: 'ls-btn-ghost', disabled: false,
+      note: '来源分页已取完，不再提供“继续”。如需更全：调整检索式缩小范围，或到外部数据库 / 其他可连续来源补查；本来源没有“下一页”。'
+    },
+    {
+      key: 'crossref', name: 'Crossref', chips: ['仅首页', '限制来自插件'], chipCls: ['warn', 'warn'],
+      counts: '总命中 未知 · 已取回 50 · 过滤后 47',
+      label: '在可连续来源补查', cls: 'ls-btn-ghost', disabled: false,
+      note: '限制来自插件：当前未接入 Crossref 续页，不能靠调大上限解决。可用 PubMed / Europe PMC / OpenAlex 补查，或记录“Crossref 仅首页”后继续分析。总命中未知，不显示为 0。'
+    },
+    {
+      key: 'openalex', name: 'OpenAlex', chips: ['可连续', '429 限流'], chipCls: ['ok', 'warn'],
+      counts: '总命中 8,612 · 已取回 0 · 过滤后 0',
+      label: state.covRetried ? '已提交重试' : cooling ? `冷却后重试（约 ${coolLeft}s）` : '冷却后重试',
+      cls: 'ls-btn-primary', disabled: cooling || state.covRetried,
+      note: cooling ? `上游 429 冷却中，约 ${coolLeft} 秒后（${new Date(state.covCooldownUntil).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}）可重试；冷却期内不重复请求。` : state.covRetried ? '已提交重试（原型示意）：真实执行会从第 1 页继续，成功后计数回到报告。' : '冷却结束，可以重试第 1 页；重试仍限流则继续等待。'
+    }
+  ].map((r) => `<div class="advice-row">
+      <div class="advice-head">
+        <strong>${r.name}</strong>
+        ${r.chips.map((chip, i) => `<span class="basis-pill ${r.chipCls[i]}">${chip}</span>`).join('')}
+      </div>
+      <div class="advice-counts">${esc(r.counts)}</div>
+      <div class="advice-actions">
+        <button type="button" class="ls-btn ${r.cls}" ${r.disabled ? 'disabled' : ''} onclick="${r.key === 'openalex' ? 'covRetry()' : `toggleAdvice('${r.key}')`}">${esc(r.label)}${r.key === 'openalex' ? ' ' + ICON.arrow : ''}</button>
+        ${r.key !== 'openalex' ? `<button type="button" class="ls-btn ls-btn-text" onclick="toggleAdvice('${r.key}')">${state.covAdviceOpen[r.key] ? '收起说明' : '查看说明'}</button>` : ''}
+      </div>
+      ${state.covAdviceOpen[r.key] || (r.key === 'openalex' && state.covRetried) ? `<div class="advice-note" role="status">${esc(r.note)}</div>` : ''}
+    </div>`).join('');
+
+  const newBlock = !state.newUI ? '' : `<div class="new-block">
+      <div class="rank-banner-head">
+        <span class="new-tag">新增</span>
+        <strong>来源覆盖能力与下一步</strong>
+        <span class="page-count">由共享方法生成，与 literature_sources / 检索日志一致</span>
+      </div>
+      <div class="form-hint">限制来源：<b>插件</b> = Provider 未接入续页；<b>当前配置</b> = 缺少必需 Key / 当前采集方式 / 上限与页数预算；<b>运行时</b> = 429 冷却或请求失败。执行结束不等于取全，来源总命中不相加。</div>
+      ${adviceRows}
+      ${cooling || state.covRetried ? '' : '<div class="form-hint" style="color:var(--ls-success)">OpenAlex 冷却已结束，可点击“冷却后重试”；PubMed 已翻完仍保持“外部补查建议”，不出现“继续”。</div>'}
+      <div class="banner-actions">
+        <button type="button" class="ls-btn ls-btn-text" onclick="toggleAllCaps()">${state.allCapsOpen ? '收起全部来源能力' : '查看全部来源能力（11 个）'}</button>
+      </div>
+      ${allCaps}
+    </div>`;
+
+  return `<div class="modal-overlay" role="presentation" onclick="overlayClose(event)">
+    <div class="ls-modal" role="dialog" aria-modal="true" aria-label="本轮检索详情" onclick="event.stopPropagation()">
+      <div class="modal-head">
+        <div class="modal-head-main">
+          <div class="modal-title-row"><span class="modal-title">本轮检索详情</span>${state.newUI ? '<span class="new-tag">含 C01 新增</span>' : '<span class="plan-badge">现状（未含新增）</span>'}</div>
+          <div class="modal-sub">第 2 轮 · 大语言模型临床决策支持（近五年）</div>
+        </div>
+        <button type="button" class="modal-close" aria-label="关闭" onclick="closeModal()">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="ls-search-detail-flow">
+          <strong class="ls-coverage-state" style="color:${state.newUI ? 'var(--ls-warn)' : 'var(--ls-warn)'}">尚未确认取全</strong>
+          <div class="ls-search-counts">
+            <div><span>已取回</span><strong>1,334</strong></div>
+            <div><span>合并去重</span><strong>1,200</strong></div>
+            <div><span>本轮保存</span><strong>1,200</strong></div>
+          </div>
+          ${newBlock}
+          <details>
+            <summary>查看来源数量与停止原因</summary>
+            <div class="ls-search-source"><strong>PubMed · q1 核心概念组合</strong><span>总命中 1,284 · 已取回 1,284 · 过滤后 1,188</span><span style="color:var(--ls-success)">来源分页结束</span></div>
+            <div class="ls-search-source"><strong>Crossref · q1 核心概念组合</strong><span>总命中 未知 · 已取回 50 · 过滤后 47</span><span style="color:var(--ls-warn)">仅支持首页，完整性未知</span></div>
+            <div class="ls-search-source"><strong>OpenAlex · q1 核心概念组合</strong><span>总命中 8,612 · 已取回 0 · 过滤后 0</span><span style="color:var(--ls-warn)">来源限流，${cooling ? '约 ' + coolLeft + ' 秒后可重试' : '现已可重试'}</span></div>
+          </details>
+          <p>本轮在线检索保存上限：1500 篇。</p>
+          <details>
+            <summary>完整统计与口径说明</summary>
+            <p>已取回 1,334 条 · 过滤 99 · 无效/缺详情 0 · 过滤后 1,235 · 合并去重 1,200 篇 · 合并后过滤通过 1,200 · 保存 1,200 篇</p>
+            <p>以上为本轮在线检索；外部导入另计。来源总命中不能相加作为去重总数，执行结束不等于取全。</p>
+          </details>
+          <div class="ls-search-detail-meta">
+            <div>手工创建 · 2026/12/22 10:15</div>
+            <div>第 2 轮查询 · 已完成</div>
+            <div>本轮过滤后取回 1,235 条 · 去重 1,200 篇 · 任务结果 1,200 篇</div>
+          </div>
+          <details><summary>详细检索条件</summary><p>数据源：PubMed / Europe PMC / OpenAlex / Crossref；检索块：核心概念组合（启用）；年份：2020–2026；检索方式：连续收集。</p></details>
+          <details ${state.covLogOpen ? 'open' : ''} ontoggle="event.target.open && (state.covLogOpen = true)">
+            <summary>完整检索日志</summary>
+            <pre class="ls-search-report">## 检索执行记录
+任务：大语言模型临床决策支持 / round r2
+检索完整性：尚未确认取全。执行结束不等于全部取完。
+数量口径：已观测 1,334 条；过滤 99 条；过滤后 1,235；合并去重 1,200 篇；保存 1,200 篇。
+- pubmed / q1：来源报告总命中 1,284；返回 1,284；已观察 1,284；过滤后 1,188；来源分页结束
+- crossref / q1：来源报告总命中 未知；返回 50；已观察 50；过滤后 47；仅支持首页，完整性未知
+- openalex / q1：来源报告总命中 8,612；返回 0；已观察 0；来源限流，${cooling ? '冷却后重试（约 ' + coolLeft + 's）' : '现已可重试'}
+不同来源/检索块的总命中不可相加作为去重总量。</pre>
+          </details>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <span class="footer-note">执行操作（暂停 / 继续 / 调整上限）保留在主界面状态条；弹窗只展示统计、溯源和日志。</span>
+        <button type="button" class="ls-btn ls-btn-ghost ls-btn-compact" onclick="closeModal()">返回结果</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+/* ================= 弹窗：B01 按目标重排 ================= */
+function renderRankModal() {
+  const r = state;
+  const running = state.rankRunning;
+  const pct = running ? Math.round((state.rankProgress / 4) * 100) : state.rankDone ? 100 : 0;
+  const scopeLabel = state.rankScope === 'filter' ? '当前筛选结果（1,200 篇）' : state.rankScope === 'selected' ? `已勾选（${state.selected.size} 篇）` : '整个任务（1,200 篇）';
+  return `<div class="modal-overlay" role="presentation" onclick="overlayClose(event)">
+    <div class="ls-modal narrow" role="dialog" aria-modal="true" aria-label="按研究目标重排序" onclick="event.stopPropagation()">
+      <div class="modal-head">
+        <div class="modal-head-main">
+          <div class="modal-title-row"><span class="modal-title">按研究目标重排序</span><span class="new-tag">新增</span><span class="plan-badge">可选 · 不覆盖原序</span></div>
+          <div class="modal-sub">从结果工具栏的「按目标重排」打开；读取当前方案核心问题与「优先考虑」项，仅本次评估使用。</div>
+        </div>
+        <button type="button" class="modal-close" aria-label="关闭" onclick="closeModal()">✕</button>
+      </div>
+      <div class="modal-body">
+        ${running ? `
+          <div class="info-box" role="status" style="display:grid;gap:6px">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+              <span><span class="spinner"></span> 已评估 ${Math.min(state.rankCount, state.rankProgress * 25)} / ${state.rankCount} · 第 ${Math.min(state.rankProgress + 1, 4)}/4 批</span>
+              <button type="button" class="ls-btn ls-btn-ghost ls-btn-compact" onclick="rankCancel()">取消评估</button>
+            </div>
+            <div class="progress" aria-hidden="true"><span style="width:${pct}%"></span></div>
+            <div class="form-hint">取消会中止在途请求并丢弃临时结果；不生成排序快照，原排序与筛读状态不变。</div>
+          </div>
+        ` : `
+          <div class="form-field">
+            <label class="form-label" for="rank-question">研究目标（可来自方案核心问题与优先考虑）</label>
+            <textarea id="rank-question" rows="2" oninput="rankQuestionInput(this.value)" placeholder="例如：优先真实临床应用，少看纯算法研究">${esc(state.question)}</textarea>
+          </div>
+          <div class="form-row">
+            <label>分析范围
+              <select aria-label="分析范围" onchange="rankScopeChange(this.value)">
+                <option value="filter" ${state.rankScope === 'filter' ? 'selected' : ''}>当前筛选结果（1,200 篇）</option>
+                <option value="selected" ${state.rankScope === 'selected' ? 'selected' : ''}>已勾选（${state.selected.size} 篇）</option>
+                <option value="task" ${state.rankScope === 'task' ? 'selected' : ''}>整个任务（1,200 篇）</option>
+              </select>
+            </label>
+            <label>评估篇数
+              <select aria-label="评估篇数" onchange="rankCountChange(this.value)">
+                ${[20, 50, 100, 200].map((n) => `<option value="${n}" ${state.rankCount === n ? 'selected' : ''}>${n} 篇</option>`).join('')}
+              </select>
+            </label>
+          </div>
+          <div class="form-hint">${esc(scopeLabel)} · 预计 4 批 × 25 篇 · 只发送标题与摘要（不发送本地文件全文）· 缺摘要的 8 篇标为信息不足并保留原序。</div>
+          ${state.rankDone ? `<div class="ok-box">${ICON.check}<span>已有排序快照 rk_4f2a：已评估 100 篇（信息不足 8 · 未评估 1,100）。重新评估会生成新快照，不覆盖原序与筛读状态。</span></div>` : '<div class="info-box">只有点击「开始评估」后才会调用模型；不触发任何检索请求，也不改变任务结果与筛读。</div>'}
+        `}
+      </div>
+      <div class="modal-footer">
+        ${running
+          ? '<span class="footer-note">评估在后台分批进行，完成后自动写入独立排序快照</span>'
+          : `<button type="button" class="ls-btn ls-btn-ghost ls-btn-compact" onclick="closeModal()">取消</button>
+             <button type="button" class="ls-btn ls-btn-primary ls-btn-compact" onclick="rankStart()">${state.rankDone ? '重新评估' : '开始评估'} ${state.rankCount} 篇</button>`}
+      </div>
+    </div>
+  </div>`;
+}
+
+/* ================= 弹窗：B02 为什么推荐 ================= */
+const REASON_ENTRIES = [
+  {
+    key: 'm1', group: 'matches', claim: '真实临床应用', field: 'abstract', offset: 142, verified: true,
+    explanation: '摘要写明系统已整合进日常临床流程，并在两省三所医院的前瞻性多中心评估中使用，直接符合“优先真实临床应用”。',
+    quote: 'integrated into routine clinical workflows at three hospitals in two provinces',
+    note: '引文已在摘要中逐字命中，可点击「定位原文」。'
+  },
+  {
+    key: 'x1', group: 'mismatches', claim: '非纯算法研究', field: 'abstract', offset: 288, verified: true,
+    explanation: '摘要也包含一项回顾性、单中心、仅算法基线的子分析，与“少看纯算法研究”的目标存在部分冲突，因此列为可能不符。',
+    quote: 'A retrospective single-centre subgroup analysis of algorithm-only benchmarks showed lower clinical utility.',
+    note: '子分析并非论文主体，但确实存在，保留在可能不符中供判断。'
+  }
+];
+const REASON_UNKNOWN = [
+  {
+    key: 'u1', claim: '多中心外部验证', badge: '未核实 · 模型声称', verified: false,
+    explanation: '模型声称本文完成了“多中心外部验证”，并给出一句英文引文；但该句不在标题、摘要或已核对全文中，Host 核对未命中。因此不展示为已证实，只作为模型推断提示。',
+    quote: 'externally validated across four health systems',
+    note: '原文仅写“multicentre prospective evaluation”，未报告参与医院之外的外部验证。'
+  },
+  {
+    key: 'u2', claim: '研究设计：随机对照（RCT）', badge: '信息不足 · 依据摘要', verified: false,
+    explanation: '摘要没有报告研究设计为随机对照，也未说明对照方式；只有摘要时标记为未知，不能据此判断研究质量或设计等级。',
+    quote: null, verified: false,
+    note: '摘要未报告研究设计 → 未知，不作质量判断；依据范围仅为摘要。'
+  }
+];
+function highlightAbstract(text, quote) {
+  if (!quote) return esc(text);
+  const idx = text.indexOf(quote);
+  if (idx < 0) return esc(text);
+  return esc(text.slice(0, idx)) + '<mark>' + esc(quote) + '</mark>' + esc(text.slice(idx + quote.length));
+}
+function reasonLocate(key) {
+  state.reasonHighlight = key;
+  renderModal();
+  requestAnimationFrame(() => {
+    const mark = document.querySelector('#reason-abstract-text mark');
+    if (mark) mark.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  });
+}
+function reasonEntryHtml(e, group) {
+  const stale = state.reasonStale;
+  const evidence = e.quote
+    ? `<div class="quote-box">
+        <div class="quote-meta">
+          <span class="basis-pill ${e.verified ? 'ok' : 'err'}">${e.verified ? '已核对 · 依据摘要' : '未核实 · 模型声称'}</span>
+          ${e.field ? `<span>field=${esc(e.field)}</span><span>offset=${e.offset}</span>` : '<span>field=model</span>'}
+          ${stale && e.verified ? '<span class="basis-pill warn">已过期</span>' : ''}
+          <button type="button" class="ls-btn ls-btn-text" style="margin-left:auto;min-height:22px!important;font-size:11px!important" onclick="reasonLocate('${e.key}')">${e.verified ? '定位原文' : '查看未命中说明'}</button>
+        </div>
+        <div class="quote-text">${e.verified ? `“${esc(e.quote)}”` : `模型声称引文：「${esc(e.quote)}」`}</div>
+        ${e.note ? `<div class="form-hint">${esc(e.note)}</div>` : ''}
+      </div>`
+    : `<div class="quote-box"><div class="quote-meta"><span class="basis-pill warn">${esc(e.badge)}</span></div><div class="form-hint">${esc(e.note)}</div></div>`;
+  const left = `<div style="display:grid;gap:4px;min-width:0">
+      <div class="reason-claim">${esc(e.claim)} <span class="basis-pill ${e.verified ? 'ok' : group === 'unknown' ? 'warn' : 'err'}">${e.verified ? '已核对 · 依据摘要' : esc(e.badge || '未核实')}</span></div>
+      <div class="reason-explain">${esc(e.explanation)}</div>
+    </div>`;
+  return `<div class="reason-entry ${group}">
+      <div class="reason-cols">${left}<div>${evidence}</div></div>
+      ${!e.verified && e.quote ? `<div class="warn-box">${ICON.warn}<span>该声称未在原文中找到依据，不展示为已证实；不计入“符合条件”。</span></div>` : ''}
+    </div>`;
+}
+function renderReasonModal() {
+  const paper = PAPER_BY_ID.get(state.reasonFor) || EVALUATED[0];
+  const stale = state.reasonStale;
+  const abstractText = stale ? STALE_ABSTRACT : ABSTRACT_P101;
+  const activeEntry = state.reasonHighlight ? [...REASON_ENTRIES, ...REASON_UNKNOWN].find((e) => e.key === state.reasonHighlight) : null;
+  const activeQuote = activeEntry && activeEntry.verified ? activeEntry.quote : null;
+  return `<div class="modal-overlay" role="presentation" onclick="overlayClose(event)">
+    <div class="ls-modal" role="dialog" aria-modal="true" aria-label="为什么推荐" onclick="event.stopPropagation()">
+      <div class="modal-head">
+        <div class="modal-head-main">
+          <div class="modal-title-row"><span class="modal-title">为什么推荐</span><span class="new-tag">新增</span><span class="plan-badge">AI 推荐 #1</span></div>
+          <div class="modal-sub">${esc(paper.title)}</div>
+        </div>
+        <button type="button" class="modal-close" aria-label="关闭" onclick="closeModal()">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="reason-basis">
+          <span class="basis-pill info">依据摘要 · 未读取全文</span>
+          <span class="basis-pill">排序快照 rk_4f2a · deepseek-chat</span>
+          <span class="basis-pill">材料指纹 title 9f2c · abstract a1c9</span>
+          <button type="button" class="ls-btn ls-btn-ghost ls-btn-compact" style="margin-left:auto" onclick="reasonSetStale()">模拟材料更新</button>
+        </div>
+        ${stale ? `<div class="warn-box" role="status">${ICON.warn}
+            <span><b>原文已更新，原理由已过期</b>：摘要指纹已从 a1c9 变为 4d71。旧引文仍保留供对照，但不再沿用“已证实”状态。</span>
+            <div><button type="button" class="ls-btn ls-btn-primary ls-btn-compact" onclick="reasonRegenerate()">重新生成理由</button></div>
+          </div>` : state.reasonRegenerated ? `<div class="ok-box" role="status">${ICON.check}<span>已按最新材料重新核对并生成理由；指纹更新为 4d71。</span></div>` : ''}
+
+        <div class="reason-group-title matches">符合条件 · 1</div>
+        ${REASON_ENTRIES.filter((e) => e.group === 'matches').map((e) => reasonEntryHtml(e, 'matches')).join('')}
+        <div class="reason-group-title mismatches">可能不符 · 1</div>
+        ${REASON_ENTRIES.filter((e) => e.group === 'mismatches').map((e) => reasonEntryHtml(e, 'mismatches')).join('')}
+        <div class="reason-group-title unknown">信息不足 · 2</div>
+        ${REASON_UNKNOWN.map((e) => reasonEntryHtml(e, 'unknown')).join('')}
+
+        <div class="abstract-box">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+            <span class="abstract-title">原文定位</span>
+            <span class="basis-pill ${stale ? 'warn' : ''}">${stale ? '摘要已更新 · 已过期' : '标题 + 摘要（已核对范围）'}</span>
+          </div>
+          <div class="abstract-title">${esc(paper.title)}</div>
+          <div class="abstract-text" id="reason-abstract-text">${highlightAbstract(abstractText, activeQuote)}</div>
+          <div class="form-hint">${activeQuote
+            ? '已定位到摘要中的原句（高亮处）；中文解释与原文分栏展示。'
+            : state.reasonHighlight
+              ? '该引文未在原文中命中，无法定位；未核实的引文不作为已证实依据。'
+              : '点击任一条的「定位原文」可在此高亮原句。未读取全文时只标注“依据摘要”，不产出全文证据。'}</div>
+        </div>
+        <div class="form-hint">规则：每条理由保存 paperId + field + sourceHash + offset + quote，由 Host 核对引文确实存在；摘要没有报告的研究设计标为未知，不能据此判断质量；材料更新后标记过期。</div>
+      </div>
+      <div class="modal-footer">
+        <span class="footer-note">中文解释 ← → 原文摘录分栏；未核实 / 过期内容不展示为已证实</span>
+        <button type="button" class="ls-btn ls-btn-ghost ls-btn-compact" onclick="closeModal()">返回结果</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+/* ================= 弹窗：B04 下载预演 / 建立分组 ================= */
+function renderPreflightModal() {
+  const meta = currentBatchMeta();
+  const page = Math.min(5, Math.max(1, state.batchPage));
+  const order = currentBatchOrder();
+  const start = (page - 1) * PAGE_SIZE;
+  const items = order.slice(start, start + PAGE_SIZE);
+  const orderHash = state.batchCurrent === 'b2' ? ORDER_HASH_B2 : state.batchCurrent === 'b4' ? hashOrder((state.newOrder.length ? state.newOrder : B3_ORDER).map((p) => p.id)) : ORDER_HASH_B3;
+  const summary = `<div class="preflight-summary">
+      <span class="plan-badge">${esc(meta.label)}</span>
+      <span class="plan-badge">第 ${page} / 5 页</span>
+      <span class="plan-badge">每页 ${PAGE_SIZE} 条 · 共 ${items.length} 篇</span>
+      <span class="plan-badge">topN = ${meta.topN}（仅标记前 20 篇）</span>
+    </div>`;
+  const body = state.staleView
+    ? `<div class="warn-box" role="alert">${ICON.warn}
+        <span><b>409 · 面板视图已过期</b>：请刷新右侧栏后重试。Host 拒绝按旧顺序解析当前页，未下发任何下载 / 同步清单。</span>
+        <span class="snapshot-line">roundId = r2 · recommendationBatchId = ${meta.id} · pageIndex = ${page - 1} · pageSize = ${PAGE_SIZE}<br/>expected orderHash = ${orderHash} · 与面板当前顺序失配（模拟）</span>
+      </div>`
+    : `${summary}
+      <div class="snapshot-line">
+        roundId = r2 · recommendationBatchId = ${meta.id} · rankingSnapshotId = ${meta.rankId}<br/>
+        pageIndex = ${page - 1} · pageSize = ${PAGE_SIZE} · orderHash = ${orderHash} · <span style="color:var(--ls-success)">Host 校验一致</span>
+      </div>
+      <div class="preflight-list" aria-label="下载预演清单">
+        ${items.map((p, i) => `<div class="preflight-row" data-pid="${esc(p.id)}">
+            <span class="preflight-rank">#${start + i + 1}</span>
+            <span class="preflight-id">${esc(p.id)}</span>
+            <span class="preflight-title" title="${esc(p.title)}">${esc(p.title)}</span>
+          </div>`).join('')}
+      </div>
+      <div class="form-hint">清单按快照顺序解析，与面板第 ${page} 页的 ${items.length} 条逐条 ID 相同。真实下载仍由现有 DownloadDialog 确认并复用既有下载流程；这里只做预演，不实际下载。</div>`;
+
+  return `<div class="modal-overlay" role="presentation" onclick="overlayClose(event)">
+    <div class="ls-modal narrow" role="dialog" aria-modal="true" aria-label="下载预演" onclick="event.stopPropagation()">
+      <div class="modal-head">
+        <div class="modal-head-main">
+          <div class="modal-title-row"><span class="modal-title">下载预演</span><span class="new-tag">新增</span><span class="plan-badge">只读</span></div>
+          <div class="modal-sub">从推荐批次条点击「下载预演」；Host 按 ViewSnapshot 解析当前页 paperId，拒绝过期顺序。</div>
+        </div>
+        <button type="button" class="modal-close" aria-label="关闭" onclick="closeModal()">✕</button>
+      </div>
+      <div class="modal-body">${body}</div>
+      <div class="modal-footer">
+        <span class="footer-note">${state.staleView ? '面板视图过期：请刷新右侧栏后重试' : `范围：${meta.label} · 第 ${page} 页 · ${items.length} 篇`}</span>
+        <button type="button" class="ls-btn ls-btn-ghost ls-btn-compact" onclick="closeModal()">关闭</button>
+        <button type="button" class="ls-btn ls-btn-primary ls-btn-compact" ${state.staleView ? 'disabled' : ''} onclick="confirmDownloadDemo()">确认下载（原型示意）</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+function renderGroupConfirmModal() {
+  const meta = currentBatchMeta();
+  return `<div class="modal-overlay" role="presentation" onclick="overlayClose(event)">
+    <div class="ls-modal narrow" role="dialog" aria-modal="true" aria-label="建立分组" onclick="event.stopPropagation()">
+      <div class="modal-head">
+        <div class="modal-head-main">
+          <div class="modal-title-row"><span class="modal-title">建立分组</span><span class="new-tag">新增</span><span class="plan-badge">正式动作</span></div>
+          <div class="modal-sub">将 ${esc(meta.label)} 的前 ${meta.topN} 篇写入正式分组。</div>
+        </div>
+        <button type="button" class="modal-close" aria-label="关闭" onclick="closeModal()">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-field">
+          <label class="form-label" for="group-name">分组名称</label>
+          <input id="group-name" type="text" value="${esc(state.groupName)}" oninput="state.groupName = this.value" />
+        </div>
+        <div class="info-box">建立分组会写入这些文献的正式分组字段；<b>不会改变筛读状态</b>，也不会改写推荐批次的反馈记录。只建组 / 纳入仍可在卡片底部的分组下拉中继续调整。</div>
+      </div>
+      <div class="modal-footer">
+        <span class="footer-note">范围：${esc(meta.label)} · 前 ${meta.topN} 篇</span>
+        <button type="button" class="ls-btn ls-btn-ghost ls-btn-compact" onclick="closeModal()">取消</button>
+        <button type="button" class="ls-btn ls-btn-primary ls-btn-compact" onclick="confirmGroup()">确认建立分组</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+function renderModal() {
+  const host = document.getElementById('modal-host');
+  const newOnly = ['rank', 'reason', 'preflight', 'confirmGroup'];
+  if (!state.modal || (!state.newUI && newOnly.includes(state.modal))) { host.innerHTML = ''; return; }
+  if (state.modal === 'coverage') host.innerHTML = renderCoverageModal();
+  else if (state.modal === 'rank') host.innerHTML = renderRankModal();
+  else if (state.modal === 'reason') host.innerHTML = renderReasonModal();
+  else if (state.modal === 'preflight') host.innerHTML = renderPreflightModal();
+  else if (state.modal === 'confirmGroup') host.innerHTML = renderGroupConfirmModal();
+  else host.innerHTML = '';
+}
+
+/* ================= 交互动作 ================= */
+let rankTimer = null;
+let tickTimer = null;
+
+function guideToPlan() { state.newUI = true; state.page = 'plan'; state.modal = null; render(); }
+function guideOpenCoverage() { state.newUI = true; state.page = 'task'; state.modal = 'coverage'; render(); }
+function guideOpenRank() { state.newUI = true; state.page = 'task'; state.modal = 'rank'; render(); }
+function ensureRankDone() {
+  if (rankTimer !== null) { clearInterval(rankTimer); rankTimer = null; }
+  state.rankRunning = false;
+  if (!state.rankDone) {
+    state.rankDone = true;
+    state.rankProgress = 4;
+    state.sort = 'ai';
+  }
+}
+function guideOpenReason() {
+  ensureRankDone();
+  state.newUI = true; state.page = 'task';
+  state.reasonFor = B3_ORDER[0].id;
+  state.reasonStale = false; state.reasonHighlight = null; state.reasonRegenerated = false;
+  state.modal = 'reason';
+  render();
+}
+function guideBatch() {
+  ensureRankDone();
+  state.newUI = true; state.page = 'task'; state.round = 2;
+  state.batchActive = true; state.batchCurrent = 'b3'; state.batchPage = 2;
+  state.sort = 'ai'; state.modal = null;
+  render();
+  toast('已生成推荐批次 #3（从已评估 100 篇取前 20 篇），并翻到第 2 页：可点击「下载预演」逐条核对 ID');
+}
+function guidePreflight() {
+  ensureRankDone();
+  state.newUI = true; state.page = 'task'; state.round = 2;
+  state.batchActive = true; state.batchCurrent = 'b3'; state.batchPage = 2;
+  state.sort = 'ai'; state.modal = 'preflight';
+  render();
+}
+function guideToggleStale() {
+  state.staleView = !state.staleView;
+  render();
+  toast(state.staleView ? '已模拟面板视图过期：快照与当前顺序失配，下载 / 预演 / 建组会被拒绝' : '已恢复正常视图：Host 校验通过');
+}
+function guideToggleRound() {
+  if (state.round === 2) {
+    state.round = 3;
+    state.batchActive = false;
+    state.modal = null;
+    render();
+    toast('已切换到第 3 轮：旧推荐选择与勾选已清除，不会应用到新结果');
+  } else {
+    state.round = 2;
+    render();
+    toast('已回到第 2 轮：旧批次仍可只读查看');
+  }
+}
+
+function setPlanMode(mode) {
+  state.planMode = mode;
+  render();
+  toast(mode === 'preview' ? '已切到首页试搜：所有已选来源本次仅取首页（限制来自当前选择）' : '已切回连续收集：恢复各来源真实分页能力');
+}
+function togglePlanSource(id) {
+  const src = SOURCES.find((s) => s.id === id);
+  if (src && src.key === 'required' && src.configured === false) {
+    toast('Google Scholar 未配置 SerpAPI Key，不可用（限制来自当前配置）');
+    return;
+  }
+  if (state.planSources.has(id)) state.planSources.delete(id);
+  else state.planSources.add(id);
+  render();
+}
+
+function openCoverage() { state.modal = 'coverage'; render(); }
+function toggleAdvice(key) { state.covAdviceOpen[key] = !state.covAdviceOpen[key]; renderModal(); }
+function toggleAllCaps() { state.allCapsOpen = !state.allCapsOpen; renderModal(); }
+function covRetry() {
+  if (Date.now() < state.covCooldownUntil) return;
+  state.covRetried = true;
+  state.covAdviceOpen['openalex'] = true;
+  render();
+  toast('已提交 OpenAlex 重试（原型示意，不发起真实请求）');
+}
+function clickTab(key) {
+  if (key !== 'results') toast('原型聚焦结果页；「概览 / 全文台账 / 分组 / 笔记 / 对比」保持现有实现不变');
+}
+
+function openRank() { state.modal = 'rank'; render(); }
+function rankQuestionInput(value) { state.question = value; }
+function rankScopeChange(value) { state.rankScope = value; renderModal(); }
+function rankCountChange(value) { state.rankCount = Number(value); renderModal(); }
+function rankStart() {
+  if (state.rankRunning) return;
+  if (state.question.trim() === '') { toast('请先填写研究目标'); return; }
+  state.rankRunning = true;
+  state.rankProgress = 0;
+  if (rankTimer !== null) clearInterval(rankTimer);
+  renderModal();
+  rankTimer = setInterval(() => {
+    if (!state.rankRunning) { clearInterval(rankTimer); rankTimer = null; return; }
+    state.rankProgress = Math.min(4, state.rankProgress + 1);
+    if (state.rankProgress >= 4) {
+      clearInterval(rankTimer);
+      rankTimer = null;
+      state.rankRunning = false;
+      state.rankDone = true;
+      state.sort = 'ai';
+      state.modal = null;
+      render();
+      toast('评估完成：已评估 100 篇（信息不足 8 篇保持原序）；排序下拉已切到「AI 推荐」');
+      return;
+    }
+    if (state.modal === 'rank') renderModal();
+  }, 650);
+}
+function rankCancel() {
+  if (!state.rankRunning) return;
+  if (rankTimer !== null) { clearInterval(rankTimer); rankTimer = null; }
+  state.rankRunning = false;
+  state.rankProgress = 0;
+  state.modal = null;
+  render();
+  toast('已取消评估：未生成排序快照，原排序与筛读状态未改变');
+}
+function setSort(value) {
+  if (value === 'ai' && !state.rankDone) return;
+  state.sort = value;
+  render();
+  if (value === 'ai') toast('已切到 AI 推荐（使用同一排序快照，不重复调用模型）');
+  else if (state.rankDone) toast('已切回原排序；筛读状态保持不变');
+}
+function toggleSelect(id) {
+  if (state.selected.has(id)) state.selected.delete(id);
+  else state.selected.add(id);
+  render();
+}
+function displayedPageIds() {
+  if (state.batchActive) {
+    const start = (Math.min(5, Math.max(1, state.batchPage)) - 1) * PAGE_SIZE;
+    return currentBatchOrder().slice(start, start + PAGE_SIZE).map((p) => p.id);
+  }
+  if (state.rankDone && state.sort === 'ai') return RANK_ORDER_IDS.slice(0, 5);
+  return [...RRF_ORDER];
+}
+function selectPage() {
+  const ids = displayedPageIds();
+  for (const id of ids) state.selected.add(id);
+  render();
+  toast(`已选择当前页 ${ids.length} 篇（演示：实际为当前页 20 篇）`);
+}
+function clearSelection() { state.selected.clear(); render(); }
+function setScreening(id, value) {
+  state.screenings[id] = value;
+  render();
+  toast(`筛读状态已更新为「${SCREEN_LABEL[value]}」；推荐反馈不受影响`);
+}
+function setGroup(id, value) {
+  if (value === '') delete state.groups[id];
+  else state.groups[id] = value;
+  render();
+}
+
+function openReason(id) {
+  state.reasonFor = id || B3_ORDER[0].id;
+  state.reasonStale = false;
+  state.reasonHighlight = null;
+  state.reasonRegenerated = false;
+  state.modal = 'reason';
+  render();
+}
+function reasonSetStale() {
+  state.reasonStale = true;
+  state.reasonHighlight = null;
+  renderModal();
+  toast('已模拟材料更新：摘要指纹变化，理由卡标记过期');
+}
+function reasonRegenerate() {
+  state.reasonStale = false;
+  state.reasonRegenerated = true;
+  state.reasonHighlight = null;
+  renderModal();
+  toast('已按最新材料重新核对并生成理由（原型示意）');
+}
+
+function generateBatch() {
+  if (!state.rankDone) return;
+  state.batchActive = true;
+  state.batchCurrent = 'b3';
+  state.batchPage = 1;
+  state.sort = 'ai';
+  state.modal = null;
+  render();
+  toast('已生成推荐批次 #3：从已评估 100 篇取前 20 篇；可翻页并做反馈 / 下载预演');
+}
+function selectBatch(value) {
+  state.batchCurrent = value;
+  state.batchPage = 1;
+  render();
+}
+function batchPageGo(delta) {
+  state.batchPage = Math.min(5, Math.max(1, state.batchPage + delta));
+  render();
+}
+function setFeedback(id, verdict) {
+  if (!state.batchActive) return;
+  const meta = currentBatchMeta();
+  if (meta.readonly) return;
+  const map = state.batchCurrent === 'b4' ? state.feedback4 : state.feedback;
+  if (map[id] === verdict) delete map[id];
+  else map[id] = verdict;
+  render();
+}
+function regenerateBatch() {
+  if (state.batchCurrent === 'b2') return;
+  if (state.batchCurrent === 'b4') { toast('本批次已按上一批反馈重新生成'); return; }
+  if (state.generatedOnce) {
+    state.batchCurrent = 'b4';
+    state.batchPage = 1;
+    render();
+    toast('当前显示批次 #4；批次 #3 仍可在下拉中回看');
+    return;
+  }
+  state.newOrder = recomputeOrder(B3_ORDER, state.feedback);
+  state.feedback4 = {};
+  state.generatedOnce = true;
+  state.batchCurrent = 'b4';
+  state.batchPage = 1;
+  render();
+  toast('已生成推荐批次 #4：参考批次 #3 的反馈重新推荐；旧批次 #3 仍可查看');
+}
+function openGroupConfirm() {
+  if (state.batchCurrent === 'b2') return;
+  state.modal = 'confirmGroup';
+  render();
+}
+function confirmGroup() {
+  const meta = currentBatchMeta();
+  const order = currentBatchOrder();
+  const name = state.groupName.trim() || '推荐优先';
+  state.groupName = name;
+  for (const p of order.slice(0, meta.topN)) state.groups[p.id] = name;
+  state.groupCreated = true;
+  state.groupBatch = state.batchCurrent;
+  state.modal = null;
+  render();
+  toast(`已建立分组「${name}」：前 ${meta.topN} 篇写入正式分组，筛读状态保持不变`);
+}
+function openPreflight() {
+  if (!state.batchActive) return;
+  state.modal = 'preflight';
+  render();
+  if (state.staleView) toast('下载预演返回 409：面板视图已过期，请刷新右侧栏后重试');
+}
+function confirmDownloadDemo() {
+  if (state.staleView) return;
+  state.modal = null;
+  render();
+  toast('下载预演通过：逐条 ID 与面板一致；真实下载将由现有 DownloadDialog 确认（原型不实际下载）');
+}
+function zoteroBatch() {
+  if (state.staleView) { toast('视图已过期：请刷新右侧栏后重试，未发起 Zotero 同步'); return; }
+  const meta = currentBatchMeta();
+  toast(`已交给现有 Zotero 同步弹窗：范围 = ${meta.label} · 当前页（原型示意）`);
+}
+function exitBatch() {
+  state.batchActive = false;
+  state.sort = 'ai';
+  render();
+  toast('已退出推荐视图；AI 排序快照仍可在排序下拉中选择');
+}
+function roundBack() { state.round = 2; render(); toast('已回到第 2 轮'); }
+
+/* ================= 渲染循环 ================= */
+function scheduleTick() {
+  if (tickTimer !== null) return;
+  tickTimer = setTimeout(() => {
+    tickTimer = null;
+    renderDemoBar();
+    renderGuide();
+    if (state.page === 'task') renderTaskPanel();
+    else renderPlanPage();
+    if (state.modal === 'coverage') renderModal();
+    if (state.covCooldownUntil > Date.now()) scheduleTick();
+  }, 1000);
+}
+function render() {
+  renderDemoBar();
+  renderGuide();
+  renderPlugin();
+  renderModal();
+  if (state.page === 'task' && state.covCooldownUntil > Date.now()) scheduleTick();
+}
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && state.modal !== null) closeModal();
+});
+(function initFromUrl() {
+  const params = new URLSearchParams(location.search);
+  const demo = params.get('demo') || location.hash.replace('#', '');
+  if (params.get('mode') === 'current') state.newUI = false;
+  if (demo === 'plan') {
+    state.page = 'plan';
+  } else if (demo === 'coverage') {
+    state.modal = 'coverage';
+  } else if (demo === 'rank') {
+    ensureRankDone();
+  } else if (demo === 'rank-modal') {
+    state.modal = 'rank';
+  } else if (demo === 'reason') {
+    ensureRankDone();
+    state.reasonFor = B3_ORDER[0].id;
+    state.modal = 'reason';
+  } else if (demo === 'batch' || demo === 'preflight' || demo === 'stale') {
+    ensureRankDone();
+    state.batchActive = true;
+    state.batchCurrent = 'b3';
+    state.batchPage = 2;
+    state.sort = 'ai';
+    if (demo === 'preflight') state.modal = 'preflight';
+    if (demo === 'stale') { state.staleView = true; state.modal = 'preflight'; }
+  }
+  if (params.get('round') === '3') {
+    state.round = 3;
+    state.batchActive = false;
+    state.modal = null;
+  }
+})();
+render();
+</script>
+</body>
+</html>

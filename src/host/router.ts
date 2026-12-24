@@ -464,6 +464,9 @@ function readViewSnapshot(body: Record<string, unknown>, sessionId: string): Vie
     pagePaperIds: readStringArray(body['pagePaperIds'], 'pagePaperIds', 200, 200) ?? [],
     selectedIds: readStringArray(body['selectedIds'], 'selectedIds', 1500, 200) ?? [],
     roundId: readString(body['roundId'], 'roundId', 80),
+    rankingSnapshotId: readString(body['rankingSnapshotId'], 'rankingSnapshotId', 120),
+    recommendationBatchId: readString(body['recommendationBatchId'], 'recommendationBatchId', 120),
+    orderHash: readString(body['orderHash'], 'orderHash', 128),
     rev: readInt(body['rev'], 'rev', 0, 1_000_000_000) ?? 0,
   }
 }
@@ -737,7 +740,38 @@ function readResultsFilter(params: URLSearchParams): ResultsFilter {
   if (supplementedOnly === '1' || supplementedOnly === 'true') filter.supplementedOnly = true
   const onlyRelevant = params.get('onlyRelevant')
   if (onlyRelevant === '1' || onlyRelevant === 'true') filter.onlyRelevant = true
+  const rankingId = params.get('rankingId')?.trim() ?? ''
+  if (rankingId !== '') filter.rankingId = rankingId
+  const recommendationBatchId = params.get('recommendationBatchId')?.trim() ?? ''
+  if (recommendationBatchId !== '') filter.recommendationBatchId = recommendationBatchId
   return filter
+}
+
+function readRankScope(value: unknown): import('../search/ranking.js').RankScope {
+  const record = asRecord(value)
+  const kind = readEnum(record['kind'], 'scope.kind', ['task', 'filter', 'selected'] as const)
+  if (kind === undefined) throw new SearchError('bad_request', '缺少排序范围')
+  if (kind === 'filter') {
+    const filter: Record<string, string | number | boolean> = {}
+    const raw = record['filter']
+    if (raw !== null && typeof raw === 'object' && !Array.isArray(raw)) {
+      for (const [key, item] of Object.entries(asRecord(raw))) {
+        const name = key.slice(0, 60)
+        if (typeof item === 'string' && item.length <= 200) filter[name] = item
+        else if (typeof item === 'number' && Number.isFinite(item)) filter[name] = item
+        else if (typeof item === 'boolean') filter[name] = item
+      }
+    }
+    return { kind, filter }
+  }
+  if (kind === 'selected') {
+    const paperIds = readStringArray(record['paperIds'], 'scope.paperIds', 1500, 200)
+    if (paperIds === null || paperIds === undefined || paperIds.length === 0) {
+      throw new SearchError('bad_request', '请选择要评估的论文')
+    }
+    return { kind, paperIds }
+  }
+  return { kind }
 }
 
 function parseSegments(pathname: string): string[] {
@@ -813,6 +847,142 @@ async function handleTasks(
 
   if (action === 'search-report' && req.method === 'GET') {
     ok(res, await service.searchReport(id, params.get('roundId') ?? undefined))
+    return
+  }
+
+  if (action === 'rankings') {
+    if (seg.length === 3) {
+      if (req.method === 'GET') {
+        ok(res, await service.listRankings(id))
+        return
+      }
+      if (req.method === 'POST') {
+        const body = await readJsonBody(req)
+        const question = readString(body['question'], 'question', 400) ?? ''
+        const scope = readRankScope(body['scope'])
+        const count = readInt(body['count'], 'count', 1, 200)
+        ok(res, await service.startRanking(id, {
+          question,
+          scope,
+          ...(count === undefined ? {} : { count }),
+        }), 202)
+        return
+      }
+      fail(res, 405, 'bad_request', 'rankings 仅支持 GET / POST')
+      return
+    }
+    if (seg.length === 4 && seg[3] === 'cancel') {
+      if (req.method !== 'POST') {
+        fail(res, 405, 'bad_request', '取消评估仅支持 POST')
+        return
+      }
+      await readJsonBody(req)
+      ok(res, await service.cancelRanking(id))
+      return
+    }
+    const rankId = seg[3]
+    if (rankId === undefined) {
+      fail(res, 404, 'not_found', '缺少排序快照 id')
+      return
+    }
+    if (seg.length === 4) {
+      if (req.method !== 'GET') {
+        fail(res, 405, 'bad_request', '排序快照仅支持 GET')
+        return
+      }
+      ok(res, await service.getRanking(id, rankId))
+      return
+    }
+    if (seg.length === 5 && seg[4] === 'reasons') {
+      if (req.method !== 'POST') {
+        fail(res, 405, 'bad_request', '理由卡仅支持 POST')
+        return
+      }
+      const body = await readJsonBody(req)
+      const paperId = readString(body['paperId'], 'paperId', 200)
+      if (paperId === undefined || paperId === '') throw new SearchError('bad_request', '缺少 paperId')
+      ok(res, await service.explainPaper(id, rankId, paperId, { force: body['force'] === true }))
+      return
+    }
+    if (seg.length === 5 && seg[4] === 'recommendations') {
+      if (req.method !== 'POST') {
+        fail(res, 405, 'bad_request', '生成推荐批次仅支持 POST')
+        return
+      }
+      const body = await readJsonBody(req)
+      const topN = readInt(body['topN'], 'topN', 1, 1_000)
+      ok(res, await service.createBatch(id, {
+        rankingId: rankId,
+        ...(topN === undefined ? {} : { topN }),
+      }), 201)
+      return
+    }
+    fail(res, 404, 'not_found', '未知排序操作')
+    return
+  }
+
+  if (action === 'recommendations') {
+    if (seg.length === 3) {
+      if (req.method !== 'GET') {
+        fail(res, 405, 'bad_request', '推荐批次列表仅支持 GET')
+        return
+      }
+      ok(res, await service.listRecommendations(id))
+      return
+    }
+    const batchId = seg[3]
+    if (batchId === undefined) {
+      fail(res, 404, 'not_found', '缺少推荐批次 id')
+      return
+    }
+    if (seg.length === 4) {
+      if (req.method !== 'GET') {
+        fail(res, 405, 'bad_request', '推荐批次仅支持 GET')
+        return
+      }
+      ok(res, await service.getBatch(id, batchId))
+      return
+    }
+    if (seg.length === 5 && req.method === 'POST') {
+      const body = await readJsonBody(req)
+      if (seg[4] === 'feedback') {
+        const paperId = readString(body['paperId'], 'paperId', 200)
+        if (paperId === undefined || paperId === '') throw new SearchError('bad_request', '缺少 paperId')
+        const raw = body['verdict']
+        if (raw !== null && raw !== undefined && raw !== 'aligned' && raw !== 'offTopic') {
+          throw new SearchError('bad_request', 'verdict 只能是 aligned / offTopic / null')
+        }
+        const verdict = raw === 'aligned' || raw === 'offTopic' ? raw : null
+        ok(res, await service.setFeedback(id, batchId, paperId, verdict))
+        return
+      }
+      if (seg[4] === 'regenerate') {
+        const count = readInt(body['count'], 'count', 1, 200)
+        const topN = readInt(body['topN'], 'topN', 1, 1_000)
+        ok(res, await service.regenerateBatch(id, batchId, {
+          ...(count === undefined ? {} : { count }),
+          ...(topN === undefined ? {} : { topN }),
+        }), 202)
+        return
+      }
+      if (seg[4] === 'group') {
+        const scope = readEnum(body['scope'], 'scope', ['topN', 'page', 'selected'] as const)
+        if (scope === undefined) throw new SearchError('bad_request', '缺少分组范围')
+        const groupName = readString(body['groupName'], 'groupName', 60) ?? ''
+        const pageIndex = readInt(body['pageIndex'], 'pageIndex', 0, 1_000_000)
+        const pageSize = readInt(body['pageSize'], 'pageSize', 1, 200)
+        const paperIds = readStringArray(body['paperIds'], 'paperIds', 1_500, 200)
+        ok(res, await service.groupFromBatch(id, batchId, {
+          scope,
+          groupName,
+          ...(pageIndex === undefined ? {} : { pageIndex }),
+          ...(pageSize === undefined ? {} : { pageSize }),
+          ...(paperIds === undefined || paperIds === null ? {} : { paperIds }),
+        }))
+        return
+      }
+    }
+    fail(res, 404, 'not_found', '未知推荐批次操作')
     return
   }
 
@@ -1232,6 +1402,30 @@ export function createHandler(
 
       const head = seg[0]
 
+      if (head === 'coverage') {
+        if (seg[1] !== 'capabilities' || seg.length !== 2) {
+          fail(res, 404, 'not_found', `未知覆盖能力端点 ${seg[1] ?? ''}`)
+          return
+        }
+        if (req.method !== 'GET') {
+          fail(res, 405, 'bad_request', 'coverage/capabilities 仅支持 GET')
+          return
+        }
+        const taskId = url.searchParams.get('taskId')?.trim() ?? ''
+        const task = taskId === '' ? undefined : await service.get(taskId)
+        const modeParam = url.searchParams.get('collectionMode')
+        const limitParam = url.searchParams.get('collectionLimit')
+        const budgetParam = url.searchParams.get('pageBudget')
+        const fact: { collectionMode?: 'preview' | 'continuous'; collectionLimit?: number | null; pageBudget?: number | null } = {}
+        if (modeParam === 'preview' || modeParam === 'continuous') fact.collectionMode = modeParam
+        const limit = limitParam === null ? Number.NaN : Number(limitParam)
+        if (Number.isFinite(limit) && limit >= 0) fact.collectionLimit = limit
+        const budget = budgetParam === null ? Number.NaN : Number(budgetParam)
+        if (Number.isFinite(budget) && budget >= 0) fact.pageBudget = budget
+        ok(res, service.coverageCapability(task, Object.keys(fact).length === 0 ? undefined : fact))
+        return
+      }
+
       if (head === 'health') {
         if (req.method !== 'GET') {
           fail(res, 405, 'bad_request', 'health 仅支持 GET')
@@ -1318,7 +1512,7 @@ export function createHandler(
         }
         const sessionId = readSessionId(req, url.searchParams)
         if (sessionId === undefined) throw new SearchError('bad_request', '缺少会话 id')
-        const saved = service.saveViewSnapshot(sessionId, readViewSnapshot(await readJsonBody(req), sessionId))
+        const saved = await service.saveViewSnapshot(sessionId, readViewSnapshot(await readJsonBody(req), sessionId))
         ok(res, { saved })
         return
       }

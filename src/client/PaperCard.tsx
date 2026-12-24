@@ -85,6 +85,14 @@ interface Props {
   onOpenPaper?: (paper: Paper) => void
   /** 无分组时把用户送到任务的「分组」页新建；独立论文页不传。 */
   onManageGroups?: () => void
+  /** B01/B02：在排序视图中展示分数 / 判断，并打开推荐理由。 */
+  rankReason?: { score: number | null; state?: string; verdict?: string; onExplain(): void }
+  /** B04：推荐批次反馈，独立于正式筛读状态。 */
+  recommendation?: {
+    verdict: 'aligned' | 'offTopic' | null
+    disabled?: boolean
+    onChange(verdict: 'aligned' | 'offTopic' | null): void
+  }
 }
 
 export function PaperCard({
@@ -107,6 +115,8 @@ export function PaperCard({
   onZotero,
   onOpenPaper,
   onManageGroups,
+  rankReason,
+  recommendation,
 }: Props): ReactElement {
   const [expanded, setExpanded] = useState(false)
   const [entities, setEntities] = useState(false)
@@ -231,6 +241,49 @@ export function PaperCard({
           {t(`pdf.status.${pdfStatus}`)}
         </span>
       </div>
+
+      {(rankReason !== undefined || recommendation !== undefined) && (
+        <div className="ls-paper-rank-row">
+          {rankReason !== undefined && (
+            <>
+              {rankReason.score !== null && (
+                <span className="ls-rank-badge ls-rank-badge--score">{tpl(t('rank.score'), { score: rankReason.score })}</span>
+              )}
+              {rankReason.state === 'insufficient' && <span className="ls-rank-badge ls-rank-badge--warn">{t('rank.state.insufficient')}</span>}
+              {rankReason.state === 'failed' && <span className="ls-rank-badge ls-rank-badge--warn">{t('rank.state.failed')}</span>}
+              {rankReason.verdict !== undefined && rankReason.verdict !== '' && (
+                <span className="ls-rank-verdict">{rankReason.verdict}</span>
+              )}
+              <button type="button" style={linkButtonStyle} onClick={rankReason.onExplain}>
+                {t('rank.why')}
+              </button>
+            </>
+          )}
+          {recommendation !== undefined && (
+            <span className="ls-rec-feedback" role="group" aria-label={t('rank.feedback.label')}>
+              <span className="ls-rec-feedback-label">{t('rank.feedback.label')}</span>
+              <button
+                type="button"
+                className={`ls-rec-chip${recommendation.verdict === 'aligned' ? ' ls-rec-chip--active' : ''}`}
+                aria-pressed={recommendation.verdict === 'aligned'}
+                disabled={busy || recommendation.disabled === true}
+                onClick={() => recommendation.onChange(recommendation.verdict === 'aligned' ? null : 'aligned')}
+              >
+                {t('rank.feedback.aligned')}
+              </button>
+              <button
+                type="button"
+                className={`ls-rec-chip${recommendation.verdict === 'offTopic' ? ' ls-rec-chip--active ls-rec-chip--off' : ''}`}
+                aria-pressed={recommendation.verdict === 'offTopic'}
+                disabled={busy || recommendation.disabled === true}
+                onClick={() => recommendation.onChange(recommendation.verdict === 'offTopic' ? null : 'offTopic')}
+              >
+                {t('rank.feedback.offTopic')}
+              </button>
+            </span>
+          )}
+        </div>
+      )}
 
       {translation.sourceAbstract !== '' && (
         <div className="ls-paper-abstract">

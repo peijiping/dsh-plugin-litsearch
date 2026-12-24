@@ -21,21 +21,32 @@ import type {
   TaskStatsReport,
 } from '../search/types'
 import { isManualPdfFailure } from '../search/types'
+import type { FeedbackVerdict, RankingListResult, RankingSnapshot, RecommendationBatch } from '../search/ranking'
 import {
   cancelTransfer,
   chooseDownloadDir,
+  createRecommendationBatch,
   downloadPaperPdf,
   exportUrl,
   fetchPaper,
+  fetchRanking,
+  fetchRankings,
+  fetchRecommendationBatch,
   fetchSearchReport,
   fetchTask,
   finishPanelCommand,
+  groupFromRecommendation,
+  regenerateRecommendation,
+  setRecommendationFeedback,
   supplementPaper,
   fetchStats,
   postViewSnapshot,
   type ResultsQuery,
   type ViewSnapshotBody,
 } from './api'
+import { RankDialog } from './RankDialog'
+import { RecommendationBar } from './RecommendationBar'
+import { WhyRecommended } from './WhyRecommended'
 import { rememberTaskTitle, forgetTask } from './autoOpen'
 import { CompareTab } from './CompareTab'
 import { ConditionEditor } from './ConditionEditor'
@@ -160,7 +171,7 @@ interface BatchMeta {
 function snapshotFilters(filters: ResultsQuery): Record<string, string | number | boolean> {
   const out: Record<string, string | number | boolean> = {}
   for (const [key, value] of Object.entries(filters)) {
-    if (key === 'offset' || key === 'limit') continue
+    if (key === 'offset' || key === 'limit' || key === 'rankingId' || key === 'recommendationBatchId') continue
     if (value === undefined || value === null || value === '' || value === false) continue
     if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
       out[key] = value
@@ -259,6 +270,14 @@ export function TaskPane({
   /** 任务级全文统计：结果页覆盖率横幅与全文页台账共用同一份数据。 */
   const [overview, setOverview] = useState<TaskStatsReport | null>(null)
   const [filterOpen, setFilterOpen] = useState(false)
+  const [rankDialogOpen, setRankDialogOpen] = useState(false)
+  const [rankList, setRankList] = useState<RankingListResult>({ jobs: [], rankings: [] })
+  const [rankTick, setRankTick] = useState(0)
+  const [rankSnapshot, setRankSnapshot] = useState<RankingSnapshot | null>(null)
+  const [recommendationBatch, setRecommendationBatch] = useState<RecommendationBatch | null>(null)
+  const [whyPaper, setWhyPaper] = useState<{ paper: Paper; rankingId: string } | null>(null)
+  const rankDoneJobs = useRef<Set<string>>(new Set())
+  const pendingRegenerateRef = useRef(false)
 
   const detail = view.detail
   const activeRoundId = detail?.activeRoundId
@@ -328,6 +347,97 @@ export function TaskPane({
   // 切任务或轮次时清掉覆盖率，避免横幅短暂显示旧数据。
   useEffect(() => {
     setOverview(null)
+  }, [taskId, activeRoundId])
+
+  const activeRankingId = filters.rankingId
+  const activeBatchId = filters.recommendationBatchId
+
+  // B01：评估任务进度与快照元数据；运行中 1 秒刷新一次。
+  useEffect(() => {
+    if (taskId === null) {
+      setRankList({ jobs: [], rankings: [] })
+      return undefined
+    }
+    const controller = new AbortController()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    void (async () => {
+      try {
+        const result = await fetchRankings(taskId, controller.signal)
+        if (controller.signal.aborted) return
+        setRankList(result)
+        const job = result.jobs[0]
+        if (job?.status === 'running') {
+          timer = setTimeout(() => setRankTick((value) => value + 1), 1000)
+        } else if (job?.status === 'done' && !rankDoneJobs.current.has(job.jobId)) {
+          rankDoneJobs.current.add(job.jobId)
+          if (pendingRegenerateRef.current && job.batchId !== undefined && job.rankingId !== undefined) {
+            pendingRegenerateRef.current = false
+            setFilters((previous) => ({
+              ...previous,
+              rankingId: job.rankingId,
+              recommendationBatchId: job.batchId,
+            }))
+          }
+          view.reload()
+        } else if ((job?.status === 'failed' || job?.status === 'canceled') && pendingRegenerateRef.current) {
+          pendingRegenerateRef.current = false
+        }
+      } catch {
+        // 评估进度失败不阻塞结果页。
+      }
+    })()
+    return () => {
+      controller.abort()
+      if (timer !== undefined) clearTimeout(timer)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [taskId, detail?.rev, rankTick])
+
+  // B01/B04：加载当前排序快照 / 推荐批次；失效或错误时清空视图提示。
+  useEffect(() => {
+    if (taskId === null) {
+      setRankSnapshot(null)
+      setRecommendationBatch(null)
+      return undefined
+    }
+    const controller = new AbortController()
+    void (async () => {
+      try {
+        if (activeBatchId !== undefined) {
+          const batch = await fetchRecommendationBatch(taskId, activeBatchId, controller.signal)
+          if (controller.signal.aborted) return
+          setRecommendationBatch(batch)
+          const snapshot = await fetchRanking(taskId, batch.rankingSnapshotId, controller.signal)
+          if (!controller.signal.aborted) setRankSnapshot(snapshot)
+        } else if (activeRankingId !== undefined) {
+          setRecommendationBatch(null)
+          const snapshot = await fetchRanking(taskId, activeRankingId, controller.signal)
+          if (!controller.signal.aborted) setRankSnapshot(snapshot)
+        } else {
+          setRankSnapshot(null)
+          setRecommendationBatch(null)
+        }
+      } catch (error) {
+        if (controller.signal.aborted) return
+        setRankSnapshot(null)
+        setRecommendationBatch(null)
+        notify(messageOf(error), 'error', 6000)
+      }
+    })()
+    return () => controller.abort()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [taskId, activeRankingId, activeBatchId, detail?.rev])
+
+  // 切轮 / 切换任务：清空排序快照与推荐批次筛选。
+  useEffect(() => {
+    setWhyPaper(null)
+    setFilters((previous) => {
+      if (previous.rankingId === undefined && previous.recommendationBatchId === undefined) return previous
+      const next = { ...previous }
+      delete next.rankingId
+      delete next.recommendationBatchId
+      return next
+    })
   }, [taskId, activeRoundId])
 
   useEffect(() => {
@@ -689,6 +799,9 @@ export function TaskPane({
       pagePaperIds: view.page.papers.map((paper) => paper.paperId),
       selectedIds: [...selected],
       roundId: view.detail.activeRoundId,
+      ...(view.page.order?.rankingId === undefined ? {} : { rankingSnapshotId: view.page.order.rankingId }),
+      ...(view.page.order?.batchId === undefined ? {} : { recommendationBatchId: view.page.order.batchId }),
+      ...(view.page.order?.orderHash === undefined ? {} : { orderHash: view.page.order.orderHash }),
       rev: view.page.rev,
       comparison: tab === 'compare' ? comparisonContext : undefined,
     }
@@ -999,8 +1112,32 @@ export function TaskPane({
   const skipped = detail.result.sources.filter((source) => source.skipped)
   const page = view.page
   const pageIds = page?.papers.map((paper) => paper.paperId) ?? []
-  /** 当前生效的排序：面板选择优先，未选择时跟随任务条件。 */
-  const sortValue: SortMode = filters.sort ?? detail.conditions.sort
+  const rankItemById = new Map((rankSnapshot?.items ?? []).map((item) => [item.paperId, item]))
+  const currentBatch = recommendationBatch !== null && recommendationBatch.id === activeBatchId ? recommendationBatch : null
+  const latestBatchId = detail.recommendations?.at(-1)?.id
+  const currentBatchReadonly = currentBatch !== null && (
+    currentBatch.roundId !== activeRoundId || (latestBatchId !== undefined && currentBatch.id !== latestBatchId)
+  )
+  const latestRanking = rankList.rankings.at(-1)
+  const rankSortCount = latestRanking?.counts.evaluated ?? rankSnapshot?.counts.evaluated ?? 0
+  /** 当前生效的排序：推荐批次 / AI 推荐 / 面板选择 / 任务默认。 */
+  const sortValue: string = activeBatchId !== undefined
+    ? '__batch__'
+    : activeRankingId !== undefined
+      ? '__ai__'
+      : filters.sort ?? detail.conditions.sort
+  const handleFeedback = (paperId: string, verdict: FeedbackVerdict | null): void => {
+    if (taskId === null || currentBatch === null) return
+    void setRecommendationFeedback(taskId, currentBatch.id, paperId, verdict)
+      .then((result) => {
+        setRecommendationBatch(result.batch)
+        view.reload()
+      })
+      .catch((error: unknown) => notify(messageOf(error), 'error', 6000))
+  }
+  const startRankingFromDialog = (): void => {
+    setRankTick((value) => value + 1)
+  }
   // 覆盖率恒为任务级口径（scope=task），不随结果页筛选变化。
   const coverage = overview?.fullText
   const overviewAvailable =
@@ -1363,6 +1500,14 @@ export function TaskPane({
                   onChange={setFilters}
                 />
                 <div className="ls-results-actions">
+                  <button
+                    type="button"
+                    style={PAGE_TOOLBAR_ACTION_STYLE}
+                    title={t('rank.openHint')}
+                    onClick={() => setRankDialogOpen(true)}
+                  >
+                    {t('rank.open')}
+                  </button>
                   <RisTools key={`ris:${taskId}`} t={t} taskId={taskId} onSupplement={() => setShowSupplement(true)}
                     onCommitted={() => { view.goToPage(0); view.reload() }} />
                   <ExportMenu t={t} taskId={taskId} filters={filters} onDownloadSearchLog={async () => {
@@ -1402,14 +1547,37 @@ export function TaskPane({
                     style={PAGE_SORT_SELECT_STYLE}
                     value={sortValue}
                     onChange={(event) => {
-                      const next = event.target.value as SortMode
+                      const next = event.target.value
+                      if (next === '__ai__') {
+                        if (latestRanking === undefined) return
+                        setFilters((previous) => ({
+                          ...previous,
+                          sort: undefined,
+                          rankingId: latestRanking.id,
+                          recommendationBatchId: undefined,
+                        }))
+                        return
+                      }
+                      if (next === '__batch__') return
+                      const mode = next as SortMode
                       // 与任务默认排序一致时不写进筛选对象，避免多出一条生效条件。
-                      setFilters((previous) => ({
-                        ...previous,
-                        sort: next === detail.conditions.sort ? undefined : next,
-                      }))
+                      setFilters((previous) => {
+                        const updated = { ...previous }
+                        delete updated.rankingId
+                        delete updated.recommendationBatchId
+                        return {
+                          ...updated,
+                          sort: mode === detail.conditions.sort ? undefined : mode,
+                        }
+                      })
                     }}
                   >
+                    {activeBatchId !== undefined && (
+                      <option value="__batch__">{t('rank.mode.batch')}</option>
+                    )}
+                    {latestRanking !== undefined && (
+                      <option value="__ai__">{tpl(t('rank.sortOption'), { n: rankSortCount })}</option>
+                    )}
                     {SORT_MODES.map((mode) => (
                       <option key={mode} value={mode}>
                         {t(`sort.${mode}`)}
@@ -1452,6 +1620,76 @@ export function TaskPane({
                 onChange={view.goToPage}
               />
             </div>
+          )}
+
+          {rankSnapshot !== null && (activeRankingId !== undefined || activeBatchId !== undefined) && taskId !== null && (
+            <RecommendationBar
+              t={t}
+              rankings={rankList.rankings.length > 0 ? rankList.rankings : [rankSnapshot]}
+              ranking={rankSnapshot}
+              batch={currentBatch}
+              batches={detail.recommendations ?? []}
+              pagePaperIds={pageIds}
+              readonly={currentBatchReadonly}
+              busy={view.busy}
+              onPickRanking={(id) => setFilters((previous) => ({ ...previous, rankingId: id, recommendationBatchId: undefined }))}
+              onPickBatch={(id) => {
+                if (id === '') {
+                  setFilters((previous) => {
+                    const next = { ...previous }
+                    delete next.recommendationBatchId
+                    return next
+                  })
+                  return
+                }
+                const meta = (detail.recommendations ?? []).find((item) => item.id === id)
+                setFilters((previous) => ({
+                  ...previous,
+                  recommendationBatchId: id,
+                  ...(meta === undefined ? {} : { rankingId: meta.rankingSnapshotId }),
+                }))
+              }}
+              onGenerateBatch={async (topN) => {
+                const batch = await createRecommendationBatch(taskId, rankSnapshot.id, topN)
+                setRecommendationBatch(batch)
+                setFilters((previous) => ({
+                  ...previous,
+                  rankingId: batch.rankingSnapshotId,
+                  recommendationBatchId: batch.id,
+                }))
+              }}
+              onRegenerate={async () => {
+                if (currentBatch === null) return
+                pendingRegenerateRef.current = true
+                try {
+                  await regenerateRecommendation(taskId, currentBatch.id)
+                } catch (error) {
+                  pendingRegenerateRef.current = false
+                  throw error
+                }
+                setRankTick((value) => value + 1)
+                notify(t('rank.regenerateStarted'))
+              }}
+              onGroup={async (groupName) => {
+                if (currentBatch === null) return
+                const outcome = await groupFromRecommendation(taskId, currentBatch.id, { scope: 'topN', groupName })
+                notify(tpl(t('rank.group.done'), { n: outcome.updated }))
+                view.reload()
+              }}
+              onDownload={(paperIdsToDownload, label) => {
+                const entries: BatchDownloadItem[] = paperIdsToDownload.map((paperId) => {
+                  const paper = papersByIdRef.current.get(paperId)
+                  return {
+                    paperId,
+                    title: paper?.title ?? '',
+                    ...(paper === undefined
+                      ? {}
+                      : { source: paper.hitSources[0]?.source ?? paper.source ?? 'ris' }),
+                  }
+                })
+                stageDownload(entries, { origin: 'panel', scopeLabel: label })
+              }}
+            />
           )}
 
           {selected.size > 0 && (
@@ -1522,6 +1760,33 @@ export function TaskPane({
                       onDownload={downloadPaper}
                       onZotero={zoteroPaper}
                       onManageGroups={() => setTab('groups')}
+                      {...(activeRankingId === undefined && activeBatchId === undefined
+                        ? {}
+                        : {
+                            rankReason: {
+                              score: rankItemById.get(paper.paperId)?.score ?? null,
+                              ...(rankItemById.get(paper.paperId)?.state === undefined
+                                ? {}
+                                : { state: rankItemById.get(paper.paperId)!.state }),
+                              ...(rankItemById.get(paper.paperId)?.verdict === undefined
+                                ? {}
+                                : { verdict: rankItemById.get(paper.paperId)!.verdict }),
+                              onExplain: () =>
+                                setWhyPaper({
+                                  paper,
+                                  rankingId: activeRankingId ?? currentBatch?.rankingSnapshotId ?? rankSnapshot?.id ?? '',
+                                }),
+                            },
+                            ...(currentBatch === null
+                              ? {}
+                              : {
+                                  recommendation: {
+                                    verdict: currentBatch.feedback[paper.paperId]?.verdict ?? null,
+                                    disabled: currentBatchReadonly,
+                                    onChange: (verdict: FeedbackVerdict | null) => handleFeedback(paper.paperId, verdict),
+                                  },
+                                }),
+                          })}
                       {...(onOpenPaper === undefined
                         ? {}
                         : {
@@ -1722,6 +1987,34 @@ export function TaskPane({
             setTab('compare')
             setShowSubmission(false)
           }} />
+      )}
+      {rankDialogOpen && taskId !== null && (
+        <RankDialog
+          t={t}
+          taskId={taskId}
+          open={rankDialogOpen}
+          onClose={() => setRankDialogOpen(false)}
+          rankings={rankList.rankings}
+          {...(rankList.jobs[0] === undefined ? {} : { job: rankList.jobs[0] })}
+          filterProjection={(() => {
+            const { rankingId: _rankingId, recommendationBatchId: _batchId, ...rest } = filters
+            return snapshotFilters(rest)
+          })()}
+          selectedIds={ids}
+          onStarted={startRankingFromDialog}
+          onPickRanking={(id) => setFilters((previous) => ({ ...previous, rankingId: id, recommendationBatchId: undefined }))}
+        />
+      )}
+      {whyPaper !== null && taskId !== null && whyPaper.rankingId !== '' && (
+        <WhyRecommended
+          t={t}
+          taskId={taskId}
+          rankingId={whyPaper.rankingId}
+          paperId={whyPaper.paper.paperId}
+          paperTitle={whyPaper.paper.title}
+          paperAbstract={whyPaper.paper.abstract}
+          onClose={() => setWhyPaper(null)}
+        />
       )}
       {taskListDialog}
     </div>

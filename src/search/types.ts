@@ -1,4 +1,5 @@
 import type { Alias, Evidence, ProviderPage, ResumePosition } from './evidence.js'
+import type { RankingMeta, RankingSnapshot, RecommendationBatch, RecommendationMeta } from './ranking.js'
 import type { ReportMaterial, ReportNotes, SubmissionComparison, SubmissionSummary, SubmissionRoundRef } from './submission.js'
 /**
  * 检索层公共类型：数据源无关的论文记录、任务模型与请求响应信封。
@@ -680,6 +681,10 @@ export interface SearchTask {
   rounds: SearchRound[]
   /** 缺省时沿用最后一轮，兼容旧任务。 */
   activeRoundId?: string
+  /** B01：最近 10 份语义排序快照（旧任务缺省视为空）。 */
+  rankings?: RankingSnapshot[]
+  /** B04：最近 20 个推荐批次（旧任务缺省视为空）。 */
+  recommendations?: RecommendationBatch[]
 }
 
 /** 历史列表与事件推送用的任务摘要。 */
@@ -725,6 +730,10 @@ export interface TaskDetail extends TaskSummary {
     sources: SourceStatus[]
     fetchedAt?: string
   }
+  /** B01：排序快照元数据摘要（不含 items / 理由卡正文）。 */
+  rankings?: RankingMeta[]
+  /** B04：推荐批次元数据摘要。 */
+  recommendations?: RecommendationMeta[]
 }
 
 /** `/tasks/:id/results` 的分页响应。 */
@@ -735,6 +744,8 @@ export interface ResultsPage {
   offset: number
   limit: number
   papers: Paper[]
+  /** B01/B04：当前视图使用的排序快照 / 推荐批次与顺序指纹。 */
+  order?: { rankingId?: string; batchId?: string; orderHash?: string }
 }
 
 /** 概览统计的计数项。 */
@@ -1146,6 +1157,12 @@ export interface ViewSnapshot {
   /** 跨页累计勾选的 paperId。 */
   selectedIds: string[]
   roundId?: string
+  /** B01：当前展示使用的排序快照 id。 */
+  rankingSnapshotId?: string
+  /** B04：当前展示使用的推荐批次 id。 */
+  recommendationBatchId?: string
+  /** B01/B04：当前顺序指纹 sha256(roundId + '\n' + orderedPaperIds.join(','))。 */
+  orderHash?: string
   /** 客户端看到的任务 rev；每下载一篇都会自增，故只做宽松校验。 */
   rev: number
 }

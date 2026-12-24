@@ -21,6 +21,7 @@ import { join } from 'node:path'
 import { createHandler, type GeneratePlanFn, type WebServerLike } from './host/router.js'
 import { createTranslator } from './host/translate.js'
 import { PlanService } from './host/plan/service.js'
+import { RankService } from './host/rank/service.js'
 import type { AttachmentStoreLike, SessionFilesLike } from './host/model-attachments.js'
 import { literatureTools, type ToolsService } from './host/tools.js'
 import { TaskService } from './host/tasks/service.js'
@@ -237,10 +238,6 @@ export function apply(ctx: Context, config: Schemastery.TypeT<typeof Config>): v
     translateTarget: normalizeTranslateTarget(config.translateTarget.get()),
   }))
 
-  // 任务状态是模型工具与 HTTP 路由的唯一事实源。
-  const service = new TaskService()
-  ctx.effect(() => () => service.dispose(), 'dsh-plugin-litsearch: task service')
-
   // 会话工作目录：PDF 默认落在其中，跟随用户当前项目。
   ctx.inject(['sessionPersistence'], (sessionCtx: Context) => {
     const store = (sessionCtx as unknown as { sessionPersistence: SessionStoreLike })
@@ -261,6 +258,12 @@ export function apply(ctx: Context, config: Schemastery.TypeT<typeof Config>): v
   // 方案生成复用宿主同一个 llm；只生成方案，不写任务、不调用数据源。
   const planService = new PlanService({ getLlm: () => getService('llm') })
   const generatePlan: GeneratePlanFn = (request, opts) => planService.generate(request, opts)
+  // 语义排序 / 推荐理由复用宿主同一个 llm；不调用 Provider、不写任务。
+  const rankService = new RankService({ getLlm: () => getService('llm') })
+
+  // 任务状态是模型工具与 HTTP 路由的唯一事实源。
+  const service = new TaskService({ rankService })
+  ctx.effect(() => () => service.dispose(), 'dsh-plugin-litsearch: task service')
 
   // 模型侧：原生注册，不依赖外部 MCP。
   ctx.inject(['tools'], (toolCtx: Context) => {

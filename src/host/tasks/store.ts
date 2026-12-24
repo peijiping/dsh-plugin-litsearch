@@ -15,6 +15,7 @@ import { SearchError } from '../../search/errors.js'
 import type { SearchTask, TaskSummary } from '../../search/types.js'
 import { resolveStorageRoot, storageRoot } from '../paths.js'
 import { roundsOf, toSummary, trimRounds } from './summary.js'
+import { pruneRoundBindings } from './ranking-store.js'
 import { migrateTask, readTaskFile, recoverInterruptedTask, TASK_FILE_VERSION } from './task-migration.js'
 
 const INDEX_VERSION = 1
@@ -113,6 +114,9 @@ export class TaskStore {
       if (task.id !== id) throw new Error('任务文件名与 ID 不一致')
       migrateTask(task, version)
       task.rounds = trimRounds(roundsOf(task))
+      task.rankings ??= []
+      task.recommendations ??= []
+      pruneRoundBindings(task)
       const loaded = this.cache.get(id)
       if (loaded !== undefined) return loaded
       if (!this.summaries.has(id)) return undefined
@@ -336,6 +340,10 @@ function serialize(task: SearchTask): string {
   // 默认只存未叠加 RIS 的题录；存在译文时同时保留展示投影，避免丢失合并后的译文。
   const { roundPapers, risAliases: _aliases, ...result } = task.result
   const translatedProjection = roundPapers !== undefined && result.papers.some((paper) => paper.translatedTitle !== undefined)
+  const rounds = trimRounds(roundsOf(task))
+  const rankings = [...(task.rankings ?? [])]
+  const recommendations = [...(task.recommendations ?? [])]
+  pruneRoundBindings({ rounds, rankings, recommendations })
   return JSON.stringify({
     version: TASK_FILE_VERSION,
     task: {
@@ -343,7 +351,9 @@ function serialize(task: SearchTask): string {
       result: roundPapers === undefined ? result : translatedProjection
         ? { ...result, roundPapers }
         : { ...result, papers: roundPapers },
-      rounds: trimRounds(roundsOf(task)),
+      rounds,
+      ...(task.rankings === undefined ? {} : { rankings }),
+      ...(task.recommendations === undefined ? {} : { recommendations }),
     },
   })
 }

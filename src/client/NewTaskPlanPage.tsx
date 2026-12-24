@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { SOURCE_IDS, type SearchPlan, type SearchStrategy, type SourceId, type TaskDetail } from '../search/types'
 import { SOURCE_CAPABILITIES } from '../search/source-capabilities'
 import { previewQuery } from '../search/query-adapter'
@@ -27,7 +27,8 @@ import {
   updateBlock,
   type PlanItemList,
 } from '../search/plan'
-import { createTask, generatePlan, savePlanDraft } from './api'
+import { createTask, fetchCoverageCapabilities, generatePlan, savePlanDraft } from './api'
+import type { CoverageCapabilitySummary } from '../search/coverage'
 import { ResearchFields } from './ResearchFields'
 import type { ResearchOptions } from '../search/research-options'
 import { tpl, type Translate } from './locales'
@@ -130,6 +131,19 @@ export function NewTaskPlanPage({
     [plan],
   )
   const effectiveMode = conditions?.collectionMode ?? 'preview'
+  const [capability, setCapability] = useState<CoverageCapabilitySummary | null>(null)
+  useEffect(() => {
+    if (step !== 3) return undefined
+    const controller = new AbortController()
+    void fetchCoverageCapabilities(undefined, controller.signal, {
+      collectionMode: effectiveMode,
+      collectionLimit: execution.collectionLimit ?? null,
+      pageBudget: execution.pageBudget ?? null,
+    })
+      .then((summary) => { if (!controller.signal.aborted) setCapability(summary) })
+      .catch(() => { if (!controller.signal.aborted) setCapability(null) })
+    return () => controller.abort()
+  }, [step, effectiveMode, execution.collectionLimit, execution.pageBudget])
 
   const resetToEntry = () => {
     abortRef.current?.abort()
@@ -914,6 +928,32 @@ export function NewTaskPlanPage({
               )
             })}
           </div>
+
+          {capability !== null && (
+            <div className="ls-plan-capability">
+              <div className="ls-plan-capability-head">{t('plan.coverage.title')}</div>
+              <div className="ls-plan-capability-list">
+                {plan.sources.map((source) => {
+                  const view = capability.sources.find((item) => item.id === source)
+                  if (view === undefined) return null
+                  const limit = view.limitOrigin === null
+                    ? t('coverage.origin.none')
+                    : view.limitOrigin === 'runtime' && view.limitNote !== undefined
+                      ? view.limitNote
+                      : view.limitOrigin === 'config' && view.limitNote !== undefined
+                        ? `${t('coverage.origin.config')} · ${view.limitNote}`
+                        : t(`coverage.origin.${view.limitOrigin}`)
+                  return (
+                    <span key={source} className={`ls-plan-capacity${view.limitOrigin === null ? '' : ' ls-plan-capacity--limited'}`}>
+                      {t(`source.${source}`)} · {view.available ? t('plan.coverage.available') : t('plan.coverage.unavailable')} · {view.pageableNow ? t('plan.coverage.pageable') : t('plan.coverage.firstPageOnly')} · {limit}
+                      {view.warning === undefined ? '' : ` · ⚠ ${view.warning}`}
+                    </span>
+                  )
+                })}
+              </div>
+              <div className="ls-plan-hint">{t('plan.coverage.hint')}</div>
+            </div>
+          )}
 
           <div className="ls-plan-section-title">{t('plan.blocks')}</div>
           <div className="ls-plan-hint">{t('plan.blocksHint')}</div>
