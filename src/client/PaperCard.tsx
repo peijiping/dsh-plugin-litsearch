@@ -14,6 +14,7 @@ import type {
   Screening,
   TaskGroup,
 } from '../search/types'
+import { deriveFullTextStatus } from '../search/fulltext'
 import { paperFullTextUrl } from './api'
 import { DownloadButton } from './DownloadButton'
 import { EntityPanel } from './Entities'
@@ -135,6 +136,7 @@ export function PaperCard({
 
   const screening = state?.screening ?? 'unread'
   const groupName = groups.find((group) => group.id === state?.groupId)?.name
+  const derived = deriveFullTextStatus(paper, state)
   const pdfStatus: PdfStatus = paperPdfStatus(paper, state)
   const canPdf = canDownloadPdf(paper, pdfStatus)
   // PMC 通道可用 PMID 反查 PMCID；只对标注开放的记录展示，减少无谓请求。
@@ -233,6 +235,17 @@ export function PaperCard({
         >
           {t(`pdf.status.${pdfStatus}`)}
         </span>
+        {(derived.category === 'saved-unverified' || derived.category === 'web-verified') && (
+          <span
+            style={{
+              ...INFO_BADGE_STYLE,
+              color: derived.category === 'saved-unverified' ? 'var(--ls-warn)' : 'var(--ls-success)',
+            }}
+            title={derived.note}
+          >
+            {t(`fulltext.cat.${derived.category}`)}
+          </span>
+        )}
       </div>
 
       {rankReason !== undefined && (

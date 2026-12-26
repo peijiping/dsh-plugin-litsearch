@@ -6,7 +6,7 @@ import { SearchCoverage } from './SearchCoverage'
  * 运行中的任务，完成即停。关闭 tab 时 `tab.signal` 中止请求。
  */
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactElement } from 'react'
 
 import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 
@@ -44,12 +44,22 @@ import { ConditionSummary } from './ConditionSummary'
 import { paperSummary, paperText, papersSummary, papersText, taskSummary, taskText } from './compose'
 import { markConsumed, usePendingDownloadCommands } from './downloadCommandStore'
 import { DownloadDialog, type BatchDownloadItem } from './DownloadDialog'
+import { DownloadBatchBar } from './DownloadBatchBar'
+import { MissingReportDialog } from './MissingReportDialog'
+import { PdfIdentityDialog } from './PdfIdentityDialog'
 import {
   cancelBatchDownload,
   closeBatchDownload,
   confirmBatchDownload,
   fillBatchItemTitles,
+  isBatchDialogOwner,
+  pauseBatchDownload,
   peekBatchDownload,
+  refreshActiveBatch,
+  registerBatchDialogOwner,
+  resumeBatchDownload,
+  retryBatchItem,
+  retryRecoverableBatch,
   setBatchDir,
   stageBatchDownload,
   useBatchDownload,
@@ -223,10 +233,20 @@ export function TaskPane({
   }
   /** 批量下载执行器住在模块级 store（按 taskId 隔离），组件卸载/重开弹窗不丢进度。 */
   const batch = useBatchDownload(taskId)
+  const paneOwnerId = useId()
+  useEffect(() => {
+    if (taskId === null) return
+    return registerBatchDialogOwner(taskId, paneOwnerId)
+  }, [taskId, paneOwnerId])
+  const ownsBatchDialog = isBatchDialogOwner(taskId, paneOwnerId)
   const downloads = batch.downloads
   const batchRunning = batch.running
   const batchBusy = batch.busy
   const [batchPicking, setBatchPicking] = useState(false)
+  const [reportOpen, setReportOpen] = useState(false)
+  const [reportBatchId, setReportBatchId] = useState<string | undefined>(undefined)
+  const [reportReportId, setReportReportId] = useState<string | undefined>(undefined)
+  const [identityPaperId, setIdentityPaperId] = useState<string | null>(null)
   /** Zotero 同步弹窗：单篇与批量共用，先选目标目录再同步，并展示逐篇结果。 */
   const [zoteroItems, setZoteroItems] = useState<readonly BatchDownloadItem[]>([])
   const [zoteroOpen, setZoteroOpen] = useState(false)
@@ -289,6 +309,23 @@ export function TaskPane({
   useEffect(() => {
     // 批量下载状态按 taskId 存在模块 store 里：切走不打断原任务的批次，也不误开新弹窗。
     setBatchPicking(false)
+    setReportOpen(false)
+    setIdentityPaperId(null)
+  }, [taskId])
+
+  // 读取 Host 活动 / 中断批次（只恢复展示，不自动执行）；模型直接创建批次时也能及时发现。
+  useEffect(() => {
+    if (taskId === null) return
+    let stopped = false
+    const refresh = (): void => {
+      if (!stopped) void refreshActiveBatch(taskId)
+    }
+    refresh()
+    const timer = setInterval(refresh, 2500)
+    return () => {
+      stopped = true
+      clearInterval(timer)
+    }
   }, [taskId])
 
   useEffect(() => {
@@ -1250,6 +1287,17 @@ export function TaskPane({
         ))}
       </div>
 
+      <DownloadBatchBar
+        t={t}
+        taskId={taskId}
+        hooks={batchRunHooks()}
+        onOpenReport={(id) => {
+          setReportBatchId(undefined)
+          setReportReportId(id)
+          setReportOpen(true)
+        }}
+      />
+
       <div ref={bodyRef} style={SCROLL_BODY_STYLE}>
         {tab === 'results' ? (
         <>
@@ -1277,13 +1325,30 @@ export function TaskPane({
                   <span>{tpl(t('supplement.count'), { n: detail.stats.supplemented ?? 0 })}</span>
                 )}
                 {overview !== null && (
-                  <span>
+                  <button
+                    type="button"
+                    title={t('fulltext.btnMissingReport')}
+                    style={{
+                      border: 'none',
+                      background: 'transparent',
+                      color: 'var(--ls-accent-ink)',
+                      cursor: 'pointer',
+                      padding: 0,
+                      fontSize: 12,
+                      fontWeight: 600,
+                    }}
+                    onClick={() => {
+                      setReportBatchId(undefined)
+                      setReportReportId(undefined)
+                      setReportOpen(true)
+                    }}
+                  >
                     {tpl(t('fulltext.coverageBar'), {
                       available: overviewAvailable,
                       total: overview.loaded,
                       rate: overviewRate,
                     })}
-                  </span>
+                  </button>
                 )}
                 {detail.fromTaskId !== undefined && (
                   <NewOnlyPill t={t} filters={filters} onChange={setFilters} />
@@ -1583,6 +1648,11 @@ export function TaskPane({
             setFilters((previous) => ({ ...previous, ...patch }))
             setTab('results')
           }}
+          onOpenReport={() => {
+            setReportBatchId(undefined)
+            setReportReportId(undefined)
+            setReportOpen(true)
+          }}
         />
       ) : tab === 'fulltext' ? (
         <FullTextTab
@@ -1611,17 +1681,27 @@ export function TaskPane({
           onShowInResults={(viewKey, ledgerFilter) => {
             // 清空其他筛选，保证按钮上写的篇数就是跳过去能看到的篇数；
             // 台账自己的筛读 / 分组条件一并带过去。
-            setFilters({
-              ...(viewKey === 'missing'
+            const nextView =
+              viewKey === 'missing'
                 ? { missingFullText: true }
                 : viewKey === 'reachable'
                   ? { hasFullText: true }
-                  : { pdfStatus: viewKey }),
+                  : viewKey.startsWith('fulltext:')
+                    ? { fullText: viewKey.slice('fulltext:'.length) as import('../search/fulltext').FullTextCategory }
+                    : { pdfStatus: viewKey as import('../search/types').PdfStatus }
+            setFilters({
+              ...nextView,
               ...(ledgerFilter.screening === undefined ? {} : { screening: ledgerFilter.screening }),
               ...(ledgerFilter.groupId === undefined ? {} : { groupId: ledgerFilter.groupId }),
             })
             setTab('results')
           }}
+          onOpenReport={() => {
+            setReportBatchId(undefined)
+            setReportReportId(undefined)
+            setReportOpen(true)
+          }}
+          onReviewIdentity={(paperId) => setIdentityPaperId(paperId)}
         />
       ) : tab === 'groups' ? (
         <GroupsTab
@@ -1675,7 +1755,7 @@ export function TaskPane({
 
       <DownloadDialog
         t={t}
-        open={batch.open}
+        open={batch.open && ownsBatchDialog}
         items={batch.items}
         states={detail.states}
         downloads={batch.downloads}
@@ -1692,7 +1772,50 @@ export function TaskPane({
         onConfirm={confirmDownload}
         onCancel={cancelBatch}
         onClose={closeBatch}
+        {...(batch.hostItems === undefined ? {} : { hostItems: batch.hostItems })}
+        {...(batch.batchStatus === undefined ? {} : { batchStatus: batch.batchStatus })}
+        {...(batch.pauseReason === undefined ? {} : { pauseReason: batch.pauseReason })}
+        {...(batch.reportId === undefined ? {} : { reportId: batch.reportId })}
+        {...(batch.error === undefined ? {} : { errorMessage: batch.error })}
+        onPause={() => pauseBatchDownload(taskId)}
+        onResume={() => resumeBatchDownload(taskId, batchRunHooks())}
+        onRetryRecoverable={() => retryRecoverableBatch(taskId, batchRunHooks())}
+        onRetryItem={(paperId) => retryBatchItem(taskId, paperId, batchRunHooks())}
+        onReviewIdentity={(paperId) => setIdentityPaperId(paperId)}
+        {...(batch.reportId === undefined
+          ? {}
+          : {
+              onOpenReport: () => {
+                setReportBatchId(batch.batchId)
+                setReportReportId(batch.reportId)
+                setReportOpen(true)
+              },
+            })}
       />
+      {taskId !== null && (
+        <MissingReportDialog
+          t={t}
+          taskId={taskId}
+          open={reportOpen}
+          {...(reportBatchId === undefined ? {} : { batchId: reportBatchId })}
+          {...(reportReportId === undefined ? {} : { reportId: reportReportId })}
+          onClose={() => setReportOpen(false)}
+          onReviewIdentity={(paperId) => setIdentityPaperId(paperId)}
+        />
+      )}
+      {taskId !== null && (
+        <PdfIdentityDialog
+          t={t}
+          taskId={taskId}
+          paperId={identityPaperId}
+          open={identityPaperId !== null}
+          {...(onOpenLocal === undefined
+            ? {}
+            : { onOpenLocal: (paperId, path) => onOpenLocal(taskId, paperId, path) })}
+          onClose={() => setIdentityPaperId(null)}
+          onDone={() => view.reload()}
+        />
+      )}
       <ZoteroSyncDialog
         t={t}
         open={zoteroOpen}
@@ -2015,6 +2138,18 @@ function ExportMenu({
       {open && (
         <div role="menu" style={EXPORT_MENU_STYLE}>
           {EXPORT_FORMATS.map((format) => (
+            <a
+              key={format}
+              role="menuitem"
+              style={EXPORT_MENU_ITEM_STYLE}
+              href={exportUrl(taskId, format, filters)}
+              download
+              onClick={() => setOpen(false)}
+            >
+              {t(`export.${format}`)}
+            </a>
+          ))}
+          {(['missing-csv', 'missing-md'] as const).map((format) => (
             <a
               key={format}
               role="menuitem"

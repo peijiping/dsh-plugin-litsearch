@@ -1,17 +1,31 @@
 /**
- * 批量下载执行器与状态存储（模块级、按 taskId 隔离）。
+ * D03：批量下载订阅适配器（Host 批次为准）。
  *
- * 为什么不放在 TaskPane 组件 state 里：
- * 下载循环往往持续数分钟，期间标签页切换、原位替换或宿主重挂载都会卸载
- * TaskPane。一旦执行器和 UI 状态跟着组件销毁，就会留下无人接管的孤儿循环，
- * 而重新打开的弹窗退回「开始下载」、把正在下的篇目显示成未下载。
- * 这里让循环和进度脱离组件生命周期；同一 taskId 全局只跑一批，组件只订阅快照。
+ * 本文件不再执行下载循环：选目录确认后调用 Host 创建批次，随后只做 1s 轮询与
+ * 快照投影，保留原有快照形状让 DownloadDialog / TaskPane 少改。浏览器刷新或宿主
+ * 重启后，通过 `refreshActiveBatch` 读取 Host 批次即可继续展示。
  */
 
 import { useSyncExternalStore } from 'react'
 
-import { cancelTransfer, downloadPaperPdf } from './api'
-import { isManualPdfFailure } from '../search/types'
+import {
+  cancelDownloadBatch,
+  cancelTransfer,
+  fetchDownloadBatch,
+  fetchDownloadBatches,
+  pauseDownloadBatch,
+  resumeDownloadBatch,
+  retryDownloadBatch,
+  retryDownloadBatchItem,
+  startDownloadBatch,
+} from './api'
+import type {
+  DownloadBatch,
+  DownloadBatchItem,
+  DownloadBatchItemStatus,
+  DownloadBatchStatus,
+  PdfFailureReason,
+} from '../search/types'
 import type { BatchDownloadItem } from './DownloadDialog'
 import type { PdfDownloadUi } from './pdfActions'
 
@@ -41,6 +55,14 @@ export interface BatchDownloadSnapshot {
   readonly dir: string
   readonly defaultDir: string
   readonly downloads: Readonly<Record<string, PdfDownloadUi>>
+  /** Host 批次关联与主机状态。 */
+  readonly batchId?: string
+  readonly batchStatus?: DownloadBatchStatus
+  readonly pauseReason?: DownloadBatch['pauseReason']
+  readonly reportId?: string
+  readonly hostItems?: readonly DownloadBatchItem[]
+  readonly hostBatch?: DownloadBatch
+  readonly error?: string
 }
 
 export interface BatchDoneSummary {
@@ -53,15 +75,16 @@ export interface BatchDoneSummary {
 export interface RunHooks {
   /** 完成或取消时回调一次；弹窗 toast 与统计文案由调用方生成。 */
   onDone?(summary: BatchDoneSummary): void
-  /** 单篇下载超时提示（由调用方按当前语言传入）。 */
+  /** 单篇下载超时提示（保留给旧调用方，Host 批次由服务端控制超时）。 */
   timeoutError?: string
-  /** 测试可注入更短的超时；默认 BATCH_ITEM_TIMEOUT_MS。 */
+  /** 测试可注入更短轮询间隔；默认 1000ms。 */
   itemTimeoutMs?: number
+  pollMs?: number
 }
 
 export const BATCH_CONCURRENCY = 5
-/** 单篇从发起到响应的最长等待；超时只结束前端等待，Host 侧已完成的落盘仍会随后同步过来。 */
 export const BATCH_ITEM_TIMEOUT_MS = 5 * 60_000
+const POLL_MS = 1000
 
 const EMPTY_META: BatchMeta = { origin: 'panel' }
 const EMPTY_SNAPSHOT: BatchDownloadSnapshot = {
@@ -78,8 +101,11 @@ const EMPTY_SNAPSHOT: BatchDownloadSnapshot = {
 }
 
 const snapshots = new Map<string, BatchDownloadSnapshot>()
-const controllers = new Map<string, { controller: AbortController; runId: number }>()
-let runSeq = 0
+const pollTimers = new Map<string, ReturnType<typeof setTimeout>>()
+const startSeq = new Map<string, number>()
+const dialogOwners = new Map<string, string[]>()
+const notified = new Set<string>()
+const hooksByTask = new Map<string, RunHooks>()
 let version = 0
 const listeners = new Set<() => void>()
 
@@ -118,7 +144,29 @@ export function useBatchDownload(taskId: string | null): BatchDownloadSnapshot {
   return peekBatchDownload(taskId)
 }
 
-/** 去重并保留顺序，避免同一篇在同一批里重复下载或重复计数。 */
+/** 同一 taskId 可能挂在多个任务 tab 里；只让最近挂载/激活的 tab 渲染下载弹窗，避免双层 DOM。 */
+export function registerBatchDialogOwner(taskId: string, ownerId: string): () => void {
+  const list = dialogOwners.get(taskId) ?? []
+  const next = [...list.filter((id) => id !== ownerId), ownerId]
+  dialogOwners.set(taskId, next)
+  bump()
+  return () => {
+    const current = dialogOwners.get(taskId)
+    if (current === undefined) return
+    const remaining = current.filter((id) => id !== ownerId)
+    if (remaining.length === 0) dialogOwners.delete(taskId)
+    else dialogOwners.set(taskId, remaining)
+    bump()
+  }
+}
+
+export function isBatchDialogOwner(taskId: string | null, ownerId: string): boolean {
+  if (taskId === null) return false
+  const list = dialogOwners.get(taskId)
+  if (list === undefined || list.length === 0) return true
+  return list[list.length - 1] === ownerId
+}
+
 function uniqueEntries(entries: readonly BatchDownloadItem[]): BatchDownloadItem[] {
   const seen = new Set<string>()
   const out: BatchDownloadItem[] = []
@@ -130,10 +178,12 @@ function uniqueEntries(entries: readonly BatchDownloadItem[]): BatchDownloadItem
   return out
 }
 
-/**
- * 打开下载弹窗并进入选目录阶段（或按 meta 直接开跑）。
- * 若该任务已有批次在跑，只把弹窗叫回来，不替换清单、不重置进度。
- */
+function dirValue(dir: string | undefined, fallback: string): string | undefined {
+  const value = (dir ?? fallback).trim()
+  return value === '' ? undefined : value
+}
+
+/** 打开下载弹窗并进入选目录阶段（或按 meta 直接开跑）。 */
 export function stageBatchDownload(
   taskId: string | null,
   entries: readonly BatchDownloadItem[],
@@ -148,6 +198,9 @@ export function stageBatchDownload(
   }
   const list = uniqueEntries(entries)
   if (list.length === 0) return
+  if (hooks !== undefined) hooksByTask.set(taskId, hooks)
+  stopPoll(taskId)
+  startSeq.set(taskId, (startSeq.get(taskId) ?? 0) + 1)
   update(taskId, {
     items: list,
     meta: { ...meta },
@@ -158,22 +211,24 @@ export function stageBatchDownload(
     dir: meta.dir ?? defaultDir,
     defaultDir,
     downloads: {},
+    batchId: undefined,
+    batchStatus: undefined,
+    pauseReason: undefined,
+    reportId: undefined,
+    hostItems: undefined,
+    hostBatch: undefined,
+    error: undefined,
   })
   if (meta.dir !== undefined || meta.autoStart === true) {
-    runBatch(taskId, dirValue(meta.dir, defaultDir), hooks)
+    startHostBatch(taskId, dirValue(meta.dir, defaultDir), hooks)
   }
-}
-
-function dirValue(dir: string | undefined, fallback: string): string | undefined {
-  const value = (dir ?? fallback).trim()
-  return value === '' ? undefined : value
 }
 
 /** 用户在选目录弹窗点「开始下载」。 */
 export function confirmBatchDownload(taskId: string | null, hooks?: RunHooks): void {
   const snap = peekBatchDownload(taskId)
   if (taskId === null || snap.phase !== 'setup' || snap.running || snap.items.length === 0) return
-  runBatch(taskId, dirValue(undefined, snap.dir), hooks)
+  startHostBatch(taskId, dirValue(undefined, snap.dir), hooks)
 }
 
 export function setBatchDir(taskId: string | null, dir: string): void {
@@ -182,7 +237,6 @@ export function setBatchDir(taskId: string | null, dir: string): void {
   update(taskId, { dir })
 }
 
-/** 跨页选中项异步补到标题后回填清单；只改标题，不影响下载状态。 */
 export function fillBatchItemTitles(taskId: string | null, titles: ReadonlyMap<string, string>): void {
   if (taskId === null || titles.size === 0) return
   const snap = peekBatchDownload(taskId)
@@ -197,16 +251,164 @@ export function fillBatchItemTitles(taskId: string | null, titles: ReadonlyMap<s
   if (changed) update(taskId, { items })
 }
 
-export function cancelBatchDownload(taskId: string | null): void {
-  if (taskId === null) return
-  const active = controllers.get(taskId)
-  active?.controller.abort()
-  const snap = peekBatchDownload(taskId)
-  if (snap.meta.commandId !== undefined) void cancelTransfer(snap.meta.commandId).catch(() => undefined)
-  update(taskId, { cancelled: true })
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
 }
 
-/** 关闭弹窗只隐藏界面：下载中后台继续跑完；选目录阶段释放占用让模型队列继续。 */
+/** 创建 Host 批次并开始轮询；确认动作和模型自动开跑共用。 */
+export function startHostBatch(
+  taskId: string | null,
+  dir?: string,
+  hooks?: RunHooks,
+): void {
+  if (taskId === null) return
+  const snap = peekBatchDownload(taskId)
+  if (snap.running || snap.items.length === 0) return
+  if (hooks !== undefined) hooksByTask.set(taskId, hooks)
+  const useHooks = hooks ?? hooksByTask.get(taskId)
+  const resolvedDir = dir ?? dirValue(undefined, snap.dir)
+  stopPoll(taskId)
+  const seq = (startSeq.get(taskId) ?? 0) + 1
+  startSeq.set(taskId, seq)
+  update(taskId, {
+    phase: 'running',
+    open: true,
+    running: true,
+    cancelled: false,
+    batchId: undefined,
+    batchStatus: undefined,
+    pauseReason: undefined,
+    reportId: undefined,
+    hostItems: undefined,
+    hostBatch: undefined,
+    error: undefined,
+  })
+  void (async () => {
+    try {
+      const batch = await startDownloadBatch(taskId, {
+        paperIds: snap.items.map((item) => item.paperId),
+        ...(resolvedDir === undefined ? {} : { dir: resolvedDir }),
+        ...(snap.meta.commandId === undefined ? {} : { commandId: snap.meta.commandId }),
+        ...(snap.meta.scopeLabel === undefined ? {} : { scopeLabel: snap.meta.scopeLabel }),
+        origin: snap.meta.origin,
+      })
+      if (startSeq.get(taskId) !== seq) {
+        // 启动期间用户已取消或开启新批次：立即取消刚创建的 Host 批次。
+        void cancelDownloadBatch(taskId, batch.id)
+          .then((canceled) => {
+            if (peekBatchDownload(taskId).batchId === undefined) applyBatch(taskId, canceled, useHooks)
+          })
+          .catch(() => undefined)
+        return
+      }
+      applyBatch(taskId, batch, useHooks)
+      if (batch.status === 'running' || batch.status === 'queued') schedulePoll(taskId, useHooks)
+    } catch (error) {
+      if (startSeq.get(taskId) !== seq) return
+      update(taskId, { phase: 'setup', running: false, error: messageOf(error) })
+    }
+  })()
+}
+
+/** 手动拉取一次批次详情（测试与刷新按钮用）。 */
+export async function pollBatch(taskId: string, hooks?: RunHooks): Promise<BatchDownloadSnapshot> {
+  const snap = peekBatchDownload(taskId)
+  if (snap.batchId === undefined) return snap
+  try {
+    const batch = await fetchDownloadBatch(taskId, snap.batchId)
+    applyBatch(taskId, batch, hooks ?? hooksByTask.get(taskId))
+  } catch {
+    // 保留当前快照，下一轮轮询重试。
+  }
+  return peekBatchDownload(taskId)
+}
+
+/** 任务打开时恢复活动 / 中断批次的展示（不自动执行）。 */
+export async function refreshActiveBatch(taskId: string, hooks?: RunHooks): Promise<void> {
+  if (hooks !== undefined) hooksByTask.set(taskId, hooks)
+  const existing = peekBatchDownload(taskId)
+  if (existing.running) return
+  try {
+    const active = await fetchDownloadBatches(taskId, 'active')
+    const summary = active[0]
+    if (summary === undefined) return
+    const batch = await fetchDownloadBatch(taskId, summary.id)
+    applyBatch(taskId, batch, hooks ?? hooksByTask.get(taskId), { keepOpen: existing.open })
+    if (batch.status === 'running' || batch.status === 'queued') schedulePoll(taskId, hooks ?? hooksByTask.get(taskId))
+  } catch {
+    // 宿主不可达时忽略，不影响面板。
+  }
+}
+
+export function pauseBatchDownload(taskId: string | null): void {
+  if (taskId === null) return
+  const snap = peekBatchDownload(taskId)
+  if (snap.batchId === undefined) return
+  stopPoll(taskId)
+  void pauseDownloadBatch(taskId, snap.batchId)
+    .then((batch) => applyBatch(taskId, batch))
+    .catch((error: unknown) => update(taskId, { error: messageOf(error) }))
+}
+
+export function resumeBatchDownload(taskId: string | null, hooks?: RunHooks): void {
+  if (taskId === null) return
+  const snap = peekBatchDownload(taskId)
+  if (snap.batchId === undefined) return
+  const useHooks = hooks ?? hooksByTask.get(taskId)
+  void resumeDownloadBatch(taskId, snap.batchId)
+    .then((batch) => {
+      applyBatch(taskId, batch, useHooks)
+      schedulePoll(taskId, useHooks)
+    })
+    .catch((error: unknown) => update(taskId, { error: messageOf(error) }))
+}
+
+export function retryRecoverableBatch(taskId: string | null, hooks?: RunHooks): void {
+  if (taskId === null) return
+  const snap = peekBatchDownload(taskId)
+  if (snap.batchId === undefined) return
+  const useHooks = hooks ?? hooksByTask.get(taskId)
+  void retryDownloadBatch(taskId, snap.batchId)
+    .then((result) => {
+      applyBatch(taskId, result.batch, useHooks)
+      if (result.batch.status === 'running') schedulePoll(taskId, useHooks)
+    })
+    .catch((error: unknown) => update(taskId, { error: messageOf(error) }))
+}
+
+export function retryBatchItem(taskId: string | null, paperId: string, hooks?: RunHooks): void {
+  if (taskId === null) return
+  const snap = peekBatchDownload(taskId)
+  if (snap.batchId === undefined) return
+  const useHooks = hooks ?? hooksByTask.get(taskId)
+  void retryDownloadBatchItem(taskId, snap.batchId, paperId)
+    .then((batch) => {
+      applyBatch(taskId, batch, useHooks)
+      if (batch.status === 'running') schedulePoll(taskId, useHooks)
+    })
+    .catch((error: unknown) => update(taskId, { error: messageOf(error) }))
+}
+
+export function cancelBatchDownload(taskId: string | null, hooks?: RunHooks): void {
+  if (taskId === null) return
+  const snap = peekBatchDownload(taskId)
+  stopPoll(taskId)
+  startSeq.set(taskId, (startSeq.get(taskId) ?? 0) + 1)
+  if (snap.meta.commandId !== undefined) void cancelTransfer(snap.meta.commandId).catch(() => undefined)
+  if (snap.batchId !== undefined) {
+    void cancelDownloadBatch(taskId, snap.batchId)
+      .then((batch) => applyBatch(taskId, batch, hooks ?? hooksByTask.get(taskId)))
+      .catch(() => {
+        // 取消失败（如批次刚好已结束）：以 Host 最新状态为准，避免界面卡在旧快照。
+        void fetchDownloadBatch(taskId, snap.batchId as string)
+          .then((batch) => applyBatch(taskId, batch, hooks ?? hooksByTask.get(taskId)))
+          .catch(() => update(taskId, { running: false, error: '取消失败，请刷新后重试' }))
+      })
+    return
+  }
+  update(taskId, { cancelled: true, running: false })
+}
+
 export function closeBatchDownload(taskId: string | null): void {
   if (taskId === null) return
   const snap = peekBatchDownload(taskId)
@@ -216,153 +418,150 @@ export function closeBatchDownload(taskId: string | null): void {
   update(taskId, { open: false })
 }
 
-/** 从错误对象提取可读消息（与 TaskPane 的 messageOf 保持一致）。 */
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+/** 从批次条重新打开下载弹窗。 */
+export function openBatchDownload(taskId: string | null): void {
+  if (taskId === null) return
+  if (peekBatchDownload(taskId).batchId === undefined) return
+  update(taskId, { open: true })
 }
 
-async function downloadOne(
+/** 应用 Host 批次状态到快照；完成后至多触发一次 onDone。 */
+function applyBatch(
   taskId: string,
-  paperId: string,
-  dir: string | undefined,
-  outerSignal: AbortSignal,
-  commandId: string | undefined,
-  timeoutMs: number,
-  timeoutError: string,
-): Promise<
-  | { kind: 'result'; result: Awaited<ReturnType<typeof downloadPaperPdf>> }
-  | { kind: 'timeout'; error: string }
-  | { kind: 'aborted' }
-> {
-  const linked = new AbortController()
-  let timedOut = false
-  const onOuterAbort = (): void => linked.abort()
-  if (outerSignal.aborted) linked.abort()
-  else outerSignal.addEventListener('abort', onOuterAbort, { once: true })
-  const timer = setTimeout(() => {
-    timedOut = true
-    linked.abort()
-  }, timeoutMs)
-  try {
-    const result = await downloadPaperPdf(taskId, paperId, dir, linked.signal, commandId)
-    return { kind: 'result', result }
-  } catch (error: unknown) {
-    if (outerSignal.aborted) return { kind: 'aborted' }
-    if (timedOut) return { kind: 'timeout', error: timeoutError }
-    return { kind: 'timeout', error: messageOf(error) }
-  } finally {
-    clearTimeout(timer)
-    outerSignal.removeEventListener('abort', onOuterAbort)
-  }
-}
-
-function runBatch(taskId: string, dir: string | undefined, hooks?: RunHooks): void {
-  const snap = peekBatchDownload(taskId)
-  const entries = snap.items
-  if (entries.length === 0 || snap.running) return
-
-  const controller = new AbortController()
-  const runId = ++runSeq
-  controllers.set(taskId, { controller, runId })
-  const isCurrent = (): boolean => controllers.get(taskId)?.runId === runId
-
+  batch: DownloadBatch,
+  hooks?: RunHooks,
+  opts: { keepOpen?: boolean } = {},
+): void {
+  const downloads = downloadsOf(batch)
+  const terminal =
+    batch.status === 'completed' || batch.status === 'canceled' || batch.status === 'failed'
   update(taskId, {
     phase: 'running',
-    open: true,
-    running: true,
-    cancelled: false,
-    dir: dir ?? '',
-    downloads: {},
+    ...(opts.keepOpen === undefined ? {} : { open: opts.keepOpen }),
+    running: batch.status === 'running' || batch.status === 'queued',
+    cancelled: batch.status === 'canceled',
+    batchId: batch.id,
+    batchStatus: batch.status,
+    pauseReason: batch.pauseReason,
+    reportId: batch.reportId,
+    hostItems: batch.items,
+    hostBatch: batch,
+    downloads,
   })
+  if (!terminal || notified.has(batch.id)) return
+  notified.add(batch.id)
+  stopPoll(taskId)
+  const counts = countsOf(batch.items)
+  hooks?.onDone?.({
+    ok: counts.saved + counts['saved-unverified'],
+    manual: counts['needs-permission'] + counts['web-only'] + counts.review,
+    failed: counts.retryable + counts['not-found'],
+    canceled: batch.status === 'canceled',
+  })
+}
 
-  const timeoutError = hooks?.timeoutError ?? '下载请求超时，已跳过本篇，可稍后重试'
-  const timeoutMs = Math.max(100, hooks?.itemTimeoutMs ?? BATCH_ITEM_TIMEOUT_MS)
-
-  const setItem = (paperId: string, value: PdfDownloadUi | undefined): void => {
-    if (!isCurrent()) return
-    const prev = snapshots.get(taskId)?.downloads ?? {}
-    const next = { ...prev }
-    if (value === undefined) delete next[paperId]
-    else next[paperId] = value
-    update(taskId, { downloads: next })
+function countsOf(items: readonly DownloadBatchItem[]): Record<DownloadBatchItemStatus, number> {
+  const counts: Record<DownloadBatchItemStatus, number> = {
+    pending: 0,
+    downloading: 0,
+    saved: 0,
+    'saved-unverified': 0,
+    'web-only': 0,
+    'needs-permission': 0,
+    retryable: 0,
+    'not-found': 0,
+    review: 0,
+    canceled: 0,
   }
+  for (const item of items) counts[item.status] += 1
+  return counts
+}
 
-  let ok = 0
-  let manualCount = 0
-  let failedCount = 0
-  let cursor = 0
-
-  const runOne = async (paperId: string): Promise<void> => {
-    setItem(paperId, { state: 'downloading' })
-    const outcome = await downloadOne(
-      taskId,
-      paperId,
-      dir,
-      controller.signal,
-      snap.meta.commandId,
-      timeoutMs,
-      timeoutError,
-    )
-    if (outcome.kind === 'aborted') {
-      // 被取消的篇不算失败，回到待下载状态。
-      setItem(paperId, undefined)
-      return
+function downloadsOf(batch: DownloadBatch): Record<string, PdfDownloadUi> {
+  const downloads: Record<string, PdfDownloadUi> = {}
+  for (const item of batch.items) {
+    if (item.status === 'downloading') {
+      downloads[item.paperId] = { state: 'downloading' }
+      continue
     }
-    if (outcome.kind === 'timeout') {
-      failedCount += 1
-      setItem(paperId, { state: 'failed', error: outcome.error ?? timeoutError })
-      return
-    }
-    const { result } = outcome
-    if (result.status === 'downloaded') {
-      ok += 1
-      setItem(paperId, {
+    if (item.status === 'saved' || item.status === 'saved-unverified' || item.status === 'review') {
+      downloads[item.paperId] = {
         state: 'downloaded',
-        ...(result.path === undefined ? {} : { path: result.path }),
-        ...(result.skipped === true ? { skipped: true } : {}),
-      })
-    } else {
-      if (isManualPdfFailure(result.reason)) manualCount += 1
-      else failedCount += 1
-      setItem(paperId, {
+        ...(item.file?.path === undefined ? {} : { path: item.file.path }),
+      }
+      continue
+    }
+    if (
+      item.status === 'needs-permission' ||
+      item.status === 'web-only' ||
+      item.status === 'retryable' ||
+      item.status === 'not-found'
+    ) {
+      downloads[item.paperId] = {
         state: 'failed',
-        error: result.error ?? result.status,
-        ...(result.reason === undefined ? {} : { reason: result.reason }),
-      })
+        error: item.error ?? statusFallback(item.status),
+        ...(pdfReasonOf(item) === undefined ? {} : { reason: pdfReasonOf(item) as PdfFailureReason }),
+        ...(item.links === undefined ? {} : { links: item.links }),
+      }
     }
   }
+  return downloads
+}
 
-  const worker = async (): Promise<void> => {
-    while (cursor < entries.length) {
-      if (controller.signal.aborted) return
-      const entry = entries[cursor]
-      cursor += 1
-      if (entry !== undefined) await runOne(entry.paperId)
-    }
+function pdfReasonOf(item: DownloadBatchItem): PdfFailureReason | undefined {
+  switch (item.status) {
+    case 'needs-permission':
+      return item.reason === 'blocked' ? 'blocked' : 'paywalled'
+    case 'web-only':
+      return 'not-pdf'
+    case 'not-found':
+      return item.reason === 'not-pdf' ? 'not-pdf' : item.reason === 'no-candidate' ? 'no-candidate' : undefined
+    case 'retryable':
+      return item.reason === undefined || item.reason === 'auth' || item.reason === 'missing-file' ||
+        item.reason === 'identity-conflict' || item.reason === 'unknown'
+        ? 'failed'
+        : item.reason
+    default:
+      return undefined
   }
+}
 
-  void (async () => {
-    try {
-      await Promise.all(
-        Array.from({ length: Math.min(BATCH_CONCURRENCY, entries.length) }, () => worker()),
-      )
-    } finally {
-      if (isCurrent()) update(taskId, { running: false })
-    }
-    if (isCurrent()) {
-      controllers.delete(taskId)
-      hooks?.onDone?.({
-        ok,
-        manual: manualCount,
-        failed: failedCount,
-        canceled: controller.signal.aborted,
+function statusFallback(status: DownloadBatchItemStatus): string {
+  switch (status) {
+    case 'needs-permission':
+      return '需要登录或机构权限'
+    case 'web-only':
+      return '仅有网页全文'
+    case 'retryable':
+      return '暂时失败，可重试'
+    case 'not-found':
+      return '未找到可后台下载的 PDF'
+    default:
+      return '下载失败'
+  }
+}
+
+function schedulePoll(taskId: string, hooks?: RunHooks): void {
+  stopPoll(taskId)
+  const interval = Math.max(50, hooks?.pollMs ?? POLL_MS)
+  const tick = (): void => {
+    const snap = peekBatchDownload(taskId)
+    if (snap.batchId === undefined || !snap.running) return
+    const timer = setTimeout(() => {
+      void pollBatch(taskId, hooks).then(() => {
+        const latest = peekBatchDownload(taskId)
+        if (latest.batchStatus === 'running' || latest.batchStatus === 'queued') tick()
       })
-    }
-  })().catch(() => {
-    // 兜底防未处理拒绝：确保锁一定释放。
-    if (isCurrent()) {
-      controllers.delete(taskId)
-      update(taskId, { running: false })
-    }
-  })
+    }, interval)
+    pollTimers.set(taskId, timer)
+  }
+  tick()
+}
+
+function stopPoll(taskId: string): void {
+  const timer = pollTimers.get(taskId)
+  if (timer !== undefined) {
+    clearTimeout(timer)
+    pollTimers.delete(taskId)
+  }
 }

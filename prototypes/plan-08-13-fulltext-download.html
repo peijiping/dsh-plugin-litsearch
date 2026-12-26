@@ -1,0 +1,1479 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>原型 · 08–13 全文下载、恢复与补齐报告在现有界面中的位置</title>
+<style>
+:root{
+  --ls-canvas:#f5f6f9; --ls-surface:#ffffff; --ls-surface-2:#f8f9fc;
+  --ls-ink-1:#202535; --ls-ink-2:#606a7d; --ls-ink-3:#606a7d;
+  --ls-line:#e2e5ee; --ls-line-strong:#c6ccdb;
+  --ls-accent:#5058d6; --ls-accent-hover:#4149bd; --ls-accent-on:#ffffff;
+  --ls-accent-ink:#454dc4;
+  --ls-accent-soft:#eff0ff; --ls-accent-line:#bfc3f5; --ls-accent-line-strong:#8a92e8;
+  --ls-success:#187450; --ls-success-soft:#eaf6ef;
+  --ls-warn:#935d13; --ls-warn-soft:#fff5df; --ls-warn-line:#e8cf9f;
+  --ls-error:#bb3b4a; --ls-error-soft:#fff0f2;
+  --ls-info:#0e7c86; --ls-info-soft:#e2f4f5;
+  --ls-shadow-1:0 1px 2px rgba(16,24,40,.04);
+  --ls-shadow-2:0 1px 2px rgba(16,24,40,.04),0 10px 24px -18px rgba(16,24,40,.22);
+  --ls-font:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  --ls-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --app-bg:#e9ecf2; --workspace-bg:#f3f5f9; --overlay:rgba(17,24,39,.42);
+}
+[data-ds-dark-theme]{
+  --ls-canvas:#11141b; --ls-surface:#191d27; --ls-surface-2:#202532;
+  --ls-ink-1:#e9ecf5; --ls-ink-2:#a3adc3; --ls-ink-3:#a3adc3;
+  --ls-line:#313849; --ls-line-strong:#515d74;
+  --ls-accent:#858cff; --ls-accent-hover:#979dff; --ls-accent-on:#11152a;
+  --ls-accent-ink:#b0b5ff;
+  --ls-accent-soft:rgba(124,124,255,.16); --ls-accent-line:rgba(124,124,255,.38); --ls-accent-line-strong:rgba(124,124,255,.62);
+  --ls-success:#7bd6a6; --ls-success-soft:rgba(79,209,165,.14);
+  --ls-warn:#ebc37c; --ls-warn-soft:rgba(240,179,87,.14); --ls-warn-line:rgba(240,179,87,.35);
+  --ls-error:#ffa3ae; --ls-error-soft:rgba(242,119,122,.14);
+  --ls-info:#4fb3b8; --ls-info-soft:rgba(79,179,184,.14);
+  --ls-shadow-1:none; --ls-shadow-2:none;
+  --app-bg:#0b0d12; --workspace-bg:#11141b; --overlay:rgba(0,0,0,.58);
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--app-bg);color:var(--ls-ink-1);font-family:var(--ls-font);font-size:13px;line-height:1.5;-webkit-font-smoothing:antialiased}
+button,input,textarea,select{font-family:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--ls-accent);outline-offset:2px}
+
+/* ---------- 演示外壳（不是插件界面） ---------- */
+.demo-bar{position:sticky;top:0;z-index:80;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:7px 14px;background:var(--ls-surface);border-bottom:1px solid var(--ls-line)}
+.demo-brand{display:flex;align-items:center;gap:7px;font-weight:650;font-size:13px;white-space:nowrap}
+.demo-pill{font-size:10.5px;font-weight:600;color:var(--ls-accent-ink);background:var(--ls-accent-soft);border:1px solid var(--ls-accent-line);border-radius:999px;padding:0 7px}
+.demo-group{display:inline-flex;align-items:center;gap:5px}
+.demo-label{font-size:11px;color:var(--ls-ink-3)}
+.demo-seg{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--ls-line);border-radius:8px;background:var(--ls-surface-2)}
+.demo-seg button{border:1px solid transparent;background:transparent;color:var(--ls-ink-2);padding:3px 8px;border-radius:6px;font-size:11.5px;line-height:1.45;white-space:nowrap}
+.demo-seg button[aria-pressed="true"]{background:var(--ls-surface);border-color:var(--ls-accent-line);color:var(--ls-accent-ink);font-weight:600}
+.demo-note{margin-left:auto;color:var(--ls-ink-3);font-size:11px}
+.demo-theme{border:1px solid var(--ls-line-strong);background:var(--ls-surface);color:var(--ls-ink-2);border-radius:999px;padding:4px 10px;font-size:11.5px}
+.app-frame{display:grid;grid-template-columns:minmax(0,1fr) 470px;max-width:1360px;height:calc(100vh - 50px);min-height:640px;margin:0 auto;background:var(--workspace-bg);border-left:1px solid var(--ls-line);border-right:1px solid var(--ls-line);overflow:hidden}
+.guide-panel{overflow-y:auto;padding:20px 24px;display:flex;flex-direction:column;gap:12px;background:var(--workspace-bg)}
+.guide-inner{max-width:700px;display:flex;flex-direction:column;gap:10px}
+.guide-eyebrow{font-size:11px;font-weight:650;letter-spacing:.08em;text-transform:uppercase;color:var(--ls-accent-ink)}
+.guide-title{font-size:18px;font-weight:660;line-height:1.35;margin:2px 0 0}
+.guide-lead{margin:0;color:var(--ls-ink-2);font-size:12.5px;line-height:1.7}
+.guide-legend{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:11.5px;color:var(--ls-ink-2)}
+.legend-item{display:inline-flex;align-items:center;gap:5px}
+.legend-box{display:inline-block;width:22px;height:12px;border-radius:4px;border:1px solid var(--ls-line-strong);background:var(--ls-surface)}
+.legend-box.new{border:1px dashed var(--ls-accent-line-strong);background:color-mix(in srgb,var(--ls-accent-soft) 50%,var(--ls-surface))}
+.guide-card{background:var(--ls-surface);border:1px solid var(--ls-line);border-radius:10px;padding:10px 12px;display:grid;gap:6px;box-shadow:var(--ls-shadow-1)}
+.guide-card-head{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.guide-id{font-size:10.5px;font-weight:700;color:var(--ls-accent-ink);background:var(--ls-accent-soft);border:1px solid var(--ls-accent-line);border-radius:5px;padding:0 5px;line-height:1.7}
+.guide-card-head strong{font-size:13px;font-weight:650}
+.guide-where{font-size:12px;line-height:1.65;color:var(--ls-ink-2)}
+.guide-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+.guide-foot{font-size:11.5px;color:var(--ls-ink-3);line-height:1.65;border-top:1px solid var(--ls-line);padding-top:9px}
+
+/* ---------- 侧栏容器 ---------- */
+.side-panel{background:var(--ls-canvas);border-left:1px solid var(--ls-line);display:flex;min-height:0;overflow:hidden}
+#plugin-root{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;background:var(--ls-canvas)}
+#plugin-root .task-scroll{flex:1 1 0;min-height:0;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;gap:10px;padding:0 12px 16px}
+
+/* ---------- 真实插件设计令牌 / 工具类（来自 src/client/theme.ts） ---------- */
+.ls-root{font-family:var(--ls-font);font-size:13px;line-height:1.5;color:var(--ls-ink-1);container-type:inline-size}
+.ls-root button{border:none;box-shadow:none;background:none;color:inherit;font:inherit;padding:0}
+.ls-root a{text-decoration:none}
+.ls-page-title{font-size:19px;font-weight:600;line-height:1.35;letter-spacing:-.01em;color:var(--ls-ink-1);overflow-wrap:anywhere}
+.ls-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:30px;box-sizing:border-box;border-radius:8px;font-size:12.5px;font-weight:500;line-height:1.4;padding:4px 8px;cursor:pointer;white-space:nowrap}
+.ls-btn:disabled{opacity:.5;cursor:default}
+.ls-btn-primary{background:var(--ls-accent)!important;border:1px solid var(--ls-accent)!important;color:var(--ls-accent-on)!important}
+.ls-btn-ghost{background:var(--ls-surface)!important;border:1px solid var(--ls-line-strong)!important;color:var(--ls-ink-2)!important}
+.ls-btn-ghost:hover:not(:disabled){background:var(--ls-surface-2)!important;color:var(--ls-ink-1)!important}
+.ls-btn-quiet{background:transparent!important;border:1px solid transparent!important;color:var(--ls-ink-2)!important}
+.ls-btn-text{background:transparent!important;border:none!important;color:var(--ls-accent-ink)!important;min-height:28px;padding:4px 0!important;font-size:12px!important}
+.ls-btn-text:hover:not(:disabled){text-decoration:underline;text-underline-offset:2px}
+.ls-btn-compact{min-height:30px;padding:4px 9px;font-size:12px}
+.ls-count-pill{display:inline-flex;align-items:center;border-radius:6px;padding:1px 7px;font-size:12px;line-height:1.55;background:var(--ls-accent-soft);color:var(--ls-accent-ink);white-space:nowrap}
+
+/* 任务头 / 方案摘要卡（对照 TaskPane） */
+.ls-task-head{padding:10px 12px 6px;display:flex;flex-direction:column;gap:8px;flex:0 0 auto}
+.task-header-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.task-header-lead{display:flex;align-items:flex-start;gap:4px;min-width:0;flex:1 1 200px}
+.task-header-lead .ls-page-title{flex:1;min-width:0}
+.task-switch{width:28px;min-width:28px;padding:0!important;flex:0 0 auto}
+.task-actions{display:flex;flex-wrap:wrap;align-items:center;gap:5px;row-gap:6px}
+.task-actions .ls-btn{min-height:28px;padding:3px 7px;font-size:11.5px}
+.ls-task-plan{padding:8px 10px;border-radius:10px;border:1px solid var(--ls-line);background:var(--ls-surface-2);display:flex;flex-direction:column;gap:5px}
+.plan-head{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.plan-title{font-size:12.5px;font-weight:650}
+.plan-badge{font-size:10.5px;line-height:1.3;padding:2px 6px;border-radius:999px;border:1px solid var(--ls-line);color:var(--ls-ink-2);background:var(--ls-surface);white-space:nowrap}
+.plan-muted{font-size:11px;color:var(--ls-ink-3)}
+.plan-head .ls-btn-text{margin-left:auto;min-height:22px!important;font-size:11.5px!important}
+.plan-request{font-size:12px;line-height:1.5;color:var(--ls-ink-1);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.plan-meta{display:flex;flex-wrap:wrap;gap:4px 8px;font-size:11.5px;color:var(--ls-ink-2)}
+.ls-task-collection-mode{padding:1px 7px;border-radius:6px;background:var(--ls-accent-soft);color:var(--ls-accent-ink);white-space:nowrap;font-size:11.5px}
+
+/* 状态条（对照 SearchCoverage） */
+.ls-search-status{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:8px 10px;border:1px solid var(--ls-line);border-radius:8px;background:var(--ls-surface-2);min-width:0}
+.ls-search-status-copy{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;flex:1 1 180px;min-width:0;font-size:12px;overflow-wrap:anywhere}
+.ls-search-status-copy strong{display:inline-flex;align-items:center;gap:6px;font-weight:500}
+.ls-search-status-note{flex-basis:100%;color:var(--ls-warn);font-size:11.5px;overflow-wrap:anywhere}
+.ls-search-detail-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+
+/* 标签页 */
+.ls-seg{display:flex;gap:3px;padding:3px;border-radius:10px;background:var(--ls-surface-2);overflow-x:auto;scrollbar-width:none}
+.ls-seg::-webkit-scrollbar{display:none}
+.ls-seg-item{flex:0 0 auto;display:inline-flex;align-items:center;gap:3px;border-radius:6px;border:1px solid var(--ls-line);background:var(--ls-surface);color:var(--ls-ink-2);font-size:12px;font-weight:500;line-height:1.4;white-space:nowrap;cursor:pointer;padding:5px 9px}
+.ls-task-tabs{margin:2px 12px 8px;gap:12px;padding:0;border-radius:0;border-bottom:1px solid var(--ls-line);background:transparent;flex:0 0 auto}
+.ls-task-tabs .ls-seg-item{position:relative;min-height:30px;padding:4px 0 6px;border:none;border-radius:0;background:transparent;font-size:13px;color:var(--ls-ink-2)}
+.ls-task-tabs .ls-seg-item[aria-current="page"]{color:var(--ls-accent-ink);font-weight:600}
+.ls-task-tabs .ls-seg-item[aria-current="page"]::after{content:'';position:absolute;left:0;right:0;bottom:0;height:2px;border-radius:2px;background:var(--ls-accent)}
+
+/* 结果工具栏 / 排序行 / 分页 */
+.results-toolbar{display:flex;flex-direction:column;gap:6px}
+.results-toolbar-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-height:30px;font-size:12px;color:var(--ls-ink-2)}
+.results-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-left:auto}
+.results-actions .ls-btn{min-height:28px;padding:3px 8px;font-size:12px}
+.filter-btn{border:1px solid var(--ls-line-strong)!important;border-radius:7px;background:var(--ls-surface)!important;padding:3px 8px!important;font-size:12px!important;color:var(--ls-ink-2)!important;min-height:28px;display:inline-flex;align-items:center;gap:5px}
+.sort-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-height:30px}
+.sort-label{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--ls-ink-3)}
+.sort-label select{max-width:190px}
+.page-actions{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.page-action{border:1px solid transparent;border-radius:6px;padding:2px 6px;font-size:12px;color:var(--ls-ink-2);min-height:26px}
+.page-action:disabled{opacity:.45;cursor:default}
+.page-count{font-size:11.5px;color:var(--ls-ink-3);font-variant-numeric:tabular-nums}
+.pager{display:flex;align-items:center;gap:4px;margin-left:auto;font-size:11.5px;color:var(--ls-ink-2);flex-wrap:wrap}
+.pager button{border:1px solid var(--ls-line);border-radius:6px;padding:1px 6px;min-height:24px;font-size:11.5px;color:var(--ls-ink-2);background:var(--ls-surface)}
+.pager button:disabled{opacity:.4;cursor:default}
+
+.ls-root select,.ls-root textarea,.ls-root input[type="text"]{box-sizing:border-box;min-height:30px;border:1px solid var(--ls-line-strong);border-radius:8px;background:var(--ls-surface);color:var(--ls-ink-1);font-size:12.5px;line-height:1.55;padding:4px 8px}
+.ls-root input[type="checkbox"]{appearance:none;-webkit-appearance:none;position:relative;flex:0 0 auto;width:15px;height:15px;margin:0;border:1px solid var(--ls-line-strong);border-radius:4px;background:var(--ls-surface);cursor:pointer}
+.ls-root input[type="checkbox"]:checked{border-color:var(--ls-accent);background:var(--ls-accent)}
+
+/* 文献列表（对照 PaperCard） */
+.ls-paper-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.ls-paper-card{display:grid;grid-template-columns:16px minmax(0,1fr);column-gap:8px;row-gap:6px;min-width:0;padding:12px;border:1px solid var(--ls-line);border-radius:10px;background:var(--ls-surface)}
+.ls-paper-card > *{grid-column:2;min-width:0}
+.ls-paper-heading{display:contents}
+.ls-paper-heading > input[type="checkbox"]{grid-column:1;grid-row:1;width:16px;height:16px;margin-top:3px}
+.ls-paper-title{grid-column:2;grid-row:1;font-size:13px;font-weight:600;line-height:1.55;color:var(--ls-ink-1);overflow-wrap:anywhere}
+.paper-meta{font-size:11.5px;line-height:1.55;color:var(--ls-ink-3);overflow-wrap:anywhere}
+.ls-paper-badges{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.paper-badge{display:inline-flex;align-items:center;padding:1px 6px;border-radius:5px;border:1px solid var(--ls-line);background:var(--ls-surface);color:var(--ls-ink-3);font-size:10.5px;line-height:1.6;white-space:nowrap}
+.ls-paper-abstract{margin-top:1px;font-size:12px;line-height:1.65;color:var(--ls-ink-2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ls-paper-footer{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding-top:8px;margin-top:2px;border-top:1px solid var(--ls-line)}
+.ls-paper-state{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.ls-paper-state select{max-width:108px;min-height:26px!important;font-size:11.5px!important;padding:2px 5px!important}
+.ls-paper-actions{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-left:auto}
+.ls-paper-actions button,.ls-paper-actions a{color:var(--ls-ink-2);font-size:11.5px;padding:3px 5px;border-radius:6px;white-space:nowrap;min-height:24px;display:inline-flex;align-items:center}
+.ls-paper-actions button:hover,.ls-paper-actions a:hover{background:var(--ls-surface-2);color:var(--ls-ink-1)}
+
+/* 新增标记：虚线 + 小标签 */
+.new-block{position:relative;border:1px dashed var(--ls-accent-line-strong);border-radius:10px;background:color-mix(in srgb,var(--ls-accent-soft) 46%,var(--ls-surface));padding:9px 10px;display:grid;gap:6px}
+.new-tag{display:inline-flex;align-items:center;font-style:normal;font-size:10px;font-weight:700;line-height:1.6;color:var(--ls-accent-ink);background:var(--ls-accent-soft);border:1px solid var(--ls-accent-line);border-radius:4px;padding:0 4px;white-space:nowrap}
+.new-inline{position:relative;display:inline-flex;align-items:center;gap:4px;border:1px dashed var(--ls-accent-line-strong);border-radius:8px;padding:1px 2px 1px 3px}
+.metric-chip{background:var(--ls-surface);border:1px solid var(--ls-line);border-radius:5px;padding:0 6px;font-size:11px;line-height:1.7;color:var(--ls-ink-2);white-space:nowrap}
+.status-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:4px}
+
+/* 文案 / 提示 */
+.form-hint{font-size:11.5px;color:var(--ls-ink-2);line-height:1.6}
+.info-box{border:1px solid var(--ls-line);background:var(--ls-surface-2);border-radius:8px;padding:7px 9px;font-size:11.5px;color:var(--ls-ink-2);line-height:1.55}
+.warn-box{border:1px solid var(--ls-warn-line);background:var(--ls-warn-soft);color:var(--ls-warn);border-radius:8px;padding:7px 9px;font-size:11.5px;line-height:1.55;display:grid;gap:5px}
+.spinner{width:12px;height:12px;border-radius:50%;border:2px solid var(--ls-line-strong);border-top-color:var(--ls-accent);animation:spin .8s linear infinite;display:inline-block}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* 全文台账（对照 FullTextTab） */
+.ls-ledger{padding:8px 0 0;display:flex;flex-direction:column;gap:8px}
+.ls-ledger-top{display:flex;flex-direction:column;gap:7px}
+.ls-ledger-hint{font-size:12px;color:var(--ls-ink-3);line-height:1.6}
+.ls-ledger-chips{display:flex;flex-wrap:wrap;gap:4px}
+.chip{border:1px solid var(--ls-line);background:var(--ls-surface);color:var(--ls-ink-2);border-radius:999px;padding:2px 8px;font-size:11.5px;line-height:1.6;white-space:nowrap}
+.chip[aria-pressed="true"]{border-color:var(--ls-accent-line-strong);background:var(--ls-accent-soft);color:var(--ls-accent-ink);font-weight:600}
+.ledger-breakdown{display:flex;flex-wrap:wrap;gap:5px}
+.ls-ledger-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--ls-ink-2);padding-top:2px}
+.ls-ledger-actions{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.ls-ledger-actions button,.ls-ledger-actions a{color:var(--ls-ink-2);font-size:11.5px;padding:3px 5px;border-radius:6px;white-space:nowrap;min-height:24px;display:inline-flex;align-items:center}
+.ls-ledger-actions button:hover,.ls-ledger-actions a:hover{background:var(--ls-surface-2);color:var(--ls-ink-1)}
+.ls-ledger-row{display:flex;gap:8px;align-items:flex-start;padding:10px;border:1px solid var(--ls-line);border-radius:9px;background:var(--ls-surface)}
+.ls-ledger-row input[type="checkbox"]{margin:3px 0 0}
+.ls-ledger-main{display:flex;flex-direction:column;gap:4px;flex:1;min-width:0}
+.ls-ledger-title{font-size:12.5px;font-weight:600;line-height:1.5;color:var(--ls-ink-1);overflow-wrap:anywhere}
+.ls-ledger-meta{font-size:11.5px;color:var(--ls-ink-3);line-height:1.5}
+.state-chip{display:inline-flex;align-items:center;gap:4px;border-radius:5px;border:1px solid currentColor;padding:0 6px;font-size:10.5px;line-height:1.7;background:var(--ls-surface);white-space:nowrap}
+.evidence-panel{border:1px dashed var(--ls-accent-line-strong);border-radius:8px;background:color-mix(in srgb,var(--ls-accent-soft) 40%,var(--ls-surface));padding:7px 8px;display:grid;gap:5px;margin-top:2px}
+.evidence-row{display:grid;grid-template-columns:58px minmax(0,1fr) auto;gap:6px;align-items:baseline;font-size:11.5px;line-height:1.55}
+.evidence-channel{font-weight:650;color:var(--ls-ink-1);white-space:nowrap}
+.evidence-detail{color:var(--ls-ink-2);overflow-wrap:anywhere}
+.evidence-result{font-size:10.5px;color:var(--ls-ink-3);white-space:nowrap}
+.evidence-result.ok{color:var(--ls-success)}
+.evidence-result.bad{color:var(--ls-error)}
+
+/* 批次条（对照 DownloadBatchBar） */
+.batch-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 9px;border:1px dashed var(--ls-accent-line-strong);border-radius:9px;background:color-mix(in srgb,var(--ls-accent-soft) 42%,var(--ls-surface));font-size:12px}
+.batch-bar-main{display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex:1 1 190px;min-width:0}
+.batch-bar-actions{display:flex;gap:5px;flex-wrap:wrap;margin-left:auto}
+.batch-bar-actions .ls-btn{min-height:27px;padding:3px 8px;font-size:11.5px}
+
+/* ---------- 居中弹窗（对照真实 Modal） ---------- */
+.modal-overlay{position:fixed;inset:0;z-index:100;background:var(--overlay);display:flex;align-items:center;justify-content:center;padding:20px}
+.modal-panel{width:min(620px,100vw - 32px);max-height:min(88vh,820px);background:var(--ls-surface);border:1px solid var(--ls-line);border-radius:14px;box-shadow:var(--ls-shadow-2);display:flex;flex-direction:column;overflow:hidden;color:var(--ls-ink-1)}
+.modal-panel.wide{width:min(1040px,100vw - 32px)}
+.modal-panel.mid{width:min(780px,100vw - 32px)}
+.modal-head{padding:14px 16px 8px;display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.modal-head-main{display:flex;flex-direction:column;gap:4px;min-width:0}
+.modal-title{font-size:15.5px;font-weight:660;line-height:1.4;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.modal-desc{font-size:12px;color:var(--ls-ink-2);line-height:1.55}
+.modal-close{border:1px solid transparent;border-radius:6px;color:var(--ls-ink-3);padding:0 6px;min-height:26px;font-size:16px}
+.modal-body{padding:0 16px 12px;overflow-y:auto;display:flex;flex-direction:column;gap:9px}
+.modal-footer{padding:9px 16px;border-top:1px solid var(--ls-line);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.modal-footer-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-left:auto}
+.overview-box{border:1px solid var(--ls-accent-line);background:var(--ls-accent-soft);border-radius:9px;padding:8px 10px;display:grid;gap:6px}
+.counts-row{display:flex;flex-wrap:wrap;gap:8px 10px;font-size:11.5px;line-height:1.5}
+.progress{height:6px;border-radius:99px;background:var(--ls-line);overflow:hidden}
+.progress > span{display:block;height:100%;border-radius:99px;background:var(--ls-accent)}
+.batch-dir{display:flex;align-items:center;gap:6px}
+.batch-dir input{flex:1;min-width:0}
+.batch-list{display:flex;flex-direction:column;gap:6px}
+.batch-item{display:flex;align-items:flex-start;gap:8px;padding:8px 9px;border:1px solid var(--ls-line);border-radius:8px;background:var(--ls-surface-2)}
+.batch-item-index{flex:0 0 auto;min-width:16px;text-align:right;font-size:11.5px;color:var(--ls-ink-3)}
+.batch-item-main{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}
+.batch-item-title{font-size:12.5px;font-weight:600;line-height:1.45;overflow-wrap:anywhere}
+.batch-item-meta{font-size:11px;color:var(--ls-ink-3);line-height:1.45}
+.batch-item-error{font-size:11px;color:var(--ls-error);line-height:1.45;overflow-wrap:anywhere}
+.batch-item-side{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:0 0 auto}
+.batch-item-actions{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.batch-item-actions button{font-size:11px;color:var(--ls-accent-ink);padding:1px 4px;border-radius:5px;min-height:22px}
+.batch-item-actions button:hover:not(:disabled){background:var(--ls-accent-soft)}
+.batch-item-actions button:disabled{opacity:.5;color:var(--ls-ink-3)}
+
+/* 身份核对（D05） */
+.identity-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:9px;align-items:start}
+.identity-card{border:1px solid var(--ls-line);border-radius:9px;background:var(--ls-surface-2);padding:9px 10px;display:grid;gap:5px}
+.identity-card h4{margin:0;font-size:12px;font-weight:650}
+.kv{display:grid;grid-template-columns:72px minmax(0,1fr);gap:4px 8px;font-size:11.5px;line-height:1.55;margin:0}
+.kv dt{color:var(--ls-ink-3)}
+.kv dd{margin:0;color:var(--ls-ink-1);overflow-wrap:anywhere}
+.check-list{display:grid;gap:4px}
+.check-row{display:flex;align-items:baseline;gap:6px;font-size:11.5px;line-height:1.55;border:1px solid var(--ls-line);border-radius:7px;padding:5px 7px;background:var(--ls-surface)}
+.check-mark{font-weight:700;flex:0 0 auto}
+.check-mark.ok{color:var(--ls-success)}
+.check-mark.bad{color:var(--ls-error)}
+.check-copy{color:var(--ls-ink-2);overflow-wrap:anywhere}
+.hash-line{font-family:var(--ls-mono);font-size:10.5px;color:var(--ls-ink-3);overflow-wrap:anywhere}
+
+/* 补齐报告（D09） */
+.report-summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border:1px solid var(--ls-line);border-radius:10px;background:var(--ls-surface-2);padding:9px 10px}
+.report-summary strong{font-size:16px;font-weight:660;font-variant-numeric:tabular-nums}
+.report-groups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.report-group{border:1px solid var(--ls-line);border-radius:9px;background:var(--ls-surface);padding:8px 9px;display:grid;gap:2px;text-align:left}
+.report-group[aria-pressed="true"]{border-color:var(--ls-accent-line-strong);background:var(--ls-accent-soft)}
+.report-group-head{display:flex;align-items:baseline;justify-content:space-between;gap:6px;font-size:12px;font-weight:650}
+.report-group-count{font-size:16px;font-weight:660;font-variant-numeric:tabular-nums}
+.report-group-hint{font-size:10.5px;color:var(--ls-ink-3);line-height:1.45}
+.report-list{display:flex;flex-direction:column;gap:5px}
+.report-item{border:1px solid var(--ls-line);border-radius:8px;background:var(--ls-surface);padding:7px 9px;display:flex;gap:8px;align-items:flex-start}
+.report-item[data-resolved="true"]{opacity:.75;background:var(--ls-surface-2)}
+.report-item-main{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.report-item-title{font-size:12px;font-weight:600;line-height:1.45;overflow-wrap:anywhere}
+.report-item-meta{font-size:11px;color:var(--ls-ink-3);line-height:1.5;overflow-wrap:anywhere}
+.report-item-reason{font-size:11px;color:var(--ls-ink-2);line-height:1.5;overflow-wrap:anywhere}
+.report-item-side{display:flex;flex-direction:column;align-items:flex-end;gap:3px;flex:0 0 auto}
+.report-item-side button{font-size:11px;color:var(--ls-accent-ink);padding:1px 5px;border-radius:5px;min-height:24px;border:1px solid var(--ls-accent-line);background:var(--ls-surface)}
+.report-item-side button:disabled{opacity:.65;color:var(--ls-success);border-color:color-mix(in srgb,var(--ls-success) 35%,transparent)}
+.report-archive{font-size:11px;color:var(--ls-ink-3);line-height:1.55}
+
+/* 提示 */
+.toast-wrap{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:120;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
+.toast{background:var(--ls-ink-1);color:var(--ls-surface);border-radius:9px;padding:7px 12px;font-size:12px;box-shadow:var(--ls-shadow-2);max-width:min(620px,92vw);text-align:center;line-height:1.5}
+.proto-footnote{font-size:11px;color:var(--ls-ink-3);text-align:center;padding:2px 0 4px}
+@container (max-width:360px){
+  .ls-paper-actions{margin-left:0}
+  .evidence-row{grid-template-columns:52px minmax(0,1fr)}
+  .evidence-result{grid-column:2}
+}
+@media (max-width:980px){
+  .app-frame{grid-template-columns:minmax(0,1fr);height:calc(100vh - 50px)}
+  .guide-panel{display:none}
+  .side-panel{border-left:none}
+  .demo-note{display:none}
+}
+@media (max-width:720px){
+  .identity-cols{grid-template-columns:1fr}
+  .report-groups{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .modal-head{padding:12px 12px 6px}
+  .modal-body{padding:0 12px 12px}
+  .modal-footer{padding:8px 12px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header class="demo-bar" role="banner">
+  <div class="demo-brand">文献检索插件 · 08–13 原型 <span class="demo-pill">对照已实现界面</span></div>
+  <div class="demo-group">
+    <span class="demo-label">页面</span>
+    <div class="demo-seg" id="page-seg" role="group" aria-label="切换页面"></div>
+  </div>
+  <div class="demo-group">
+    <span class="demo-label">显示</span>
+    <div class="demo-seg" id="mode-seg" role="group" aria-label="切换显示模式"></div>
+  </div>
+  <span class="demo-note">右侧为插件真实布局的静态还原 · 新功能用虚线框 +「新增」标出 · 不发起真实请求</span>
+  <button type="button" class="demo-theme" id="theme-btn" onclick="toggleTheme()">切换深色</button>
+</header>
+<main class="app-frame">
+  <aside class="guide-panel" id="guide-panel" aria-label="开发落点导览"></aside>
+  <section class="side-panel" aria-label="文献检索插件右侧栏">
+    <div id="plugin-root" class="ls-root ls-task-panel"></div>
+  </section>
+</main>
+<div id="modal-host"></div>
+<div class="toast-wrap" id="toast-host" aria-live="polite"></div>
+<script>
+/* ================= 基础工具 ================= */
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function toast(msg) {
+  const host = document.getElementById('toast-host');
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.textContent = msg;
+  host.appendChild(el);
+  setTimeout(() => el.remove(), 3400);
+}
+const ICON = {
+  run: '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12-7.5-12-7.5Z"/></svg>',
+  switch: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 8h15l-3-3M20 16H5l3 3"/></svg>',
+  history: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1M3.5 4.5v4.5H8"/><path d="M12 7.5V12l3 2"/></svg>',
+  chat: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 5h16v11H9l-5 4V5Z"/></svg>',
+  warn: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17.5v.01"/></svg>'
+};
+
+/* ================= 数据（演示） ================= */
+const CAT = {
+  'verified-file':    { label: '已核实文件', color: 'var(--ls-success)' },
+  'web-verified':     { label: '仅已读网页', color: 'var(--ls-info)' },
+  'saved-unverified': { label: '文件已保存·身份未核实', color: 'var(--ls-warn)' },
+  'candidate':        { label: '仅有链接', color: 'var(--ls-ink-3)' },
+  'needs-permission': { label: '需权限', color: 'var(--ls-warn)' },
+  'failed':           { label: '暂时失败', color: 'var(--ls-error)' },
+  'none':             { label: '未找到', color: 'var(--ls-ink-3)' }
+};
+const CAT_ORDER = ['verified-file', 'web-verified', 'saved-unverified', 'candidate', 'needs-permission', 'failed', 'none'];
+const LEGACY_LABEL = { unknown: '未获取全文', available: '有全文直链', downloaded: '已下载', missing: '文件已删除', 'html-only': '仅网页', paywalled: '需权限', blocked: '受阻', failed: '失败' };
+const SCREEN_LABEL = { unread: '未读', read: '已读', included: '纳入', excluded: '排除' };
+
+const PAPERS = [
+  { id: 'p101', title: 'Large language models for clinical decision support: a multicentre prospective evaluation in three hospitals', authors: 'Chen L, Wang H, Zhao Y, et al.', venue: 'npj Digital Medicine', year: 2024, abstract: 'A prospective multicentre evaluation of a clinical decision support system powered by a large language model, integrated into routine clinical workflows at three hospitals in two provinces.', sources: ['PubMed', 'Europe PMC'], screening: 'included', citedBy: 140, openAccess: true, doi: '10.1000/j.clinical-ds', legacy: 'downloaded', derived: { category: 'verified-file', checkedAt: '2026-12-24 14:02', note: '正文 DOI 匹配 · identity matched', attemptsKey: 'ok' } },
+  { id: 'p112', title: 'Real-world clinical deployment of LLM decision support in internal medicine', authors: 'Liu M, Garcia R, Patel S, et al.', venue: 'Journal of Medical Internet Research', year: 2025, abstract: 'Prospective cohort of LLM-assisted clinical decision support in routine internal medicine care.', sources: ['PubMed'], screening: 'unread', citedBy: 88, openAccess: true, doi: '10.1000/j.jmir.2025', legacy: 'downloaded', derived: { category: 'verified-file', checkedAt: '2026-12-24 14:11', note: '直链返回 HTML 后反查仓储 PDF 成功', attemptsKey: 'fallback-success' } },
+  { id: 'p103', title: 'Deploying large language models in routine clinical workflows: a prospective cohort study', authors: 'Liu M, Garcia R, Patel S, et al.', venue: 'Journal of Medical Internet Research', year: 2025, abstract: 'A prospective cohort study of LLM integration in routine clinical workflows with clinician oversight.', sources: ['Europe PMC'], screening: 'read', citedBy: 51, openAccess: true, doi: '10.1000/j.jmir.2025b', pmcid: 'PMC11882200', legacy: 'downloaded', derived: { category: 'saved-unverified', checkedAt: '2026-12-24 14:14', note: '文件已保存，正文身份未核实（D05 前）' } },
+  { id: 'p102', title: 'Clinical decision support with LLMs: external validation across primary care settings', authors: 'Smith J, Ahmed K, Ross T, et al.', venue: 'BMJ Health & Care Informatics', year: 2024, abstract: 'External validation of an LLM clinical decision support tool across primary care settings.', sources: ['Europe PMC'], screening: 'unread', citedBy: 37, openAccess: true, doi: '10.1000/j.bmjhci.2024', pmcid: 'PMC11881001', legacy: 'html-only', derived: { category: 'web-verified', checkedAt: '2026-12-24 14:05', webAt: '2026-12-24 14:05', note: '已读取 Europe PMC 网页全文；未保存 PDF' } },
+  { id: 'p104', title: 'A randomised trial of LLM-assisted triage in emergency departments', authors: 'Kim S, Brown A, Wu Q, et al.', venue: 'The Lancet Digital Health', year: 2025, abstract: 'A randomised trial evaluating LLM-assisted triage in emergency departments.', sources: ['PubMed'], screening: 'unread', citedBy: 29, openAccess: true, doi: '10.1000/j.lancetdh.2025', pmcid: 'PMC11883300', legacy: 'unknown', derived: { category: 'candidate', checkedAt: null, note: '仅 PMCID：可读网页，尚未读取', attemptsKey: 'none' } },
+  { id: 'p105', title: 'Retrieval-augmented generation for clinical note summarisation in two hospitals', authors: 'Nguyen T, Evans P, et al.', venue: 'JAMIA', year: 2024, abstract: 'Retrieval-augmented generation for clinical note summarisation, evaluated in two hospitals.', sources: ['PubMed', 'Semantic Scholar'], screening: 'unread', citedBy: 45, openAccess: true, doi: '10.1000/j.jamia.2024', legacy: 'available', derived: { category: 'candidate', checkedAt: null, note: '仅有 PDF 直链，未验证；未开启反查，不追加请求', attemptsKey: 'no-lookup' } },
+  { id: 'p106', title: 'Evaluating LLM safety in clinical deployment: a prospective monitoring study', authors: 'Walker R, Ito H, et al.', venue: 'Nature Medicine', year: 2025, abstract: 'Prospective monitoring of LLM safety in clinical deployment across participating sites.', sources: ['Europe PMC'], screening: 'unread', citedBy: 33, openAccess: true, doi: '10.1000/j.natmed.2025', legacy: 'downloaded', derived: { category: 'saved-unverified', checkedAt: '2026-12-24 14:16', note: '正文 DOI 与记录不一致，进入复核（D05）', identityConflict: true, attemptsKey: 'identity' } },
+  { id: 'p107', title: 'Multicentre implementation of an LLM triage assistant in primary care', authors: 'Olsen K, Li J, et al.', venue: 'Family Medicine and Community Health', year: 2025, abstract: 'Multicentre implementation study of an LLM triage assistant in primary care.', sources: ['PubMed'], screening: 'unread', citedBy: 21, openAccess: false, doi: '10.1000/j.fmch.2025', legacy: 'paywalled', derived: { category: 'needs-permission', checkedAt: '2026-12-24 14:18', note: '跳转到登录或机构认证页（需要订阅/机构权限）', retryable: false, attemptsKey: 'permission' } },
+  { id: 'p108', title: 'Benchmarking large language models on medical question answering', authors: 'Zhang Y, Li X, et al.', venue: 'arXiv', year: 2024, abstract: 'A benchmark of large language models on medical question answering datasets.', sources: ['arXiv'], screening: 'unread', citedBy: 18, openAccess: true, doi: '', arxivId: '2401.01234', legacy: 'failed', derived: { category: 'failed', checkedAt: '2026-12-24 14:19', note: '下载超时（可重试）', retryable: true, attemptsKey: 'timeout' } },
+  { id: 'p109', title: 'Prompt engineering strategies for diagnostic reasoning: a single-centre retrospective study', authors: 'Fischer M, Klein J, et al.', venue: 'Artificial Intelligence in Medicine', year: 2023, abstract: 'A single-centre retrospective study of prompt engineering strategies for diagnostic reasoning.', sources: ['PubMed'], screening: 'unread', citedBy: 16, openAccess: true, doi: '10.1000/j.aim.2023', legacy: 'downloaded', derived: { category: 'verified-file', checkedAt: '2026-12-24 14:21', note: '文件已保存且身份已确认' } },
+  { id: 'p110', title: 'Comparing LLMs with clinicians on differential diagnosis accuracy', authors: 'Davis C, Lin W, et al.', venue: 'NEJM AI', year: 2025, abstract: 'A comparison of LLM and clinician accuracy on differential diagnosis.', sources: ['PubMed'], screening: 'unread', citedBy: 40, openAccess: true, doi: '10.1000/j.nejmai.2025', pmcid: 'PMC11889900', legacy: 'downloaded', derived: { category: 'verified-file', checkedAt: '2026-12-24 14:23', webAt: '2026-12-24 14:22', note: '网页与文件兼有：同篇只计一次，网页时间另列' } },
+  { id: 'p111', title: 'Clinical summarisation prototype: an exploratory report without open full text', authors: 'Tan R, Meyer A, et al.', venue: 'JMIR Preprints', year: 2024, abstract: 'An exploratory report without an identified open full text resource.', sources: ['OpenAlex'], screening: 'unread', citedBy: 2, openAccess: false, doi: '', legacy: 'unknown', derived: { category: 'none', checkedAt: null, note: '没有任何候选链接', attemptsKey: 'none' } }
+];
+const PAPER_BY_ID = new Map(PAPERS.map((p) => [p.id, p]));
+const RRF_ORDER = ['p101', 'p112', 'p103', 'p102', 'p104', 'p105'];
+
+const ATTEMPTS = {
+  'fallback-success': [
+    { channel: '直链', detail: 'ofc.example.org/pdf/…', result: '返回 HTML 摘要页（not_pdf）', tone: 'bad' },
+    { channel: '反查', detail: 'OpenAlex 1 个候选 · Europe PMC 0 · OpenAIRE 1 个候选（去重后新增 1 个 URL）', result: '触发：候选耗尽后补查', tone: '' },
+    { channel: '仓储 PDF', detail: 'repository.edu/bitstream/clinical-ds.pdf', result: '成功 2.4 MB', tone: 'ok' }
+  ],
+  'no-lookup': [
+    { channel: '直链', detail: 'publisher.example.org/article.pdf', result: '未尝试 / 尚未验证', tone: '' },
+    { channel: '反查', detail: '当前关闭 enableOaLookup 或无可用标识：不追加请求', result: 'skipped', tone: '' }
+  ],
+  'timeout': [
+    { channel: '直链', detail: 'arxiv.org/pdf/2401.01234', result: '下载超时（failed，可重试）', tone: 'bad' }
+  ],
+  'permission': [
+    { channel: '直链', detail: 'publisher.example.org/article.pdf', result: '跳转登录 / 机构认证（paywalled）', tone: 'bad' },
+    { channel: '反查', detail: 'OpenAlex 0 · Europe PMC 0 · OpenAIRE 0', result: '无其它开放版本', tone: '' }
+  ],
+  'identity': [
+    { channel: '文件', detail: '正文元数据 DOI 10.1000/j.other-study', result: '与记录 DOI 不一致（conflict）', tone: 'bad' },
+    { channel: '复核', detail: '未覆盖已确认正文，未自动上传 Zotero', result: '待人工核对', tone: '' }
+  ],
+  'moved': [
+    { channel: '文件', detail: 'recheckPdf：记录路径已不存在', result: 'file.exists=false（文件已移走）', tone: 'bad' }
+  ],
+  'ok': [
+    { channel: '直链', detail: 'link.springer.com/content/pdf/…', result: '成功 1.8 MB', tone: 'ok' }
+  ],
+  'none': [
+    { channel: '直链', detail: '—', result: '没有候选链接', tone: '' }
+  ]
+};
+
+const BATCH_SCRIPTS = [
+  { paperId: 'p101', script: 'saved' },
+  { paperId: 'p112', script: 'saved' },
+  { paperId: 'p103', script: 'saved-unverified' },
+  { paperId: 'p102', script: 'web-only' },
+  { paperId: 'p107', script: 'needs-permission' },
+  { paperId: 'p106', script: 'review' },
+  { paperId: 'p108', script: 'retryable', reason: 'timeout' },
+  { paperId: 'p105', script: 'retryable', reason: '429' },
+  { paperId: 'p110', script: 'saved' }
+];
+
+const REPORT_GROUPS = [
+  { key: 'notAttempted', label: '未尝试', hint: '有候选但从未请求', items: [
+    { id: 'r1', paperId: 'p201', title: 'LLM documentation assistance in emergency care: prospective evaluation', ids: 'DOI 10.1000/em.2024 · PMID 39001201', reason: '有 PMCID，尚未读取网页全文', last: '—', action: 'retry', label: '重新下载' },
+    { id: 'r2', paperId: 'p202', title: 'Prospective evaluation of LLM-assisted discharge planning in two hospitals', ids: 'DOI 10.1000/dp.2024', reason: '仅有 PDF 直链，未尝试', last: '—', action: 'retry', label: '重新下载' },
+    { id: 'r3', paperId: 'p203', title: 'Human oversight of large language models in clinical triage workflows', ids: 'DOI 10.1000/ho.2025 · arXiv 2501.00321', reason: '仅有 arXiv 标识，未尝试', last: '—', action: 'open', label: '打开原文' }
+  ] },
+  { key: 'temporaryFailure', label: '暂时失败', hint: '超时 / 5xx / 冷却结束的 429', items: [
+    { id: 'r4', paperId: 'p204', title: 'Clinical validation of an LLM medication reconciliation assistant across wards', ids: 'DOI 10.1000/med.2025 · PMID 39110233', reason: '下载超时（可重试）', last: '2026-12-24 14:24', action: 'retry', label: '重试' },
+    { id: 'r5', paperId: 'p205', title: 'Large language models for outpatient follow-up summarisation: implementation report', ids: 'DOI 10.1000/op.2024', reason: '域名限流 429，冷却已结束', last: '2026-12-24 14:22', action: 'retry', label: '重试' },
+    { id: 'r6', paperId: 'p206', title: 'Evaluating clinician trust and adoption of LLM clinical decision support', ids: 'DOI 10.1000/trust.2025', reason: '网络错误（5xx，可重试）', last: '2026-12-24 14:25', action: 'retry', label: '重试' },
+    { id: 'r7', paperId: 'p207', title: 'Large language model documentation assistance in intensive care: cohort report', ids: 'DOI 10.1000/icu.2024', reason: '文件已移走，可重下', last: '2026-12-24 14:26', action: 'retry', label: '重新下载' }
+  ] },
+  { key: 'webOnly', label: '仅网页', hint: '已读网页或仅有网页候选，未保存 PDF', items: [
+    { id: 'r8', paperId: 'p208', title: 'Clinical utility of retrieval-augmented large language models in oncology care', ids: 'DOI 10.1000/onc.2025 · PMCID PMC11887700', reason: '已读取 Europe PMC 网页（12-24 14:05），无 PDF', last: '2026-12-24 14:05', action: 'open', label: '打开网页全文' },
+    { id: 'r9', paperId: 'p209', title: 'Large language models for patient education: a prospective clinic study', ids: 'DOI 10.1000/pe.2024 · PMCID PMC11881100', reason: '仅有网页候选，尚未读取', last: '2026-12-24 14:07', action: 'open', label: '打开原文' },
+    { id: 'r10', paperId: 'p210', title: 'Human-AI collaboration in clinical decision support: a multicentre qualitative study', ids: 'DOI 10.1000/hai.2025', reason: '仅 Europe PMC 网页全文入口', last: '2026-12-24 14:09', action: 'open', label: '打开网页全文' },
+    { id: 'r11', paperId: 'p211', title: 'Safety monitoring of generative AI clinical assistants: implementation report', ids: 'DOI 10.1000/safe.2025', reason: '仅网页候选（旧状态 html-only），未读取', last: '2026-12-24 14:10', action: 'open', label: '打开原文' },
+    { id: 'r12', paperId: 'p212', title: 'LLM-assisted radiology reporting: multicentre prospective evaluation', ids: 'DOI 10.1000/rad.2024', reason: '仅网页候选，未读取', last: '2026-12-24 14:11', action: 'open', label: '打开原文' }
+  ] },
+  { key: 'needsPermission', label: '需授权', hint: '订阅墙、登录页或机构权限', items: [
+    { id: 'r13', paperId: 'p213', title: 'Clinical deployment of LLMs in tertiary care: a controlled study', ids: 'DOI 10.1000/tert.2025', reason: '跳转到登录或机构认证页（需要订阅/机构权限）', last: '2026-12-24 14:18', action: 'open', label: '打开原文' },
+    { id: 'r14', paperId: 'p214', title: 'Large language models in emergency triage: a pragmatic trial', ids: 'DOI 10.1000/tri.2025 · PMID 39120044', reason: '出版商拒绝后台访问（HTTP 403，需机构权限）', last: '2026-12-24 14:19', action: 'open', label: '打开原文' },
+    { id: 'r15', paperId: 'p215', title: 'Bedside decision support with generative AI: early clinical experience', ids: 'DOI 10.1000/bed.2024', reason: '需订阅（HTTP 402）', last: '2026-12-24 14:20', action: 'open', label: '打开原文' }
+  ] },
+  { key: 'notFound', label: '未找到', hint: '无候选或不可恢复的格式 / 超限', items: [
+    { id: 'r16', paperId: 'p216', title: 'LLM chart review evaluation: a pilot without open access full text', ids: 'PMID 39130101', reason: '未找到可后台下载的开放获取 PDF', last: '2026-12-24 14:21', action: 'associate', label: '关联本地文件' },
+    { id: 'r17', paperId: 'p217', title: 'Prompting diagnostic reasoning: an exploratory single-centre report', ids: 'DOI 10.1000/explore.2023', reason: '返回内容不是 PDF，且无其它候选', last: '2026-12-24 14:22', action: 'associate', label: '关联本地文件' }
+  ] },
+  { key: 'identityReview', label: '身份待核对', hint: '文件已保存但正文身份未确认 / 冲突', items: [
+    { id: 'r18', paperId: 'p218', title: 'Evaluating LLM safety in clinical deployment: a prospective monitoring study', ids: 'DOI 10.1000/j.natmed.2025', reason: '正文 DOI 与记录不一致（identity conflict）', last: '2026-12-24 14:16', action: 'review', label: '核对文件' }
+  ] }
+];
+const REPORT_TOTAL = REPORT_GROUPS.reduce((n, g) => n + g.items.length, 0);
+
+/* ================= 状态 ================= */
+const state = {
+  page: 'task',
+  newUI: true,
+  theme: 'light',
+  modal: null,
+  moved: false,
+  attemptsOpen: new Set(['p112']),
+  ledgerView: 'all',
+  batchOpen: false,
+  batchStatus: 'idle',
+  batchId: 'db_1205',
+  batchItems: [],
+  batchTimer: null,
+  batchCooldownUntil: 0,
+  identityPaper: 'p106',
+  identityChecks: [],
+  reportGroup: 'all',
+  reportResolved: new Set(),
+  reportArchived: []
+};
+
+function deriveOf(paper) {
+  if (paper.id === 'p109' && state.moved) {
+    return { category: 'failed', checkedAt: '2026-12-24 14:27', note: '文件已移走，可重下', retryable: true, attemptsKey: 'moved' };
+  }
+  return paper.derived;
+}
+function coverage() {
+  const counts = { 'verified-file': 0, 'web-verified': 0, 'saved-unverified': 0, candidate: 0, 'needs-permission': 0, failed: 0, none: 0 };
+  for (const p of PAPERS) counts[deriveOf(p).category] += 1;
+  const total = PAPERS.length;
+  const file = counts['verified-file'];
+  const web = counts['web-verified'];
+  const union = file + web;
+  return { counts, total, file, web, union, rate: total === 0 ? null : Math.round((union / total) * 100), missing: total - union };
+}
+
+/* ================= 入口 / 通用交互 ================= */
+function toggleTheme() {
+  state.theme = state.theme === 'light' ? 'dark' : 'light';
+  if (state.theme === 'dark') document.documentElement.setAttribute('data-ds-dark-theme', '');
+  else document.documentElement.removeAttribute('data-ds-dark-theme');
+  document.getElementById('theme-btn').textContent = state.theme === 'dark' ? '切换浅色' : '切换深色';
+}
+function setPage(page) { state.page = page; render(); }
+function setNewUI(value) { state.newUI = value; render(); }
+function closeModal() { state.modal = null; state.batchOpen = false; render(); }
+function closeBatch() { state.batchOpen = false; state.modal = state.modal === 'batch' ? null : state.modal; render(); }
+function overlayClose(event) { if (event.target === event.currentTarget) { if (state.modal === 'report' && state.batchOpen) { state.modal = 'batch'; render(); } else closeModal(); } }
+function clickTab(key) {
+  if (key === 'results') { state.page = 'task'; render(); return; }
+  if (key === 'fulltext') { state.page = 'ledger'; render(); return; }
+  toast('该标签页（' + key + '）为现有功能，原型未展开');
+}
+
+/* ================= 演示外壳 / 左侧导览 ================= */
+function renderDemoBar() {
+  document.getElementById('page-seg').innerHTML = [['task', '任务结果页'], ['ledger', '全文台账']]
+    .map(([key, label]) => `<button type="button" aria-pressed="${state.page === key}" onclick="setPage('${key}')">${label}</button>`).join('');
+  document.getElementById('mode-seg').innerHTML = [[false, '现状（仅已实现）'], [true, '含 08–13 新增']]
+    .map(([value, label]) => `<button type="button" aria-pressed="${state.newUI === value}" onclick="setNewUI(${value})">${label}</button>`).join('');
+  document.getElementById('theme-btn').textContent = state.theme === 'dark' ? '切换浅色' : '切换深色';
+}
+function gbtn(label, handler) {
+  return `<button type="button" class="ls-btn ls-btn-ghost" onclick="${handler}">${label}</button>`;
+}
+function renderGuide() {
+  const cov = coverage();
+  document.getElementById('guide-panel').innerHTML = `
+    <div class="guide-inner">
+      <div class="guide-eyebrow">08–13 · D 模块全文获取</div>
+      <h1 class="guide-title">全文状态、失效续找、批次恢复、正文校验与补齐报告</h1>
+      <p class="guide-lead">右侧按当前已实现界面重画（任务结果页 / 全文台账 / 批量下载弹窗）。左侧列出每项新功能加在哪个现有位置，点击按钮可一键打开对应状态。</p>
+      <div class="guide-legend">
+        <span class="legend-item"><span class="legend-box"></span>现有界面</span>
+        <span class="legend-item"><span class="legend-box new"></span>08–13 新增（虚线框 +「新增」）</span>
+        <span class="legend-item">当前已核实全文 ${cov.union} / ${cov.total}（${cov.rate}%）</span>
+      </div>
+
+      <section class="guide-card">
+        <div class="guide-card-head"><span class="guide-id">D01</span><strong>全文状态、核实时间与覆盖率纠正</strong></div>
+        <div class="guide-where">结果卡片徽标、全文台账覆盖率块与状态 chips、概览统计、导出列：把“有链接 / 文件已保存 / 网页已读 / 身份未核实 / 需权限 / 失败”分开；未核实项不进入已核实分子。</div>
+        <div class="guide-actions">
+          ${gbtn('打开全文台账', 'guideOpenLedger()')}
+          ${gbtn('打开结果页', 'guideOpenResults()')}
+          ${gbtn(state.moved ? '恢复被移走的文件' : '模拟文件移走（p109）', 'simulateMove()')}
+        </div>
+      </section>
+
+      <section class="guide-card">
+        <div class="guide-card-head"><span class="guide-id">D02</span><strong>直链失效后继续寻找开放版本</strong></div>
+        <div class="guide-where">全文台账 / 下载失败行新增「查看尝试」：展示直链失败类别、候选耗尽后的补查渠道（OpenAlex / Europe PMC / OpenAIRE）与下一步；p112 演示直链返回 HTML 后反查仓储成功，p105 演示不追加请求。</div>
+        <div class="guide-actions">
+          ${gbtn('查看成功续找（p112）', "guideOpenAttempts('p112')")}
+          ${gbtn('查看不追加请求（p105）', "guideOpenAttempts('p105')")}
+        </div>
+      </section>
+
+      <section class="guide-card">
+        <div class="guide-card-head"><span class="guide-id">D03 · D04</span><strong>下载批次持久化、暂停取消与重启恢复</strong></div>
+        <div class="guide-where">批量下载弹窗改为 Host 批次执行：关闭弹窗 / 切标签后继续，结果页顶部出现批次条；支持暂停、继续、取消后续下载、只重试可恢复项；重启后显示「继续上次下载」并复核已落盘文件。</div>
+        <div class="guide-actions">
+          ${gbtn('打开批量下载', 'guideOpenBatch()')}
+          ${gbtn('模拟重启恢复', 'simulateRestart()')}
+          ${gbtn('打开结果页看批次条', 'guideOpenResults()')}
+        </div>
+      </section>
+
+      <section class="guide-card">
+        <div class="guide-card-head"><span class="guide-id">D05</span><strong>PDF 正文身份校验与人工复核</strong></div>
+        <div class="guide-where">全文台账「身份待核对」项与下载弹窗的冲突项提供「核对文件」：左侧当前文献、右侧文件提取信息与逐项证据；可确认对应本篇 / 不是这篇 / 稍后处理；不自动覆盖已确认正文、不自动上传 Zotero。</div>
+        <div class="guide-actions">
+          ${gbtn('打开文件核对（p106）', "openIdentity('p106')")}
+          ${gbtn('查看台账中的核对入口', 'guideOpenLedger()')}
+        </div>
+      </section>
+
+      <section class="guide-card">
+        <div class="guide-card-head"><span class="guide-id">D09</span><strong>缺失全文清单与补齐报告</strong></div>
+        <div class="guide-where">批次结束弹窗 / 全文台账入口打开宽版报告：分母固定 30、六组互斥（未尝试 / 暂时失败 / 仅网页 / 需授权 / 未找到 / 身份待核对）；补齐一篇后当前待办 18→17、旧报告留档；支持导出 CSV / Markdown。</div>
+        <div class="guide-actions">
+          ${gbtn('打开补齐报告', 'guideOpenReport()')}
+          ${gbtn('打开全文台账入口', 'guideOpenLedger()')}
+        </div>
+      </section>
+
+      <div class="guide-foot">本页为静态原型：数据、请求与模型均为演示，不发起真实下载或写入。交互规则（七类状态优先级、可恢复项判定、正文身份证据、报告分母与归档）按《第一批08-13-全文下载与补齐报告-场景与技术设计方案》第 4–6 节实现。</div>
+    </div>`;
+}
+
+/* ================= 批次状态工具 ================= */
+function batchTitle(paperId) {
+  const p = PAPER_BY_ID.get(paperId);
+  return p ? p.title : paperId;
+}
+function freshBatchItems() {
+  return BATCH_SCRIPTS.map((s) => {
+    const p = PAPER_BY_ID.get(s.paperId);
+    return {
+      paperId: s.paperId, title: batchTitle(s.paperId), source: p ? p.sources[0] : 'PubMed',
+      meta: p ? (p.venue + ' · ' + p.year) : '', status: 'pending', attempts: 0,
+      script: s.script, reason: s.reason || '', error: '', retried: false
+    };
+  });
+}
+function batchCounts(items) {
+  const c = { total: items.length, pending: 0, downloading: 0, saved: 0, 'saved-unverified': 0, 'web-only': 0, 'needs-permission': 0, retryable: 0, review: 0, canceled: 0 };
+  for (const it of items) c[it.status] = (c[it.status] || 0) + 1;
+  c.done = c.total - c.pending - c.downloading;
+  c.recoverable = items.filter((it) => it.status === 'retryable' && cooldownLeft() === 0).length;
+  return c;
+}
+function cooldownLeft() { return Math.max(0, Math.ceil((state.batchCooldownUntil - Date.now()) / 1000)); }
+function finalizeBatchItem(it) {
+  if (it.retried) { it.status = 'saved'; it.error = ''; return; }
+  if (it.script === 'saved') it.status = 'saved';
+  else if (it.script === 'saved-unverified') { it.status = 'saved-unverified'; it.error = '文件已保存，正文身份未核验（D05 前）'; }
+  else if (it.script === 'web-only') { it.status = 'web-only'; it.error = '已读取 Europe PMC 网页，未得到 PDF'; }
+  else if (it.script === 'needs-permission') { it.status = 'needs-permission'; it.error = '跳转到登录或机构认证（需要订阅/机构权限）'; }
+  else if (it.script === 'review') { it.status = 'review'; it.error = '正文 DOI 与记录不一致（identity conflict）'; }
+  else if (it.script === 'retryable') {
+    it.status = 'retryable';
+    it.error = it.reason === '429' ? '请求过于频繁（HTTP 429），冷却后重试' : '下载超时（可重试）';
+    if (it.reason === '429' && state.batchCooldownUntil < Date.now()) state.batchCooldownUntil = Date.now() + 40000;
+  }
+}
+function advanceBatch() {
+  clearTimeout(state.batchTimer);
+  if (state.batchStatus !== 'running') return;
+  const next = state.batchItems.find((it) => it.status === 'pending');
+  if (!next) {
+    state.batchStatus = 'completed';
+    render();
+    toast('下载批次完成：可继续「只重试可恢复项」或查看补齐报告');
+    return;
+  }
+  next.status = 'downloading';
+  next.attempts += 1;
+  render();
+  state.batchTimer = setTimeout(() => {
+    if (state.batchStatus !== 'running') return;
+    finalizeBatchItem(next);
+    advanceBatch();
+  }, 520);
+}
+
+/* ================= 插件界面：任务结果页 ================= */
+function stateChipHtml(paper, small) {
+  const d = deriveOf(paper);
+  const meta = CAT[d.category];
+  if (!state.newUI) {
+    return `<span class="paper-badge" style="color:${paper.legacy === 'downloaded' ? 'var(--ls-success)' : paper.legacy === 'available' ? 'var(--ls-info)' : 'var(--ls-ink-3)'}">${LEGACY_LABEL[paper.legacy]}</span>`;
+  }
+  const time = d.webAt ? ` · 网页核实 ${d.webAt.slice(5)}` : d.checkedAt ? ` · 核实 ${d.checkedAt.slice(5)}` : '';
+  return `<span class="state-chip" style="color:${meta.color}" title="${esc(d.note || '')}"><span class="status-dot"></span>${meta.label}${small ? '' : esc(time)}</span>`;
+}
+function paperCardHtml(paper) {
+  const screening = paper.screening || 'unread';
+  const d = deriveOf(paper);
+  const meta = CAT[d.category];
+  const badges = [
+    ...paper.sources.map((s) => `<span class="paper-badge">${esc(s)}</span>`),
+    `<span class="paper-badge" style="color:${screening === 'included' ? 'var(--ls-success)' : screening === 'excluded' ? 'var(--ls-error)' : 'var(--ls-ink-2)'}">${SCREEN_LABEL[screening]}</span>`,
+    paper.citedBy !== undefined ? `<span class="paper-badge">被引 ${paper.citedBy}</span>` : '',
+    paper.openAccess ? '<span class="paper-badge">开放获取</span>' : '',
+    state.newUI ? `<span class="new-inline"><span style="font-size:10px;color:var(--ls-accent-ink)">状态</span>${stateChipHtml(paper, true)}<span class="new-tag">新增</span></span>` : stateChipHtml(paper, true)
+  ].join('');
+  const acts = [];
+  acts.push(`<button type="button" onclick="openBatch()">${d.category === 'failed' ? '重试下载' : '下载 PDF'}</button>`);
+  if (state.newUI && (d.category === 'saved-unverified' || d.identityConflict || d.attemptsKey)) {
+    acts.push(`<button type="button" onclick="guideOpenAttempts('${paper.id}')">查看尝试</button>`);
+  }
+  if (state.newUI && (d.category === 'saved-unverified' || d.identityConflict)) {
+    acts.push(`<button type="button" onclick="openIdentity('${paper.id}')">核对文件</button>`);
+  }
+  acts.push(`<button type="button" onclick="toast('存入 Zotero（现有 ZoteroSyncDialog）')">存到 Zotero</button>`);
+  acts.push(`<button type="button" onclick="toast('打开文献详情（现有功能）')">打开</button>`);
+  acts.push(`<button type="button" onclick="toast('全文阅读（现有功能）')">全文</button>`);
+  acts.push(`<a href="https://doi.org/${esc(paper.doi || '10.1000/example')}" target="_blank" rel="noreferrer">DOI</a>`);
+  const newHint = state.newUI && (d.category === 'saved-unverified' || d.identityConflict)
+    ? `<div class="form-hint" style="color:${meta.color}">${esc(d.note || '文件已保存，正文身份未核实')} · 不自动上传 Zotero，不覆盖已确认正文</div>`
+    : '';
+  return `<li>
+    <article class="ls-paper-card">
+      <div class="ls-paper-heading">
+        <input type="checkbox" aria-label="选择这篇文献" onchange="toast('已勾选 ${paper.id}（现有行为）')" />
+        <a class="ls-paper-title" href="#" onclick="event.preventDefault();toast('打开文献详情（现有功能）')">${esc(paper.title)}</a>
+      </div>
+      <div class="paper-meta">${esc(paper.authors)} · ${esc(paper.venue)} · ${paper.year}</div>
+      <div class="ls-paper-badges">${badges}</div>
+      <div class="ls-paper-abstract">${esc(paper.abstract)}</div>
+      ${newHint}
+      <footer class="ls-paper-footer">
+        <div class="ls-paper-state">
+          <select aria-label="筛读状态" onchange="toast('筛读状态（现有行为）')">
+            ${['unread', 'read', 'included', 'excluded'].map((v) => `<option value="${v}" ${screening === v ? 'selected' : ''}>${SCREEN_LABEL[v]}</option>`).join('')}
+          </select>
+          <select aria-label="分组" onchange="toast('分组（现有行为）')"><option value="">未分组</option></select>
+        </div>
+        <div class="ls-paper-actions">${acts.join('')}</div>
+      </footer>
+    </article>
+  </li>`;
+}
+function batchBarHtml() {
+  if (!state.newUI || state.batchItems.length === 0) return '';
+  const c = batchCounts(state.batchItems);
+  const s = state.batchStatus;
+  if (s === 'idle') return '';
+  const title = s === 'running' ? '下载批次 #' + state.batchId + ' 进行中'
+    : s === 'paused' ? '下载批次 #' + state.batchId + ' 已暂停'
+    : s === 'interrupted' ? '继续上次下载 #' + state.batchId
+    : s === 'completed' ? '下载批次 #' + state.batchId + ' 已完成'
+    : '下载批次 #' + state.batchId + ' 已取消';
+  const note = s === 'interrupted'
+    ? `上次中断时已完成 ${c.saved + c['saved-unverified']} / ${c.total}（复核有效 ${c.saved + c['saved-unverified']}，${c.pending} 篇待处理）· 轮次一致、目录可写；点继续才联网`
+    : s === 'running' ? `已保存 ${c.saved + c['saved-unverified']} · 正在下载 ${c.downloading} · 待处理 ${c.pending}（关闭弹窗后仍在宿主执行）`
+    : s === 'paused' ? `已暂停：已保存 ${c.saved + c['saved-unverified']}，待处理 ${c.pending}；在途请求已中止，不计失败`
+    : s === 'completed' ? `已保存 ${c.saved} · 待核验 ${c['saved-unverified']} · 需处理 ${c['needs-permission'] + c.review} · 可重试 ${c.recoverable}${cooldownLeft() > 0 ? '（429 冷却 ' + cooldownLeft() + 's）' : ''}`
+    : `已取消后续下载：已保存文件保留，未开始项不再调度`;
+  const acts = [];
+  if (s === 'running') acts.push(gbtn('暂停', 'pauseBatch()'));
+  if (s === 'paused') acts.push(`<button type="button" class="ls-btn ls-btn-primary" onclick="resumeBatch()">继续</button>`);
+  if (s === 'interrupted') acts.push(`<button type="button" class="ls-btn ls-btn-primary" onclick="resumeRestoredBatch()">继续上次下载</button>`);
+  if (s === 'running' || s === 'paused') acts.push(gbtn('取消后续下载', 'cancelBatch()'));
+  if (s === 'completed' && c.recoverable > 0) acts.push(gbtn('只重试可恢复项（' + c.recoverable + '）', 'retryRecoverable()'));
+  if (s === 'completed') acts.push(gbtn('查看补齐报告', 'openReport()'));
+  acts.push(gbtn('查看批次', 'openBatch()'));
+  return `<div class="batch-bar">
+    <span class="new-tag">新增</span>
+    <div class="batch-bar-main"><strong>${title}</strong><span class="form-hint">${note}</span></div>
+    <div class="batch-bar-actions">${acts.join('')}</div>
+  </div>`;
+}
+function taskHeadHtml() {
+  return `<header class="ls-task-head">
+    <div class="task-header-top">
+      <div class="task-header-lead">
+        <div class="ls-page-title">大语言模型临床决策支持（近五年）</div>
+        <button type="button" class="ls-btn ls-btn-quiet task-switch" title="切换任务" aria-label="切换任务" onclick="toast('任务列表（现有功能）')">${ICON.switch}</button>
+      </div>
+      <div class="task-actions">
+        <button type="button" class="ls-btn ls-btn-ghost" onclick="toast('开始检索（现有功能）')">${ICON.run} 开始检索</button>
+        <button type="button" class="ls-btn ls-btn-ghost" onclick="toast('保存投稿清单（现有功能）')">保存投稿清单</button>
+        <button type="button" class="ls-btn ls-btn-ghost" onclick="toast('检索历史与轮次（现有功能）')">${ICON.history} 第2轮查询</button>
+        <button type="button" class="ls-btn ls-btn-quiet" onclick="toast('加入对话（现有功能）')">${ICON.chat} 加入对话</button>
+      </div>
+    </div>
+    <section class="ls-task-plan" aria-label="检索方案">
+      <div class="plan-head">
+        <span class="plan-title">检索方案</span><span class="plan-badge">方案 v3</span><span class="plan-badge">手工创建</span>
+        <span class="plan-muted">deepseek/deepseek-chat</span>
+        <button type="button" class="ls-btn-text" onclick="toast('修改方案（现有功能）')">修改方案</button>
+      </div>
+      <div class="plan-request">原始需求：近五年大语言模型在临床决策支持中的真实应用，优先临床应用研究。</div>
+      <div class="plan-meta">
+        <span>检索块 2/2 启用</span><span>数据源：PubMed / Europe PMC / OpenAlex / Crossref</span>
+        <span class="ls-task-collection-mode">连续收集</span><span>语种：不限</span>
+      </div>
+    </section>
+  </header>`;
+}
+function tabsHtml(active) {
+  return `<div class="ls-seg ls-task-tabs" role="tablist">${[
+    ['results', '结果（1,200）'], ['overview', '概览'], ['fulltext', '全文台账'], ['groups', '分组'], ['notes', '笔记'], ['compare', '对比']
+  ].map(([key, label]) => `<div class="ls-seg-item" role="tab" aria-selected="${active === key}" aria-current="${active === key ? 'page' : ''}" tabindex="0" onclick="clickTab('${key}')">${label}</div>`).join('')}</div>`;
+}
+function renderResults() {
+  const cov = coverage();
+  const cards = RRF_ORDER.map((id) => paperCardHtml(PAPER_BY_ID.get(id))).join('');
+  const toolbarCount = state.newUI
+    ? `<span class="new-inline"><span>已核实全文 ${cov.union} / ${cov.total}（${cov.rate}%）</span><span class="new-tag">新增</span></span> <span class="form-hint">未核实 ${cov.missing} 篇（仅链接 / 身份未核实 / 需权限 / 失败）</span>`
+    : '<span>全文已获取 23 / 1,200</span>';
+  const filterHint = state.newUI
+    ? `<button type="button" class="filter-btn" onclick="guideOpenLedger()">☰ 筛选：未核实全文 <span class="ls-count-pill">${cov.missing}</span></button><span class="new-tag">新增</span>`
+    : `<button type="button" class="filter-btn" onclick="toast('筛选器（现有功能）')">☰ 筛选 <span class="ls-count-pill">0</span></button>`;
+  document.getElementById('plugin-root').innerHTML = `
+    ${taskHeadHtml()}
+    <section class="ls-search-status" style="margin:0 12px 6px" aria-label="本轮检索完整性">
+      <div class="ls-search-status-copy" role="status" aria-live="polite">
+        <strong style="color:var(--ls-warn)">尚未确认取全</strong><span>本轮保存 1,200 篇</span>
+        <span class="ls-search-status-note">来源限流冷却中（OpenAlex 约 38 秒后可重试）；Crossref 仅首页，无法继续翻页</span>
+      </div>
+      <div class="ls-search-detail-actions">
+        <button class="ls-btn ls-btn-ghost ls-btn-compact" type="button" disabled>检索更多文献</button>
+        <button class="ls-btn ls-btn-text" type="button" onclick="toast('检索详情（现有功能）')">查看详情</button>
+      </div>
+    </section>
+    ${tabsHtml('results')}
+    <div class="task-scroll">
+      ${batchBarHtml()}
+      <div class="results-toolbar">
+        <div class="results-toolbar-row">
+          ${toolbarCount}${filterHint}
+          <div class="results-actions">
+            <button type="button" class="ls-btn ls-btn-quiet" onclick="toast('RIS 工具（现有功能）')">RIS 工具</button>
+            <button type="button" class="ls-btn ls-btn-quiet" onclick="toast('导出现有格式（现有功能）')">导出 ▾</button>
+            ${state.newUI ? `<span class="new-inline"><button type="button" class="ls-btn ls-btn-ghost" onclick="openBatch()">${ICON.run} 批量下载</button><span class="new-tag">新增</span></span>` : ''}
+          </div>
+        </div>
+      </div>
+      <div class="sort-row">
+        <label class="sort-label">排序
+          <select aria-label="排序" onchange="toast('排序（现有功能）')"><option>相关度</option><option>被引次数</option><option>年份</option></select>
+        </label>
+        <div class="page-actions">
+          <button type="button" class="page-action" onclick="toast('本页全选（现有功能）')">本页全选</button>
+          <button type="button" class="page-action" disabled>取消全选</button>
+        </div>
+        <div class="pager"><button type="button" disabled>‹ 上一页</button><span class="page-count">1 / 60 · 共 1,200 篇</span><button type="button" onclick="toast('原型仅演示第 1 页')">下一页 ›</button></div>
+      </div>
+      <ul class="ls-paper-list">${cards}</ul>
+      <div class="proto-footnote">原型仅渲染当前页 6 条示例卡片（真实每页 20 条）；卡片徽标与全文台账使用同一派生状态。</div>
+    </div>`;
+}
+
+/* ================= 插件界面：全文台账（对照 FullTextTab） ================= */
+function attemptsPanelHtml(paper, d) {
+  const rows = ATTEMPTS[d.attemptsKey] || ATTEMPTS.ok;
+  return `<div class="evidence-panel">
+    <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap"><span class="new-tag">新增 · D02 尝试记录</span><span class="form-hint">${esc(d.note || '')}</span></div>
+    ${rows.map((r) => `<div class="evidence-row">
+      <span class="evidence-channel">${esc(r.channel)}</span>
+      <span class="evidence-detail">${esc(r.detail)}</span>
+      <span class="evidence-result ${r.tone}">${esc(r.result)}</span>
+    </div>`).join('')}
+    ${paper.id === 'p105' ? '<div class="form-hint">下一步：在浏览器打开直链手动保存；或开启开放版本反查后重试。相同 URL 只请求一次。</div>' : ''}
+  </div>`;
+}
+function toggleAttempts(id) {
+  if (state.attemptsOpen.has(id)) state.attemptsOpen.delete(id);
+  else state.attemptsOpen.add(id);
+  render();
+}
+function ledgerRowHtml(paper) {
+  const d = deriveOf(paper);
+  const meta = CAT[d.category];
+  const open = state.attemptsOpen.has(paper.id);
+  const timeNote = d.webAt ? `网页核实 ${d.webAt}` : d.checkedAt ? `核实 ${d.checkedAt}` : '尚未核实';
+  const rowState = state.newUI
+    ? `<span class="state-chip" style="color:${meta.color}"><span class="status-dot"></span>${meta.label}</span> <span class="form-hint">${esc(d.note || '')} · ${timeNote}</span>`
+    : `<span class="form-hint">${LEGACY_LABEL[paper.legacy]}${paper.legacy === 'downloaded' || paper.legacy === 'html-only' || paper.legacy === 'available' ? ' · 已获取（旧口径）' : ''}</span>`;
+  const acts = [];
+  if (state.newUI && (d.attemptsKey || d.identityConflict)) acts.push(`<button type="button" onclick="toggleAttempts('${paper.id}')">${open ? '收起尝试' : '查看尝试（D02）'}</button>`);
+  if (state.newUI) acts.push(`<button type="button" onclick="openIdentity('${paper.id}')">核对文件（D05）</button>`);
+  if (state.newUI && d.category === 'failed') acts.push(`<button type="button" onclick="retryLedger('${paper.id}')">重试</button>`);
+  return `<li class="ls-ledger-row">
+    <input type="checkbox" aria-label="选择这篇文献" onchange="toast('已勾选 ${paper.id}（现有行为）')" />
+    <div class="ls-ledger-main">
+      <a class="ls-ledger-title" href="#" onclick="event.preventDefault();toast('打开文献详情（现有功能）')">${esc(paper.title)}</a>
+      <div class="ls-ledger-meta">${paper.year} · ${esc(paper.venue)} · ${rowState}</div>
+      ${state.newUI && paper.id === 'p109' && state.moved ? `<div class="warn-box">${ICON.warn}<span>文件已移走：recheckPdf 更新 file.exists=false，已核实全文分子已减少；可点「重试」重新下载。</span></div>` : ''}
+      <div class="ls-ledger-actions">
+        <button type="button" onclick="toast('下载 / 查看已下载（现有 DownloadButton）')">${d.category === 'failed' ? '重新下载' : d.category === 'verified-file' ? '查看已下载' : '下载 PDF'}</button>
+        <button type="button" onclick="toast('存入 Zotero（现有功能）')">存入 Zotero</button>
+        <a href="https://doi.org/${esc(paper.doi || '10.1000/example')}" target="_blank" rel="noreferrer">浏览器打开</a>
+        ${acts.join('')}
+      </div>
+      ${state.newUI && open ? attemptsPanelHtml(paper, d) : ''}
+    </div>
+  </li>`;
+}
+function filteredLedgerPapers() {
+  if (!state.newUI || state.ledgerView === 'all') return PAPERS;
+  if (state.ledgerView === 'confirmed') return PAPERS.filter((p) => ['verified-file', 'web-verified'].includes(deriveOf(p).category));
+  if (state.ledgerView === 'missing') return PAPERS.filter((p) => !['verified-file', 'web-verified'].includes(deriveOf(p).category));
+  return PAPERS.filter((p) => deriveOf(p).category === state.ledgerView);
+}
+function setLedgerView(view) { state.ledgerView = view; render(); }
+function renderLedger() {
+  const cov = coverage();
+  const summaryBlock = state.newUI
+    ? `<div class="new-block">
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+          <span class="new-tag">新增 · D01 覆盖率纠正</span>
+          <strong style="font-size:12.5px">已核实全文 ${cov.union} / ${cov.total}（${cov.rate}%）</strong>
+          <span class="form-hint">文件已确认 ${cov.file} + 仅已读网页 ${cov.web} = ${cov.union}；未核实 ${cov.missing} 篇不计入分子</span>
+        </div>
+        <div class="ledger-breakdown">${CAT_ORDER.map((key) => `<span class="metric-chip" style="color:${CAT[key].color}">${CAT[key].label} ${cov.counts[key]}</span>`).join('')}</div>
+        <div class="form-hint">同篇同时有网页与文件只计一次；仅直链 / 仅 PMCID / 旧 html-only 只算候选；没有证据时显示「尚未核实」，不把未知补成成功。</div>
+      </div>`
+    : '';
+  const hintLine = state.newUI
+    ? `<div class="ls-ledger-hint">任务 12 篇 · 已核实 ${cov.union} 篇；切换状态查看对应文献（口径与概览 / 结果 / 导出 / 模型回复一致）。</div>`
+    : '<div class="ls-ledger-hint">任务 1,200 篇 · 可获取全文 23 篇（旧口径：有直链或已下载即计入）。</div>';
+  const chips = state.newUI
+    ? [['all', '全部 ' + cov.total], ['confirmed', '已核实全文 ' + cov.union], ...CAT_ORDER.map((key) => [key, CAT[key].label + ' ' + cov.counts[key]]), ['missing', '缺全文（未核实） ' + cov.missing]]
+        .map(([key, label]) => `<button type="button" class="chip" aria-pressed="${state.ledgerView === key}" onclick="setLedgerView('${key}')">${label}</button>`).join('')
+    : [['all', '可获取全文 23'], ['available', '有全文直链 7'], ['downloaded', '已下载 11'], ['html-only', '仅网页 5'], ['missing', '缺全文 12'], ['unknown', '未获取全文 6'], ['paywalled', '需权限 3'], ['failed', '失败 2']]
+        .map(([key, label]) => `<button type="button" class="chip" aria-pressed="${state.ledgerView === key}" onclick="toast('筛选（现有功能）')">${label}</button>`).join('');
+  const list = filteredLedgerPapers();
+  const reportEntry = state.newUI
+    ? `<span class="new-inline"><button type="button" class="ls-btn ls-btn-ghost" onclick="openReport()">缺失清单与补齐报告（待办 ${REPORT_TOTAL - state.reportResolved.size}）</button><span class="new-tag">新增 · D09</span></span>`
+    : '';
+  document.getElementById('plugin-root').innerHTML = `
+    ${taskHeadHtml()}
+    ${tabsHtml('fulltext')}
+    <div class="task-scroll">
+      ${batchBarHtml()}
+      <div class="ls-ledger">
+        <div class="ls-ledger-top">
+          ${hintLine}
+          ${summaryBlock}
+          <div class="ls-ledger-chips">${chips}</div>
+          <div class="ls-ledger-head">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+              <span>${state.newUI ? '清单（' + list.length + '）' : '可获取全文（12）'}</span>
+              <button type="button" class="ls-btn ls-btn-text" onclick="toast('本页全选（现有功能）')">本页全选</button>
+              ${reportEntry}
+            </div>
+            <div class="pager"><button type="button" disabled>‹ 上一页</button><span class="page-count">1 / 1</span><button type="button" disabled>下一页 ›</button></div>
+          </div>
+        </div>
+        <ul class="ls-paper-list" style="gap:6px">${list.map(ledgerRowHtml).join('')}</ul>
+        <div class="proto-footnote">原型渲染 12 条示例文献（真实任务每页 20 条）；旧口径（现状模式）把 available / html-only 也计入「可获取全文」，新口径只把已核实文件与已读网页计入分子。</div>
+      </div>
+    </div>`;
+}
+
+/* ================= 弹窗：批量下载（对照 DownloadDialog） ================= */
+const BATCH_LABEL = {
+  pending: '待下载', downloading: '下载中', saved: '已保存并核实', 'saved-unverified': '已保存·身份未核实',
+  'web-only': '仅网页', 'needs-permission': '需权限（不可自动重试）', retryable: '暂时失败（可重试）',
+  review: '身份待核对', canceled: '已取消'
+};
+const BATCH_COLOR = {
+  pending: 'var(--ls-ink-2)', downloading: 'var(--ls-accent)', saved: 'var(--ls-success)',
+  'saved-unverified': 'var(--ls-warn)', 'web-only': 'var(--ls-info)', 'needs-permission': 'var(--ls-warn)',
+  retryable: 'var(--ls-error)', review: 'var(--ls-warn)', canceled: 'var(--ls-ink-3)'
+};
+function guideOpenLedger() { state.page = 'ledger'; state.ledgerView = 'all'; state.modal = null; state.batchOpen = false; render(); }
+function guideOpenResults() { state.page = 'task'; state.modal = null; state.batchOpen = false; render(); }
+function guideOpenAttempts(id) {
+  state.page = 'ledger'; state.ledgerView = 'all'; state.attemptsOpen.add(id);
+  state.modal = null; state.batchOpen = false; render();
+  toast('已在全文台账展开尝试记录（' + id + '）');
+}
+function guideOpenBatch() { openBatch(); }
+function guideOpenReport() { openReport(); }
+function simulateMove() {
+  state.moved = !state.moved;
+  render();
+  toast(state.moved ? 'p109 文件已移走：recheckPdf 后从「已核实文件」变为「暂时失败」，覆盖率分子减 1' : 'p109 已恢复为已核实文件');
+}
+function retryLedger(id) {
+  const p = PAPER_BY_ID.get(id);
+  if (!p) return;
+  p.derived = { category: 'verified-file', checkedAt: '2026-12-24 14:31', note: '重试下载成功并核实', attemptsKey: 'ok' };
+  state.moved = false;
+  render();
+  toast('已重试下载并核实（演示）：' + p.id + ' 进入已核实文件');
+}
+function openBatch() {
+  if (state.batchStatus === 'idle' && state.batchItems.length === 0) {
+    state.batchItems = freshBatchItems();
+    state.batchStatus = 'setup';
+  }
+  state.batchOpen = true;
+  state.modal = 'batch';
+  render();
+}
+function startBatch() {
+  if (state.batchStatus !== 'setup') return;
+  state.batchStatus = 'running';
+  state.modal = 'batch';
+  state.batchOpen = true;
+  render();
+  advanceBatch();
+}
+function pauseBatch() {
+  if (state.batchStatus !== 'running') return;
+  clearTimeout(state.batchTimer);
+  state.batchTimer = null;
+  for (const it of state.batchItems) if (it.status === 'downloading') it.status = 'pending';
+  state.batchStatus = 'paused';
+  render();
+  toast('已暂停：在途请求已中止并回到待处理（不计失败），attempts 保留');
+}
+function resumeBatch() {
+  if (state.batchStatus !== 'paused' && state.batchStatus !== 'interrupted') return;
+  for (const it of state.batchItems) if (it.status === 'downloading') it.status = 'pending';
+  state.batchStatus = 'running';
+  state.modal = 'batch';
+  state.batchOpen = true;
+  render();
+  advanceBatch();
+}
+function cancelBatch() {
+  if (state.batchStatus !== 'running' && state.batchStatus !== 'paused') return;
+  clearTimeout(state.batchTimer);
+  state.batchTimer = null;
+  for (const it of state.batchItems) {
+    if (it.status === 'pending' || it.status === 'downloading') { it.status = 'canceled'; it.error = ''; }
+  }
+  state.batchStatus = 'canceled';
+  render();
+  toast('已取消后续下载：未开始项不再调度，已成功文件保留且不回滚');
+}
+function retryRecoverable() {
+  if (state.batchStatus === 'running') return;
+  const targets = state.batchItems.filter((it) => it.status === 'retryable' && !(it.reason === '429' && cooldownLeft() > 0));
+  if (targets.length === 0) { toast('当前没有冷却结束的可恢复项'); return; }
+  for (const it of targets) { it.status = 'pending'; it.retried = true; it.error = ''; }
+  state.batchStatus = 'running';
+  state.modal = 'batch';
+  state.batchOpen = true;
+  render();
+  toast(`只重试可恢复项：入队 ${targets.length} 项；需权限 / 身份待核对 / 格式不符不进入重试`);
+  advanceBatch();
+}
+function retryBatchItem(paperId) {
+  const it = state.batchItems.find((x) => x.paperId === paperId);
+  if (!it || it.status !== 'retryable') return;
+  if (it.reason === '429' && cooldownLeft() > 0) { toast('429 冷却中：' + cooldownLeft() + ' 秒后才可重试'); return; }
+  if (state.batchStatus === 'canceled') state.batchStatus = 'paused';
+  it.status = 'pending';
+  it.retried = true;
+  it.error = '';
+  state.batchStatus = 'running';
+  render();
+  advanceBatch();
+}
+function simulateRestart() {
+  clearTimeout(state.batchTimer);
+  state.batchTimer = null;
+  state.batchCooldownUntil = 0;
+  state.batchItems = freshBatchItems();
+  // 重启时状态：前 2 篇已落盘且复核有效；旧记录里有一篇 downloading，恢复时回待处理
+  state.batchItems[0].status = 'saved'; state.batchItems[0].attempts = 1;
+  state.batchItems[1].status = 'saved'; state.batchItems[1].attempts = 1;
+  state.batchStatus = 'interrupted';
+  state.batchOpen = false;
+  state.modal = null;
+  state.page = 'task';
+  render();
+  toast('已模拟宿主重启：读取批次文件并复核已落盘文件，停在「继续上次下载」，不自动联网');
+}
+function resumeRestoredBatch() {
+  if (state.batchStatus !== 'interrupted') return;
+  state.batchStatus = 'running';
+  state.modal = 'batch';
+  state.batchOpen = true;
+  render();
+  toast('继续上次下载：跳过 2 篇已复核有效的文件，落盘未记进度的文件会先复核再跳过');
+  advanceBatch();
+}
+
+function batchItemRowHtml(it, index) {
+  const label = BATCH_LABEL[it.status] || it.status;
+  const actions = [];
+  if (it.status === 'retryable') {
+    const cooling = it.reason === '429' && cooldownLeft() > 0;
+    actions.push(`<button type="button" ${cooling ? 'disabled' : ''} onclick="retryBatchItem('${it.paperId}')">${cooling ? '冷却 ' + cooldownLeft() + 's' : '重试'}</button>`);
+  }
+  if (it.status === 'review' || it.status === 'saved-unverified') actions.push(`<button type="button" onclick="openIdentity('${it.paperId}')">核对</button>`);
+  actions.push(`<button type="button" onclick="guideOpenAttempts('${it.paperId}')">查看尝试</button>`);
+  return `<div class="batch-item">
+    <span class="batch-item-index">${index + 1}</span>
+    <div class="batch-item-main">
+      <span class="batch-item-title">${esc(it.title)}</span>
+      <span class="batch-item-meta">${esc(it.source)}${it.meta ? ' · ' + esc(it.meta) : ''} · 尝试 ${it.attempts} 次</span>
+      ${it.error ? `<span class="batch-item-error">${esc(it.error)}</span>` : ''}
+    </div>
+    <div class="batch-item-side">
+      <span class="state-chip" style="color:${BATCH_COLOR[it.status] || 'var(--ls-ink-2)'}">${it.status === 'downloading' ? '<span class="spinner"></span>' : ''}${label}</span>
+      <div class="batch-item-actions">${actions.join('')}</div>
+    </div>
+  </div>`;
+}
+function renderBatchModal() {
+  const items = state.batchItems;
+  const c = batchCounts(items);
+  const s = state.batchStatus;
+  const rate = c.total ? Math.round((c.done / c.total) * 100) : 0;
+  const left = cooldownLeft();
+  const statusLine = s === 'running' ? '运行中' : s === 'paused' ? '已暂停' : s === 'interrupted' ? '已中断（等待恢复）' : s === 'completed' ? '已完成' : s === 'canceled' ? '已取消' : '待确认';
+  const footer = [];
+  if (s === 'setup' || s === 'idle') {
+    footer.push(gbtn('关闭', 'closeBatch()'));
+    footer.push(`<button type="button" class="ls-btn ls-btn-primary" onclick="startBatch()">开始下载（${c.total} 篇）</button>`);
+  } else if (s === 'running') {
+    footer.push(gbtn('暂停', 'pauseBatch()'));
+    footer.push(gbtn('取消后续下载', 'cancelBatch()'));
+    footer.push(gbtn('关闭（后台继续）', 'closeBatch()'));
+  } else if (s === 'paused') {
+    footer.push(`<button type="button" class="ls-btn ls-btn-primary" onclick="resumeBatch()">继续</button>`);
+    footer.push(gbtn('取消后续下载', 'cancelBatch()'));
+    footer.push(gbtn('关闭', 'closeBatch()'));
+  } else if (s === 'interrupted') {
+    footer.push(`<button type="button" class="ls-btn ls-btn-primary" onclick="resumeRestoredBatch()">继续上次下载</button>`);
+    footer.push(gbtn('稍后', 'closeBatch()'));
+  } else {
+    const rec = items.filter((it) => it.status === 'retryable' && !(it.reason === '429' && left > 0)).length;
+    if (items.some((it) => it.status === 'retryable')) footer.push(gbtn('只重试可恢复项（' + rec + '）', 'retryRecoverable()'));
+    footer.push(`<button type="button" class="ls-btn ls-btn-primary" onclick="openReport()">查看补齐报告（待办 ${REPORT_TOTAL - state.reportResolved.size}）</button>`);
+    footer.push(gbtn('关闭', 'closeBatch()'));
+  }
+  const newTop = state.newUI ? `<div class="new-block">
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+        <span class="new-tag">新增 · D03 主机批次</span>
+        <strong style="font-size:12px">批次 #${state.batchId} · ${statusLine}</strong>
+        <span class="form-hint">由宿主执行，关闭弹窗或切换标签后继续；重启后校验文件与目录，不重放旧模型命令。</span>
+      </div>
+      ${s === 'interrupted' ? `<div class="warn-box">${ICON.warn}<span>宿主重启后已复核：2 篇已落盘文件有效；目录可写、轮次未变化。点「继续上次下载」才联网，落盘未记进度的文件会先复核再跳过；若目录不可写 / 轮次切换则暂停并说明，不换目录偷偷执行。</span></div>` : ''}
+      ${s === 'paused' ? '<div class="info-box">已暂停：在途请求已中止并回到待处理（不计失败），attempts 已保留；点「继续」从剩余项接着跑，已完成文件跳过。</div>' : ''}
+      ${s === 'canceled' ? `<div class="warn-box">${ICON.warn}<span>已取消后续下载：${c.canceled} 篇未开始 / 在途项不再调度；已成功文件保留且不回滚。</span></div>` : ''}
+    </div>` : '';
+  const overview = `<div class="overview-box">
+    <div class="counts-row">
+      <span>总数 ${c.total}</span>
+      <span style="color:var(--ls-success)">已保存 ${c.saved}</span>
+      <span style="color:var(--ls-warn)">已保存待核验 ${c['saved-unverified']}</span>
+      <span style="color:var(--ls-info)">仅网页 ${c['web-only']}</span>
+      <span style="color:var(--ls-accent)">下载中 ${c.downloading}</span>
+      <span>待处理 ${c.pending}</span>
+      <span style="color:var(--ls-warn)">需权限 / 待核对 ${c['needs-permission'] + c.review}</span>
+      <span style="color:var(--ls-error)">暂时失败 ${c.retryable}</span>
+      ${c.canceled ? `<span>已取消 ${c.canceled}</span>` : ''}
+    </div>
+    <div class="progress" role="progressbar" aria-valuenow="${rate}" aria-valuemin="0" aria-valuemax="100"><span style="width:${rate}%"></span></div>
+    <div class="form-hint">${s === 'running' ? `已处理 ${c.done} / ${c.total} · 并发 5（同域限流沿用现有 throttle）`
+      : s === 'paused' ? `已暂停：已处理 ${c.done} / ${c.total}`
+      : s === 'completed' ? `全部处理完成：已保存 ${c.saved} 篇，可重试 ${c.recoverable} 篇${left > 0 ? '（429 冷却 ' + left + 's）' : ''}`
+      : s === 'interrupted' ? `中断时已完成 ${c.done} / ${c.total}`
+      : s === 'canceled' ? `取消时已处理 ${c.done} / ${c.total}`
+      : `冻结清单 ${c.total} 篇，等待确认开始`}${left > 0 ? ` · 429 冷却剩余 ${left}s` : ''}</div>
+  </div>`;
+  const dirRow = `<div class="batch-dir">
+    <span class="form-hint" style="flex:0 0 auto">保存目录</span>
+    <input type="text" value="/Users/demo/Downloads/dsh-litsearch" ${s === 'running' || s === 'paused' || s === 'interrupted' ? 'disabled' : ''} aria-label="保存目录" onchange="toast('目录修改（演示只读）')" />
+    <button type="button" class="ls-btn ls-btn-ghost ls-btn-compact" ${s === 'running' ? 'disabled' : ''} onclick="toast('选择文件夹（现有 picker）')">选择文件夹</button>
+  </div>`;
+  return `<div class="modal-overlay" onclick="overlayClose(event)">
+    <div class="modal-panel wide" role="dialog" aria-modal="true" aria-label="批量下载">
+      <div class="modal-head">
+        <div class="modal-head-main">
+          <div class="modal-title">批量下载 ${state.newUI ? '<span class="new-tag">新增</span>' : ''}</div>
+          <div class="modal-desc">${s === 'setup' ? '将按当前冻结清单下载这篇任务的全部候选文献；单篇失败不影响其余文献。' : state.newUI ? '当前批次状态来自宿主持久化记录；关闭弹窗不会中断下载。' : '按列表顺序下载，可在关闭弹窗后继续下载。'}</div>
+        </div>
+        <button type="button" class="modal-close" aria-label="关闭" onclick="closeBatch()">✕</button>
+      </div>
+      <div class="modal-body">
+        ${newTop}
+        ${overview}
+        ${dirRow}
+        <div class="batch-list">${items.map((it, i) => batchItemRowHtml(it, i)).join('')}</div>
+        ${state.newUI ? '<div class="form-hint">可恢复项：超时 / 网络 / 5xx / 冷却结束后的 429；登录页、权限墙、格式不符、超限与身份冲突不会自动反复请求。同一论文 / 目标路径在批次内加锁。</div>' : ''}
+      </div>
+      <div class="modal-footer">
+        <span class="form-hint">${state.newUI ? '批次 #' + state.batchId + ' · 文件保存到所选目录（导出不写本地绝对路径）' : '下载结果会写回当前任务。'}</span>
+        <div class="modal-footer-actions">${footer.join('')}</div>
+      </div>
+    </div>
+  </div>`;
+}
+
+/* ================= 弹窗：D05 文件身份核对 ================= */
+function identityData(paper) {
+  if (paper.id === 'p106') {
+    return {
+      parseLabel: '已提取（文档元数据 + 首页题名区域）',
+      metaDoi: '10.1000/j.other-study', metaTitle: paper.title, page1Title: paper.title,
+      fileAuthor: 'Walker R, Ito H, et al.', fileYear: '2025',
+      checks: [
+        { ok: false, label: '正文 DOI', copy: '期望 10.1000/j.natmed.2025，文件为 10.1000/j.other-study' },
+        { ok: true, label: '正文标题', copy: '与记录标题规范化后完全一致' },
+        { ok: true, label: '第一作者', copy: 'Walker R（一致）' },
+        { ok: true, label: '年份', copy: '2025（一致）' }
+      ],
+      conclusion: 'conflict：正文 DOI 不同 → 即使标题一致也判冲突，进入人工复核；不自动覆盖已确认正文、不自动上传 Zotero。',
+      hash: 'sha256 a1c4…9f2e · 1.8 MB'
+    };
+  }
+  if (paper.id === 'p103') {
+    return {
+      parseLabel: '无法提取文本层（疑似扫描件）',
+      metaDoi: null, metaTitle: null, page1Title: null, fileAuthor: null, fileYear: null,
+      checks: [
+        { ok: false, label: '正文 DOI', copy: '未提取到（扫描件 / 无文本层）' },
+        { ok: false, label: '正文标题', copy: '未提取到' },
+        { ok: false, label: '作者 / 年份', copy: '无法提取，不能自动确认' }
+      ],
+      conclusion: 'unknown：解析失败或无文本层 → 进入复核，不判成功也不判错；解析异常不阻塞保存。',
+      hash: 'sha256 77bd…3c10 · 6.2 MB'
+    };
+  }
+  return {
+    parseLabel: '已提取（文档元数据 + 首页题名区域）',
+    metaDoi: paper.doi || null, metaTitle: paper.title, page1Title: paper.title,
+    fileAuthor: paper.authors, fileYear: String(paper.year),
+    checks: [
+      { ok: true, label: '正文 DOI', copy: paper.doi ? '与记录 DOI 一致（' + paper.doi + '）' : '无 DOI，按标题 + 作者 / 年份核对' },
+      { ok: true, label: '正文标题', copy: '与记录标题规范化后一致' },
+      { ok: true, label: '第一作者', copy: '一致' },
+      { ok: true, label: '年份', copy: paper.year + '（一致）' }
+    ],
+    conclusion: 'matched：文件已保存且正文身份已确认，可计入「已核实文件」。',
+    hash: 'sha256 5e02…b771 · 2.4 MB'
+  };
+}
+function openIdentity(paperId) {
+  const p = PAPER_BY_ID.get(paperId) || PAPERS[0];
+  state.identityPaper = p.id;
+  state.identityFromReport = (state.modal === 'report');
+  state.modal = 'identity';
+  state.batchOpen = false;
+  render();
+}
+function identityDecision(kind) {
+  const p = PAPER_BY_ID.get(state.identityPaper) || PAPERS[0];
+  if (kind === 'confirm') {
+    p.derived = { category: 'verified-file', checkedAt: '2026-12-24 14:31', note: '人工确认对应本篇（decidedBy: user）', attemptsKey: 'ok' };
+    if (p.id === 'p106' && state.identityFromReport) markReportResolved('r18', true);
+    closeModal();
+    toast('已确认对应本篇：计入「已核实文件」，覆盖率已更新');
+  } else if (kind === 'reject') {
+    p.derived = { category: 'failed', checkedAt: '2026-12-24 14:31', note: '已解除文件关联（不是这篇），可重新下载', retryable: true, attemptsKey: 'moved' };
+    closeModal();
+    toast('已解除该文件关联（不删除磁盘文件），标为可重试；不会覆盖原已确认正文');
+  } else {
+    closeModal();
+    toast('已保留为「身份待核对」，稍后可在台账 / 补齐报告继续处理');
+  }
+}
+function renderIdentityModal() {
+  const p = PAPER_BY_ID.get(state.identityPaper) || PAPERS[0];
+  const d = identityData(p);
+  return `<div class="modal-overlay" onclick="overlayClose(event)">
+    <div class="modal-panel mid" role="dialog" aria-modal="true" aria-label="核对 PDF 正文身份">
+      <div class="modal-head">
+        <div class="modal-head-main">
+          <div class="modal-title">核对文件：保存下来的 PDF 是不是这篇论文？ <span class="new-tag">新增 · D05</span></div>
+          <div class="modal-desc">只比较文档级元数据与首页题名区域，不在参考文献区找 DOI；冲突或无法判断进入复核，不自动覆盖已确认正文或上传 Zotero。</div>
+        </div>
+        <button type="button" class="modal-close" aria-label="关闭" onclick="closeModal()">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="identity-cols">
+          <section class="identity-card">
+            <h4>当前文献记录</h4>
+            <dl class="kv">
+              <dt>标题</dt><dd>${esc(p.title)}</dd>
+              <dt>DOI</dt><dd>${esc(p.doi || '—')}</dd>
+              <dt>作者</dt><dd>${esc(p.authors)}</dd>
+              <dt>年份 / 期刊</dt><dd>${p.year} · ${esc(p.venue)}</dd>
+            </dl>
+            <div class="form-hint">若该论文已有已确认正文，新文件只在复核通过后才可能替换；此前保留原正文与路径。</div>
+          </section>
+          <section class="identity-card">
+            <h4>文件提取到的正文信息</h4>
+            <dl class="kv">
+              <dt>解析状态</dt><dd>${esc(d.parseLabel)}</dd>
+              <dt>正文 DOI</dt><dd>${esc(d.metaDoi || '未提取到')}</dd>
+              <dt>正文标题</dt><dd>${esc(d.metaTitle || '未提取到')}</dd>
+              <dt>首页题名</dt><dd>${esc(d.page1Title || '未提取到')}</dd>
+              <dt>作者 / 年份</dt><dd>${esc(d.fileAuthor || '未提取到')} · ${esc(d.fileYear || '—')}</dd>
+              <dt>文件</dt><dd class="hash-line">${esc(d.hash)}</dd>
+            </dl>
+          </section>
+        </div>
+        <div class="check-list">
+          ${d.checks.map((ck) => `<div class="check-row">
+            <span class="check-mark ${ck.ok ? 'ok' : 'bad'}">${ck.ok ? '✓' : '✗'}</span>
+            <span class="check-copy"><strong>${esc(ck.label)}</strong>：${esc(ck.copy)}</span>
+          </div>`).join('')}
+        </div>
+        <div class="warn-box">${ICON.warn}<span>${esc(d.conclusion)}</span></div>
+        <div class="info-box">记录的证据：identity.state / checks / decidedBy='user' 会写入 paperState.pdfEvidence；同篇后续 Zotero 自动同步会跳过冲突文件。</div>
+      </div>
+      <div class="modal-footer">
+        <span class="form-hint">${p.id === 'p106' && state.reportResolved.has('r18') ? '该篇已补齐，当前报告待办已减一。' : '操作仅影响本篇文件身份。'}</span>
+        <div class="modal-footer-actions">
+          ${gbtn('稍后处理', "identityDecision('later')")}
+          ${gbtn('不是这篇，重新下载', "identityDecision('reject')")}
+          <button type="button" class="ls-btn ls-btn-primary" onclick="identityDecision('confirm')">确认对应本篇</button>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+/* ================= 弹窗：D09 缺失全文清单与补齐报告 ================= */
+function reportStats() {
+  const resolved = state.reportResolved.size;
+  const pending = REPORT_TOTAL - resolved;
+  const confirmed = 30 - pending;
+  return { pending, confirmed, resolved, rate: Math.round((confirmed / 30) * 100) };
+}
+function openReport() {
+  state.reportGroup = 'all';
+  state.modal = 'report';
+  state.batchOpen = false;
+  render();
+}
+function markReportResolved(id, silent) {
+  if (state.reportResolved.has(id)) return false;
+  const item = REPORT_GROUPS.flatMap((g) => g.items).find((x) => x.id === id);
+  if (!item) return false;
+  const before = reportStats();
+  state.reportArchived.unshift(`旧报告留档 #R${state.reportArchived.length + 1}（12-24 14:05）· 已确认 ${before.confirmed} / 待办 ${before.pending}`);
+  state.reportResolved.add(id);
+  if (!silent) {
+    render();
+    const after = reportStats();
+    toast(`已补齐 1 篇：当前待办 ${before.pending} → ${after.pending}，已确认 ${before.confirmed} → ${after.confirmed}；旧报告已留档`);
+  }
+  return true;
+}
+function resolveReportItem(id) {
+  if (state.reportResolved.has(id)) return;
+  const item = REPORT_GROUPS.flatMap((g) => g.items).find((x) => x.id === id);
+  if (!item) return;
+  if (item.action === 'open') { toast('打开稳定落地页（DOI / PMC / 出版社）；打开网页不计下载成功'); return; }
+  if (item.action === 'review') { openIdentity('p106'); return; }
+  markReportResolved(id);
+}
+function exportReport(kind) {
+  const st = reportStats();
+  const all = REPORT_GROUPS.flatMap((g) => g.items.filter((it) => !state.reportResolved.has(it.id)).map((it) => ({ ...it, group: g.label })));
+  const rows = all.map((it, i) => [i + 1, it.paperId, it.title, it.ids, it.group, it.reason, it.last, it.action]);
+  let content = '';
+  let filename = '';
+  if (kind === 'csv') {
+    const escCell = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+    const lines = [['序号', 'paperId', '题名', '标识', '分组', '原因', '最后尝试时间', '建议动作', '补齐状态'].map(escCell).join(',')];
+    for (const r of rows) lines.push([r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], '未补齐'].map(escCell).join(','));
+    content = '\ufeff' + lines.join('\r\n');
+    filename = 'missing-fulltext-report.csv';
+  } else {
+    content = ['# 缺失全文清单（补齐报告）', '', `- 选定篇数（固定分母）：30`, `- 已确认全文：${st.confirmed}`, `- 待补齐：${st.pending}（${Math.round((st.pending / 30) * 100)}%）`, '', '## 待补齐清单', '', '| # | 题名 | 标识 | 分组 | 原因 | 最后尝试 | 建议动作 |', '| --- | --- | --- | --- | --- | --- | --- |', ...rows.map((r) => `| ${r[0]} | ${r[2]} | ${r[3]} | ${r[4]} | ${r[5]} | ${r[6]} | ${r[7]} |`)].join('\n');
+    filename = 'missing-fulltext-report.md';
+  }
+  try {
+    const blob = new Blob([content], { type: kind === 'csv' ? 'text/csv;charset=utf-8' : 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast(`已导出 ${filename}：不含签名链接、凭证与本地绝对路径`);
+  } catch (err) {
+    toast('导出演示：' + filename);
+  }
+}
+function renderReportModal() {
+  const st = reportStats();
+  const groupsHtml = REPORT_GROUPS.map((g) => {
+    const count = g.items.filter((it) => !state.reportResolved.has(it.id)).length;
+    return `<button type="button" class="report-group" aria-pressed="${state.reportGroup === g.key}" onclick="setReportGroup('${g.key}')">
+      <div class="report-group-head"><span>${g.label}</span><span class="report-group-count">${count}</span></div>
+      <div class="report-group-hint">${g.hint}</div>
+    </button>`;
+  }).join('');
+  const visible = [];
+  for (const g of REPORT_GROUPS) {
+    if (state.reportGroup !== 'all' && state.reportGroup !== g.key) continue;
+    for (const it of g.items) visible.push({ ...it, groupLabel: g.label });
+  }
+  const listHtml = visible.map((it) => {
+    const done = state.reportResolved.has(it.id);
+    const btn = it.action === 'review'
+      ? `<button type="button" onclick="openIdentity('p106')">核对文件</button>`
+      : it.action === 'open'
+        ? `<button type="button" onclick="toast('打开稳定落地页（DOI / PMC / 出版社）；打开网页不计下载成功')">${esc(it.label)}</button>`
+        : `<button type="button" ${done ? 'disabled' : ''} onclick="resolveReportItem('${it.id}')">${done ? '已补齐' : esc(it.label)}</button>`;
+    return `<div class="report-item" data-resolved="${done}">
+      <div class="report-item-main">
+        <span class="report-item-title">${esc(it.title)}</span>
+        <span class="report-item-meta">${esc(it.groupLabel)} · ${esc(it.ids)} · 最后尝试 ${esc(it.last)}</span>
+        <span class="report-item-reason">${esc(it.reason)}</span>
+      </div>
+      <div class="report-item-side">
+        <span class="form-hint">${done ? '已补齐' : '待补齐'}</span>
+        ${btn}
+      </div>
+    </div>`;
+  }).join('');
+  const archive = state.reportArchived.length
+    ? `<div class="report-archive">历史报告留档：${state.reportArchived.map(esc).join('；')}（快照不改写，导出文件不被覆盖）</div>`
+    : '<div class="report-archive">尚未补齐：当前报告为批次结束时的快照；补齐一篇后这里会出现旧报告留档记录。</div>';
+  return `<div class="modal-overlay" onclick="overlayClose(event)">
+    <div class="modal-panel wide" role="dialog" aria-modal="true" aria-label="缺失全文清单与补齐报告">
+      <div class="modal-head">
+        <div class="modal-head-main">
+          <div class="modal-title">缺失全文清单与补齐报告 <span class="new-tag">新增 · D09</span><span class="plan-badge">批次 #${state.batchId} · 30 篇冻结清单</span></div>
+          <div class="modal-desc">分母固定 30（冻结清单，不随当前筛选变化）；补齐一篇后当前待办减一，旧报告与历史导出留档不改写。打开网页不计下载成功。</div>
+        </div>
+        <button type="button" class="modal-close" aria-label="关闭" onclick="closeReport()">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="report-summary">
+          <span>选定 <strong>30</strong> 篇</span>
+          <span style="color:var(--ls-success)">已确认全文 <strong>${st.confirmed}</strong>（${st.rate}%）</span>
+          <span style="color:var(--ls-warn)">待补齐 <strong>${st.pending}</strong></span>
+          <span class="form-hint">分母固定 = 批次冻结的 30 篇唯一论文；旧口径把直链 / html-only 计入已获取，这里不计。</span>
+        </div>
+        <div class="report-groups">${groupsHtml}</div>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+          <strong style="font-size:12px">清单（${visible.filter((it) => !state.reportResolved.has(it.id)).length} 项待补齐）</strong>
+          <button type="button" class="ls-btn ls-btn-text" onclick="setReportGroup('all')">查看全部六组</button>
+          <span class="form-hint">点组卡片筛选；每项给稳定落地页 / 标识、失败原因、最后尝试时间与建议动作。</span>
+        </div>
+        <div class="report-list">${listHtml}</div>
+        ${archive}
+      </div>
+      <div class="modal-footer">
+        <span class="form-hint">导出不含签名链接、凭证与本地绝对路径；报告快照不改写。</span>
+        <div class="modal-footer-actions">
+          ${gbtn('导出缺失清单 CSV', "exportReport('csv')")}
+          ${gbtn('导出缺失清单 Markdown', "exportReport('md')")}
+          <button type="button" class="ls-btn ls-btn-primary" onclick="closeReport()">关闭</button>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+function closeReport() {
+  state.modal = null;
+  render();
+}
+function setReportGroup(key) { state.reportGroup = key; render(); }
+
+/* ================= 渲染主循环 ================= */
+function renderModal() {
+  const host = document.getElementById('modal-host');
+  if (state.modal === 'batch' && state.batchOpen) host.innerHTML = renderBatchModal();
+  else if (state.modal === 'identity') host.innerHTML = renderIdentityModal();
+  else if (state.modal === 'report') host.innerHTML = renderReportModal();
+  else host.innerHTML = '';
+}
+function render() {
+  renderDemoBar();
+  renderGuide();
+  if (state.page === 'ledger') renderLedger();
+  else renderResults();
+  renderModal();
+}
+
+/* ================= 初始化 / URL 直达演示状态 ================= */
+function applyDemoFromUrl() {
+  const q = new URLSearchParams(location.search);
+  if (q.get('mode') === 'current') state.newUI = false;
+  if (q.get('page') === 'ledger') state.page = 'ledger';
+  const demo = q.get('demo');
+  if (demo === 'ledger') { state.page = 'ledger'; }
+  if (demo === 'attempts') { state.page = 'ledger'; state.attemptsOpen.add('p112'); state.attemptsOpen.add('p105'); }
+  if (demo === 'moved') { state.moved = true; state.page = 'ledger'; }
+  if (demo === 'identity') { state.identityPaper = 'p106'; state.modal = 'identity'; }
+  if (demo === 'report') { state.modal = 'report'; state.reportGroup = 'all'; }
+  if (demo === 'resume') {
+    state.batchItems = freshBatchItems();
+    state.batchItems[0].status = 'saved'; state.batchItems[0].attempts = 1;
+    state.batchItems[1].status = 'saved'; state.batchItems[1].attempts = 1;
+    state.batchStatus = 'interrupted';
+  }
+  if (demo === 'batch') {
+    state.batchItems = freshBatchItems();
+    state.batchStatus = 'setup';
+    state.batchOpen = true;
+    state.modal = 'batch';
+  }
+  if (demo === 'done') {
+    state.batchItems = freshBatchItems();
+    for (const it of state.batchItems) { it.attempts = 1; finalizeBatchItem(it); }
+    state.batchStatus = 'completed';
+    state.batchOpen = true;
+    state.modal = 'batch';
+  }
+}
+applyDemoFromUrl();
+render();
+
+// 仅在 429 冷却倒计时 / 运行中批次时每秒刷新变化区域，避免整页频繁重绘
+setInterval(() => {
+  const cooling = cooldownLeft() > 0;
+  if (cooling && state.modal === 'batch' && state.batchOpen) renderModal();
+  else if (cooling && state.batchOpen && state.modal === 'batch') renderModal();
+}, 1000);
+</script>
+</body>
+</html>

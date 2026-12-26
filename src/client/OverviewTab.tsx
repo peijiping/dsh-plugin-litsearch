@@ -17,6 +17,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react'
 
 import type { CountEntry, TaskStatsReport, YearStat } from '../search/types'
+import { FULL_TEXT_CATEGORIES, type FullTextCategory } from '../search/fulltext'
 import { fetchStats, type ResultsQuery } from './api'
 import { tpl, type Translate } from './locales'
 import { OVERVIEW_CSS } from './OverviewTab.styles'
@@ -47,6 +48,17 @@ const FULLTEXT_STATUSES = [
   { status: 'unknown', key: 'unknown', color: C.slate },
 ] as const
 
+/** D01 派生类别配色：与台账 chips 语义保持一致。 */
+const FULLTEXT_CATEGORY_COLORS: Record<FullTextCategory, string> = {
+  'verified-file': C.green,
+  'web-verified': C.teal,
+  'saved-unverified': C.amber,
+  candidate: C.blue,
+  'needs-permission': C.violet,
+  failed: 'var(--ls-error)',
+  none: C.slate,
+}
+
 const DONUT_SIZE = 112
 const DONUT_THICKNESS = 10
 const TREND_HEIGHT = 160
@@ -58,6 +70,7 @@ interface Props {
   filters: ResultsQuery
   filterActive: boolean
   onPick(patch: Partial<ResultsQuery>): void
+  onOpenReport?: () => void
 }
 
 interface State {
@@ -99,6 +112,7 @@ export function OverviewTab({
   filters,
   filterActive,
   onPick,
+  onOpenReport,
 }: Props): ReactElement {
   const [state, setState] = useState<State>({ report: null, loading: true, error: null })
   const filterKey = JSON.stringify(filters)
@@ -136,9 +150,9 @@ export function OverviewTab({
   const clickHint = t('overview.clickToFilter')
   const sectionHint = t('overview.tapHint')
   const retention = ratioOf(funnel.deduped, funnel.rawHits)
-  const fullTextTotal = sum(Object.values(report.fullText))
-  const accessible =
-    report.fullText.available + report.fullText.downloaded + report.fullText.htmlOnly
+  const summary = report.fullTextSummary
+  const fullTextTotal = summary?.total ?? sum(Object.values(report.fullText))
+  const accessible = summary?.confirmed.union ?? (report.fullText.available + report.fullText.downloaded + report.fullText.htmlOnly)
   const screeningTotal = funnel.included + funnel.excluded + funnel.unread + funnel.read
 
   /* ---- 漏斗：三段比例条 + 变化量 ---- */
@@ -190,18 +204,31 @@ export function OverviewTab({
     },
   ]
 
-  /* ---- 全文覆盖：构成，用环形图，零值状态不占位 ---- */
-  const fullTextSegments: Segment[] = FULLTEXT_STATUSES.filter(
-    (entry) => report.fullText[entry.key] > 0,
-  ).map((entry) => ({
-    key: entry.status,
-    label: t(`pdf.status.${entry.status}`),
-    value: report.fullText[entry.key],
-    color: entry.color,
-    // 「只看缺全文」「只看有全文」与精确状态互斥，点状态时要清掉两者，否则条件相与后可能为空。
-    onClick: () =>
-      onPick({ pdfStatus: entry.status, missingFullText: undefined, hasFullText: undefined }),
-  }))
+  /* ---- 全文覆盖：D01 派生类别构成；旧任务无 summary 时退回旧 pdfStatus 计数 ---- */
+  const fullTextSegments: Segment[] =
+    summary !== undefined
+      ? FULL_TEXT_CATEGORIES.map((category) => ({
+          key: category,
+          label: t(`fulltext.cat.${category}`),
+          value: summary.categories[category],
+          color: FULLTEXT_CATEGORY_COLORS[category],
+          onClick: () =>
+            onPick({
+              fullText: category,
+              pdfStatus: undefined,
+              missingFullText: undefined,
+              hasFullText: undefined,
+            }),
+        }))
+      : FULLTEXT_STATUSES.filter((entry) => report.fullText[entry.key] > 0).map((entry) => ({
+          key: entry.status,
+          label: t(`pdf.status.${entry.status}`),
+          value: report.fullText[entry.key],
+          color: entry.color,
+          // 「只看缺全文」「只看有全文」与精确状态互斥，点状态时要清掉两者，否则条件相与后可能为空。
+          onClick: () =>
+            onPick({ pdfStatus: entry.status, missingFullText: undefined, hasFullText: undefined }),
+        }))
 
   /* ---- 来源：命中数比较 + 独有占比（重叠来源不可相加，故用双色条） ---- */
   const sourceItems: ShareItem[] = [...report.bySource]
@@ -343,15 +370,54 @@ export function OverviewTab({
               t={t}
             />
           )}
-          <button
-            type="button"
-            style={{ ...QUICK_FILTER_STYLE, marginTop: 16 }}
-            onClick={() =>
-              onPick({ missingFullText: true, pdfStatus: undefined, hasFullText: undefined })
-            }
-          >
-            {t('overview.missingFullText')}
-          </button>
+          {summary !== undefined && (
+            <p style={CAPTION_STYLE}>
+              {tpl(t('fulltext.verifiedHint'), {
+                union: summary.confirmed.union,
+                total: summary.total,
+                pct: summary.confirmed.rate === null ? '—' : String(Math.round(summary.confirmed.rate * 100)),
+              })}
+              {summary.lastCheckedAt === null
+                ? ''
+                : ` · ${tpl(t('fulltext.lastChecked'), { time: summary.lastCheckedAt.slice(0, 19).replace('T', ' ') })}`}
+            </p>
+          )}
+          {summary !== undefined &&
+            (report.fullText.downloaded > 0 ||
+              report.fullText.paywalled > 0 ||
+              report.fullText.blocked > 0 ||
+              report.fullText.failed > 0 ||
+              report.fullText.htmlOnly > 0) && (
+              <details style={{ marginTop: 10 }}>
+                <summary style={{ ...CAPTION_STYLE, cursor: 'pointer' }}>{t('overview.legacyCounts')}</summary>
+                <div style={{ ...CAPTION_STYLE, marginTop: 6 }}>
+                  {FULLTEXT_STATUSES.filter((entry) => report.fullText[entry.key] > 0)
+                    .map((entry) => `${t(`pdf.status.${entry.status}`)} ${report.fullText[entry.key]}`)
+                    .join(' · ')}
+                </div>
+              </details>
+            )}
+          <div style={{ display: 'flex', gap: 8, marginTop: 16, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              style={QUICK_FILTER_STYLE}
+              onClick={() =>
+                onPick({
+                  missingFullText: true,
+                  pdfStatus: undefined,
+                  hasFullText: undefined,
+                  fullText: undefined,
+                })
+              }
+            >
+              {t('overview.missingFullText')}
+            </button>
+            {onOpenReport !== undefined && (
+              <button type="button" style={QUICK_FILTER_STYLE} onClick={onOpenReport}>
+                {t('fulltext.btnMissingReport')}
+              </button>
+            )}
+          </div>
         </Section>
 
         <Section title={t('overview.years')} color={C.blue} hint={sectionHint}>

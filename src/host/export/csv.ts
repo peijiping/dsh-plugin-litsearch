@@ -7,6 +7,7 @@
 
 import type { ExportContext } from './common.js'
 import { groupName, queryName } from './common.js'
+import { deriveFullTextStatus } from '../../search/fulltext.js'
 import { pdfStatusOf } from '../tasks/filter.js'
 import { stateOf } from '../tasks/states.js'
 
@@ -29,6 +30,8 @@ const COLUMNS = [
   'group',
   'pdfStatus',
   'pdfError',
+  'fullTextStatus',
+  'fullTextCheckedAt',
 ]
 
 export function renderCsv(context: ExportContext): string {
@@ -36,6 +39,7 @@ export function renderCsv(context: ExportContext): string {
   const lines = [COLUMNS.join(',')]
   for (const paper of papers) {
     const state = stateOf(task, paper.paperId)
+    const derived = deriveFullTextStatus(paper, state)
     lines.push(
       [
         paper.paperId,
@@ -56,6 +60,8 @@ export function renderCsv(context: ExportContext): string {
         groupName(task, state.groupId),
         pdfStatusOf(task, paper),
         state.pdfError ?? '',
+        derived.category,
+        derived.checkedAt ?? '',
       ]
         .map(csvCell)
         .join(','),

@@ -159,7 +159,7 @@ test('onlyRelevant hides low relevance papers while keeping legacy unscored pape
   )
 })
 
-test('missingFullText keeps only states without a full text', () => {
+test('missingFullText follows D01 verified rule (legacy downloaded is saved-unverified)', () => {
   const papers = [paper('unknown'), paper('available'), paper('html'), paper('downloaded'), paper('paywalled')]
   const current = task(papers, {
     available: { screening: 'unread', pdfStatus: 'available' },
@@ -169,27 +169,49 @@ test('missingFullText keeps only states without a full text', () => {
   })
   assert.deepEqual(
     filterPapers(current, { missingFullText: true }).map((p) => p.paperId),
-    ['unknown', 'paywalled'],
+    ['unknown', 'available', 'html', 'downloaded', 'paywalled'],
   )
 })
 
-test('hasFullText keeps only reachable states and complements missingFullText', () => {
+test('hasFullText keeps only confirmed full text and complements missingFullText', () => {
   const papers = [
     paper('unknown'),
     paper('available'),
-    paper('html'),
-    paper('downloaded'),
+    paper('matched'),
+    paper('web'),
     paper('paywalled'),
   ]
   const current = task(papers, {
-    available: { screening: 'unread', pdfStatus: 'available' },
-    html: { screening: 'unread', pdfStatus: 'html-only' },
-    downloaded: { screening: 'unread', pdfStatus: 'downloaded' },
+    available: { screening: 'unread', pdfStatus: 'downloaded' },
+    matched: {
+      screening: 'unread',
+      pdfStatus: 'downloaded',
+      pdfFile: '/tmp/matched.pdf',
+      pdfEvidence: {
+        file: { path: '/tmp/matched.pdf', savedAt: '2026-01-01T00:00:00.000Z', exists: true },
+        identity: { state: 'matched', checks: [], decidedAt: '2026-01-01T00:00:00.000Z', decidedBy: 'auto' },
+      },
+    },
+    web: {
+      screening: 'unread',
+      pdfStatus: 'html-only',
+      pdfEvidence: {
+        web: { provider: 'europepmc', readAt: '2026-01-01T00:00:00.000Z', verified: true },
+      },
+    },
     paywalled: { screening: 'unread', pdfStatus: 'paywalled' },
   })
   assert.deepEqual(
     filterPapers(current, { hasFullText: true }).map((p) => p.paperId),
-    ['available', 'html', 'downloaded'],
+    ['matched', 'web'],
+  )
+  assert.deepEqual(
+    filterPapers(current, { fullText: 'saved-unverified' }).map((p) => p.paperId),
+    ['available'],
+  )
+  assert.deepEqual(
+    filterPapers(current, { fullText: 'web-verified' }).map((p) => p.paperId),
+    ['web'],
   )
 })
 

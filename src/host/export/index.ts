@@ -15,6 +15,8 @@ const MIME: Record<ExportFormat, string> = {
   ris: 'application/x-research-info-systems; charset=utf-8',
   bibtex: 'application/x-bibtex; charset=utf-8',
   md: 'text/markdown; charset=utf-8',
+  'missing-csv': 'text/csv; charset=utf-8',
+  'missing-md': 'text/markdown; charset=utf-8',
 }
 
 export function buildExport(context: ExportContext, format: ExportFormat): ExportFile {

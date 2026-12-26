@@ -1,0 +1,634 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>文献检索 08–13 新功能 · 使用指南与界面指示图</title>
+<style>
+  :root {
+    --canvas: #f4f5f9;
+    --surface: #ffffff;
+    --surface-2: #f8f9fc;
+    --ink: #202535;
+    --ink-2: #5c667a;
+    --ink-3: #788297;
+    --line: #e1e5ee;
+    --line-strong: #c6ccdb;
+    --accent: #5058d6;
+    --accent-soft: #eef0ff;
+    --accent-line: #bfc3f5;
+    --success: #187450;
+    --success-soft: #eaf6ef;
+    --warn: #935d13;
+    --warn-soft: #fff5df;
+    --error: #bb3b4a;
+    --error-soft: #fff0f2;
+    --info: #0e7c86;
+    --shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 10px 24px -18px rgba(16, 24, 40, .22);
+    --radius: 10px;
+    --radius-card: 14px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --canvas: #11141b;
+      --surface: #191d27;
+      --surface-2: #202532;
+      --ink: #e9ecf5;
+      --ink-2: #aab4c8;
+      --ink-3: #8793a8;
+      --line: #313849;
+      --line-strong: #515d74;
+      --accent: #858cff;
+      --accent-soft: #232849;
+      --accent-line: #4a519b;
+      --success: #58c595;
+      --success-soft: #163228;
+      --warn: #e8b462;
+      --warn-soft: #342b18;
+      --error: #ef7f8d;
+      --error-soft: #3a1e24;
+      --info: #5cc8d2;
+      --shadow: 0 1px 2px rgba(0,0,0,.25), 0 14px 30px -20px rgba(0,0,0,.6);
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--canvas);
+    color: var(--ink);
+    font: 14px/1.65 var(--font);
+  }
+  a { color: var(--accent); }
+  .page { max-width: 1180px; margin: 0 auto; padding: 28px 22px 72px; }
+  header.hero {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    padding: 26px 28px;
+    box-shadow: var(--shadow);
+  }
+  .eyebrow { color: var(--accent); font-size: 12px; font-weight: 700; letter-spacing: .08em; }
+  h1 { margin: 6px 0 8px; font-size: 26px; line-height: 1.3; }
+  .hero p { margin: 6px 0 0; color: var(--ink-2); max-width: 860px; }
+  .hero-meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 10px; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--surface-2);
+    color: var(--ink-2); font-size: 12px; white-space: nowrap;
+  }
+  .pill.accent { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .pill.success { border-color: transparent; background: var(--success-soft); color: var(--success); font-weight: 600; }
+  .pill.warn { border-color: transparent; background: var(--warn-soft); color: var(--warn); font-weight: 600; }
+  .pill.error { border-color: transparent; background: var(--error-soft); color: var(--error); font-weight: 600; }
+  nav.toc {
+    display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 0;
+    position: sticky; top: 0; z-index: 20;
+    background: color-mix(in srgb, var(--canvas) 88%, transparent);
+    backdrop-filter: blur(8px);
+    padding: 10px 0;
+  }
+  nav.toc a {
+    text-decoration: none; font-size: 12px; font-weight: 600;
+    padding: 6px 11px; border-radius: 8px;
+    border: 1px solid var(--line); background: var(--surface); color: var(--ink-2);
+  }
+  nav.toc a:hover { border-color: var(--accent-line); color: var(--accent); }
+  section {
+    margin-top: 22px; background: var(--surface); border: 1px solid var(--line);
+    border-radius: var(--radius-card); padding: 22px 24px; box-shadow: var(--shadow);
+  }
+  section h2 { margin: 0 0 4px; font-size: 19px; line-height: 1.4; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  section h2 .step-no {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 26px; height: 26px; border-radius: 50%;
+    background: var(--accent); color: #fff; font-size: 13px; flex: none;
+  }
+  @media (prefers-color-scheme: dark) { section h2 .step-no { color: #11152a; } }
+  section > p.lead { margin: 2px 0 16px; color: var(--ink-2); }
+  .entry-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-top: 12px; }
+  .entry-card {
+    display: block; text-decoration: none; color: inherit;
+    border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 13px 14px; background: var(--surface-2);
+  }
+  .entry-card:hover { border-color: var(--accent-line); }
+  .entry-card b { display: block; font-size: 13px; margin-bottom: 2px; }
+  .entry-card span { color: var(--ink-2); font-size: 12px; }
+  .flow {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    margin-top: 14px; padding: 14px; border: 1px dashed var(--line-strong);
+    border-radius: var(--radius); background: var(--surface-2);
+  }
+  .flow b { padding: 4px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); font-size: 12px; font-weight: 600; }
+  .flow i { color: var(--ink-3); font-style: normal; font-size: 12px; }
+  .split { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(280px, 1fr); gap: 20px; align-items: start; }
+  @media (max-width: 900px) { .split { grid-template-columns: 1fr; } }
+  .figure-frame {
+    position: relative; overflow: hidden; border: 1px solid var(--line);
+    border-radius: var(--radius); background: var(--surface-2);
+    cursor: zoom-in; line-height: 0;
+  }
+  .figure-frame img { display: block; width: 100%; height: auto; }
+  .pin {
+    position: absolute; z-index: 3; width: 26px; height: 26px; margin: -13px 0 0 -13px;
+    border-radius: 50%; border: 2px solid #fff;
+    background: #d92f3f; color: #fff; font: 700 12px/1 var(--font);
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 2px 8px rgba(0,0,0,.32); cursor: pointer; padding: 0;
+    transition: transform .12s ease, background .12s ease;
+  }
+  .pin:hover, .pin.active { transform: scale(1.18); background: var(--accent); }
+  .callouts { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .callouts li {
+    display: flex; gap: 10px; padding: 9px 11px; border-radius: var(--radius);
+    border: 1px solid var(--line); background: var(--surface-2); cursor: default;
+  }
+  .callouts li.active { border-color: var(--accent-line); background: var(--accent-soft); }
+  .callouts .num {
+    flex: none; width: 22px; height: 22px; border-radius: 50%;
+    background: #d92f3f; color: #fff; font-size: 12px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center; margin-top: 1px;
+  }
+  .callouts li.active .num { background: var(--accent); }
+  .callouts b { display: block; font-size: 13px; line-height: 1.45; }
+  .callouts span.desc { display: block; color: var(--ink-2); font-size: 12px; line-height: 1.55; margin-top: 1px; }
+  .tip {
+    border-left: 3px solid var(--accent); background: var(--accent-soft);
+    padding: 10px 13px; border-radius: 0 var(--radius) var(--radius) 0;
+    font-size: 12px; color: var(--ink-2); margin-top: 12px;
+  }
+  .tip b { color: var(--ink); }
+  .caption { margin-top: 8px; color: var(--ink-3); font-size: 12px; }
+  .status-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .status-table th, .status-table td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .status-table th { color: var(--ink-2); font-size: 12px; background: var(--surface-2); }
+  .status-table tr:last-child td { border-bottom: none; }
+  .status-table td:first-child { white-space: nowrap; font-weight: 600; }
+  .recipes { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+  .recipe { border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; background: var(--surface-2); }
+  .recipe h3 { margin: 0 0 6px; font-size: 14px; display: flex; gap: 7px; align-items: center; }
+  .recipe h3 .badge { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+  .recipe ol { margin: 0; padding-left: 18px; color: var(--ink-2); font-size: 13px; }
+  .recipe ol li { margin: 4px 0; }
+  .recipe code, .inline-code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px; background: var(--surface); border: 1px solid var(--line);
+    padding: 1px 5px; border-radius: 5px; color: var(--ink);
+  }
+  .batch-strip {
+    display: grid; gap: 10px; margin-top: 12px;
+  }
+  .batch-mock {
+    border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2);
+    padding: 12px 14px;
+  }
+  .batch-mock .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .batch-mock .title { font-weight: 700; font-size: 13px; }
+  .batch-mock .btn {
+    display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 8px;
+    border: 1px solid var(--line-strong); background: var(--surface); font-size: 12px; color: var(--ink-2);
+  }
+  .batch-mock .btn.primary { border-color: transparent; background: var(--accent); color: #fff; font-weight: 600; }
+  @media (prefers-color-scheme: dark) { .batch-mock .btn.primary { color: #11152a; } }
+  .batch-mock .bar { height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; margin-top: 10px; }
+  .batch-mock .bar > i { display: block; width: 58%; height: 100%; background: var(--accent); border-radius: 999px; }
+  .note-list { margin: 8px 0 0; padding-left: 18px; color: var(--ink-2); font-size: 13px; }
+  .note-list li { margin: 4px 0; }
+  footer { margin-top: 22px; color: var(--ink-3); font-size: 12px; text-align: center; }
+  .lightbox {
+    position: fixed; inset: 0; z-index: 100; background: rgba(12, 15, 24, .82);
+    display: none; align-items: center; justify-content: center; padding: 24px; cursor: zoom-out;
+  }
+  .lightbox.open { display: flex; }
+  .lightbox img { max-width: 100%; max-height: 100%; border-radius: 8px; box-shadow: 0 20px 60px rgba(0,0,0,.5); background: #fff; }
+  @media print {
+    nav.toc { display: none; }
+    section { break-inside: avoid; box-shadow: none; }
+    .pin { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="hero">
+    <div class="eyebrow">DSH 文献检索插件 · 第一批 08–13</div>
+    <h1>新功能使用指南与界面指示图</h1>
+    <p>基于真实启动的 DSH 界面截图标注。先看「结果页 / 概览 / 全文台账」三处，再按需要打开「核对 PDF 正文身份」「缺失全文补齐报告」和「下载批次」。图中红色数字与右侧说明一一对应，点击图片可放大。</p>
+    <div class="hero-meta">
+      <span class="pill accent">D01 全文状态与覆盖率</span>
+      <span class="pill">D02 失效后补查</span>
+      <span class="pill">D03/D04 Host 下载批次</span>
+      <span class="pill">D05 正文身份核对</span>
+      <span class="pill">D09 缺失补齐报告</span>
+    </div>
+    <div class="entry-grid">
+      <a class="entry-card" href="#result"><b>① 结果页入口</b><span>全文覆盖统计、补齐报告、卡片状态徽标、下载按钮</span></a>
+      <a class="entry-card" href="#overview"><b>② 概览页入口</b><span>七类全文覆盖图例、已核实率、旧版状态折叠、补齐报告</span></a>
+      <a class="entry-card" href="#ledger"><b>③ 全文台账入口</b><span>按状态筛选、核对文件、查看尝试、重试</span></a>
+      <a class="entry-card" href="#identity"><b>④ 身份核对弹窗</b><span>确认 / 不是这篇 / 稍后处理</span></a>
+      <a class="entry-card" href="#report"><b>⑤ 缺失报告弹窗</b><span>六分组补齐、历史留档、CSV / Markdown 导出</span></a>
+      <a class="entry-card" href="#download"><b>⑥ 下载与批次</b><span>选择目录、Host 批次条、暂停 / 继续 / 取消</span></a>
+    </div>
+  </header>
+
+  <nav class="toc" aria-label="目录">
+    <a href="#flow">推荐流程</a>
+    <a href="#result">结果页</a>
+    <a href="#overview">概览页</a>
+    <a href="#ledger">全文台账</a>
+    <a href="#identity">身份核对</a>
+    <a href="#report">补齐报告</a>
+    <a href="#download">下载批次</a>
+    <a href="#status">状态口径</a>
+    <a href="#recipes">实操演练</a>
+  </nav>
+
+  <section id="flow">
+    <h2>先用一句话记住新流程</h2>
+    <p class="lead">旧任务里「已下载」不等于「已核实」。先看覆盖率，再从台账筛出未核实 / 失败 / 缺全文，按需核对、重试或补齐；批量下载交给 Host 批次，关掉弹窗也会继续跑。</p>
+    <div class="flow" aria-label="推荐使用流程">
+      <b>打开任务</b><i>→</i><b>看「全文覆盖」</b><i>→</i><b>全文台账筛状态</b><i>→</i>
+      <b>身份未核实 → 核对文件</b><i>/</i><b>暂时失败 → 重试</b><i>/</i><b>需授权 → 打开原文</b>
+      <i>→</i><b>补齐报告 → 导出 CSV / Markdown</b>
+    </div>
+    <div class="tip"><b>入口位置变化：</b>「补齐报告」现在同时出现在<strong>结果页「全文覆盖」右侧</strong>、<strong>概览页「全文覆盖」卡片底部</strong>和<strong>全文台账右上角</strong>；批次完成后，下载弹窗和顶部批次条也会出现「查看补齐报告」。</div>
+  </section>
+
+  <section id="result">
+    <h2><span class="step-no">1</span>结果页：一眼看全文覆盖率，直接进入补齐报告</h2>
+    <p class="lead">任务打开后默认是「结果」标签页。这里重点看四处：标签切换、覆盖率、报告入口、单篇卡片状态与下载按钮。</p>
+    <div class="split">
+      <div>
+        <div class="figure-frame" data-zoom>
+          <img src="shot-result.jpg" alt="结果页界面标注图">
+          <button class="pin" style="left:27%;top:33.2%" data-pin="1" aria-label="全文台账标签">1</button>
+          <button class="pin" style="left:7.5%;top:37.3%" data-pin="2" aria-label="全文覆盖统计">2</button>
+          <button class="pin" style="left:27.5%;top:37.3%" data-pin="3" aria-label="补齐报告按钮">3</button>
+          <button class="pin" style="left:39.5%;top:90%" data-pin="4" aria-label="身份未核实徽标">4</button>
+          <button class="pin" style="left:47.5%;top:56.5%" data-pin="5" aria-label="下载按钮">5</button>
+        </div>
+        <div class="caption">点击图片可放大；数字与右侧说明对应。</div>
+      </div>
+      <ol class="callouts">
+        <li data-callout="1">
+          <span class="num">1</span>
+          <div><b>切到「全文台账」</b><span class="desc">概览旁边就是全文台账；详细的按状态筛选、逐篇核对与重试都在这里。</span></div>
+        </li>
+        <li data-callout="2">
+          <span class="num">2</span>
+          <div><b>「全文覆盖 0/1510（0%）」</b><span class="desc">分子只算<strong>已核实文件 + 已读网页</strong>；有链接、已保存但没核实都不计入。旧任务的「已下载」会按新口径落到「身份未核实」。</span></div>
+        </li>
+        <li data-callout="3">
+          <span class="num">3</span>
+          <div><b>「补齐报告」按钮</b><span class="desc">直接打开缺失全文补齐报告，不用先切标签。整任务快速看缺什么、导出清单就点它。</span></div>
+        </li>
+        <li data-callout="4">
+          <span class="num">4</span>
+          <div><b>卡片状态徽标：已下载 + 身份未核实</b><span class="desc">表示文件已经保存，但正文身份还没有确认；点开卡片下方可查看已下载文件，到「全文台账」或下载弹窗里做「核对文件」。</span></div>
+        </li>
+        <li data-callout="5">
+          <span class="num">5</span>
+          <div><b>单篇「下载」按钮</b><span class="desc">打开下载弹窗，确认保存目录后开始；也支持在台账勾选多篇后批量下载。</span></div>
+        </li>
+      </ol>
+    </div>
+    <div class="tip"><b>为什么覆盖率是 0%？</b>截图任务有 21 篇旧版「已下载」文件，但没有正文身份证据，因此进入「身份未核实」，不会冒充已核实全文；核对或重新下载核实后分子才会增加。</div>
+  </section>
+
+  <section id="overview">
+    <h2><span class="step-no">2</span>概览页：七类全文覆盖构成与已核实率</h2>
+    <p class="lead">切到「概览」标签，找到「全文覆盖」卡片。这里复用同一份统计口径，不再把候选链接算成已获取。</p>
+    <div class="split">
+      <div>
+        <div class="figure-frame" data-zoom>
+          <img src="shot-overview.jpg" alt="概览页全文覆盖卡片标注图">
+          <button class="pin" style="left:10.7%;top:40.5%" data-pin="1" aria-label="七类图例与已核实率">1</button>
+          <button class="pin" style="left:7%;top:67%" data-pin="2" aria-label="已核实全文说明">2</button>
+          <button class="pin" style="left:8%;top:73%" data-pin="3" aria-label="旧版 PDF 状态计数">3</button>
+          <button class="pin" style="left:10%;top:80.5%" data-pin="4" aria-label="只看缺全文">4</button>
+          <button class="pin" style="left:21%;top:80.5%" data-pin="5" aria-label="补齐报告">5</button>
+        </div>
+        <div class="caption">图例中 0 篇的类别会淡化显示，方便确认口径而不是消失。</div>
+      </div>
+      <ol class="callouts">
+        <li data-callout="1">
+          <span class="num">1</span>
+          <div><b>环形图 + 七类明细</b><span class="desc">已核实文件、已读网页、身份未核实、仅有候选、需授权、暂时失败、未找到；点击任意一类会跳到结果页并按该类别筛选。</span></div>
+        </li>
+        <li data-callout="2">
+          <span class="num">2</span>
+          <div><b>已核实全文 x / 总数（百分比）</b><span class="desc">旁边会带最近核实时间；分子仍是文件核实 + 网页已核实。</span></div>
+        </li>
+        <li data-callout="3">
+          <span class="num">3</span>
+          <div><b>旧版 PDF 状态计数（可折叠）</b><span class="desc">展开可看旧任务原来的需订阅 / 被出版商拒绝 / 获取失败 / 未获取全文数量，仅作兼容参考。</span></div>
+        </li>
+        <li data-callout="4">
+          <span class="num">4</span>
+          <div><b>「只看缺全文」</b><span class="desc">直接筛出所有未核实全文的文献，跳到结果页。</span></div>
+        </li>
+        <li data-callout="5">
+          <span class="num">5</span>
+          <div><b>「补齐报告」</b><span class="desc">和结果页、全文台账的入口等价，打开同一份缺失全文补齐报告。</span></div>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="ledger">
+    <h2><span class="step-no">3</span>全文台账：筛出「身份未核实 / 暂时失败 / 需授权」逐篇处理</h2>
+    <p class="lead">台账是日常补齐的主工作台：上方按派生状态筛选，下方每篇给出状态、核实时间与对应操作。</p>
+    <div class="split">
+      <div>
+        <div class="figure-frame" data-zoom>
+          <img src="shot-ledger.jpg" alt="全文台账页标注图">
+          <button class="pin" style="left:72%;top:16%" data-pin="1" aria-label="补齐报告">1</button>
+          <button class="pin" style="left:56%;top:24%" data-pin="2" aria-label="身份未核实筛选">2</button>
+          <button class="pin" style="left:12%;top:61%" data-pin="3" aria-label="行状态">3</button>
+          <button class="pin" style="left:49%;top:68.5%" data-pin="4" aria-label="核对文件">4</button>
+        </div>
+        <div class="caption">示例已点击「身份未核实 21」筛选；每页 20 篇，支持本页全选后批量下载或同步。</div>
+      </div>
+      <ol class="callouts">
+        <li data-callout="1">
+          <span class="num">1</span>
+          <div><b>覆盖率摘要 +「补齐报告」</b><span class="desc">显示已核实全文数、百分比、最近核实时间；右上角「补齐报告」或「在结果中查看全部 N 篇」。</span></div>
+        </li>
+        <li data-callout="2">
+          <span class="num">2</span>
+          <div><b>状态筛选 chips</b><span class="desc">「已核实全文 / 缺全文」是合集，后面七个小 chip 是互斥派生状态：已核实文件、已读网页、身份未核实、仅有候选、需授权、暂时失败、未找到。</span></div>
+        </li>
+        <li data-callout="3">
+          <span class="num">3</span>
+          <div><b>每行状态与核实时间</b><span class="desc">例如「文件已保存，身份未核实」；需要重新找直链或查看渠道时，可展开「查看尝试」。</span></div>
+        </li>
+        <li data-callout="4">
+          <span class="num">4</span>
+          <div><b>行内操作</b><span class="desc">「核对文件」打开身份核对弹窗；失败项可「重试」；还可「查看已下载 / Zotero 已同步 / 浏览器打开」；多选后可在顶部批量下载。</span></div>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="identity">
+    <h2><span class="step-no">4</span>核对 PDF 正文身份：确认 / 不是这篇 / 稍后处理</h2>
+    <p class="lead">从全文台账中「身份未核实」的行点击「核对文件」打开。系统提取本机 PDF 的元数据与首页题名区域证据，用来确认文件确实是这篇论文。</p>
+    <div class="split">
+      <div>
+        <div class="figure-frame" data-zoom>
+          <img src="shot-identity.jpg" alt="核对 PDF 正文身份弹窗标注图">
+          <button class="pin" style="left:19%;top:35%" data-pin="1" aria-label="当前文献">1</button>
+          <button class="pin" style="left:19%;top:53%" data-pin="2" aria-label="提取证据">2</button>
+          <button class="pin" style="left:52%;top:65.5%" data-pin="3" aria-label="不是这篇与稍后处理">3</button>
+          <button class="pin" style="left:73%;top:65.5%" data-pin="4" aria-label="确认是这篇">4</button>
+        </div>
+        <div class="caption">若 PDF 是扫描件、加密或无文本层，提取证据会显示「身份未核实」，按实际内容人工判断即可。</div>
+      </div>
+      <ol class="callouts">
+        <li data-callout="1">
+          <span class="num">1</span>
+          <div><b>当前文献</b><span class="desc">显示记录里的标题与当前身份状态，供你与 PDF 实际内容对照。</span></div>
+        </li>
+        <li data-callout="2">
+          <span class="num">2</span>
+          <div><b>提取证据</b><span class="desc">本机解析得到的标题 / DOI 等匹配结果；解析失败一律降级为 <span class="inline-code">unknown</span>，不会误判成冲突。</span></div>
+        </li>
+        <li data-callout="3">
+          <span class="num">3</span>
+          <div><b>「不是这篇」/「稍后处理」</b><span class="desc">文件不对时拒绝并保留待办；暂时不确定就稍后再核对，不会把未知项计入已核实。</span></div>
+        </li>
+        <li data-callout="4">
+          <span class="num">4</span>
+          <div><b>「确认是这篇」</b><span class="desc">记录人工确认结论，该篇进入已核实文件；Zotero 同步前也会检查，冲突文件始终跳过。</span></div>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="report">
+    <h2><span class="step-no">5</span>缺失全文补齐报告：按六组补齐、留档、导出</h2>
+    <p class="lead">从结果页、概览页、全文台账或批次完成后的「查看补齐报告」打开。报告分母在生成时冻结，补齐一篇待办减一、旧报告留档不改写。</p>
+    <div class="split">
+      <div>
+        <div class="figure-frame" data-zoom>
+          <img src="shot-report.jpg" alt="缺失全文补齐报告弹窗标注图">
+          <button class="pin" style="left:25%;top:8%" data-pin="1" aria-label="报告摘要">1</button>
+          <button class="pin" style="left:17%;top:12.5%" data-pin="2" aria-label="缺失分组">2</button>
+          <button class="pin" style="left:70%;top:15%" data-pin="3" aria-label="逐篇动作">3</button>
+          <button class="pin" style="left:48%;top:96.2%" data-pin="4" aria-label="导出与关闭">4</button>
+        </div>
+        <div class="caption">示例报告：选定 1510 篇，已确认 0 篇，待补齐 1510 篇；未尝试 1476、暂时失败 6、需授权 7。</div>
+      </div>
+      <ol class="callouts">
+        <li data-callout="1">
+          <span class="num">1</span>
+          <div><b>冻结的分母与汇总</b><span class="desc">「选定 N 篇 · 已确认 X 篇（Y%）· 待补齐 Z 篇」。分母是生成报告时冻结的清单，不随当前筛选变化。</span></div>
+        </li>
+        <li data-callout="2">
+          <span class="num">2</span>
+          <div><b>按六组列出</b><span class="desc">未尝试、暂时失败、仅网页、需授权、未找到、身份待核对；组内逐篇列出标题、DOI 与当前原因，六组合计等于待办数。</span></div>
+        </li>
+        <li data-callout="3">
+          <span class="num">3</span>
+          <div><b>逐篇补齐动作</b><span class="desc">按状态提供「重试」「打开原文」「关联本地文件」「核对文件」；补齐后当前待办即时更新，历史报告下拉可回看旧报告。</span></div>
+        </li>
+        <li data-callout="4">
+          <span class="num">4</span>
+          <div><b>「导出 CSV / 导出 Markdown」</b><span class="desc">导出内容不含本地绝对路径、签名链接或凭证；打开网页不算下载成功。</span></div>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="download">
+    <h2><span class="step-no">6</span>下载与 Host 批次：先确认目录，再暂停 / 继续 / 只重试可恢复项</h2>
+    <p class="lead">单篇点「下载」或台账勾选多篇后点批量下载，都会打开同一个下载弹窗。确认保存目录后点击「开始下载」，任务由 Host 批次执行。</p>
+    <div class="split">
+      <div>
+        <div class="figure-frame" data-zoom>
+          <img src="shot-download.jpg" alt="下载文献弹窗标注图">
+          <button class="pin" style="left:91%;top:35%" data-pin="1" aria-label="选择保存目录">1</button>
+          <button class="pin" style="left:8%;top:49.5%" data-pin="2" aria-label="状态统计">2</button>
+          <button class="pin" style="left:91.5%;top:61.5%" data-pin="3" aria-label="文献项状态">3</button>
+          <button class="pin" style="left:90%;top:86.2%" data-pin="4" aria-label="开始下载">4</button>
+        </div>
+        <div class="caption">弹窗打开后可选目录、查看逐项新状态；批次开始后弹窗底部和顶部批次条都会给出控制按钮。</div>
+      </div>
+      <ol class="callouts">
+        <li data-callout="1">
+          <span class="num">1</span>
+          <div><b>保存目录 +「选择目录…」</b><span class="desc">可直接编辑路径或点「选择目录…」；已有文件的条目开始时跳过。</span></div>
+        </li>
+        <li data-callout="2">
+          <span class="num">2</span>
+          <div><b>批次状态统计</b><span class="desc">共 N 篇 / 已下载 / 下载中 / 待下载 / 需手动获取 / 失败；对应新的 7 类批次项状态。</span></div>
+        </li>
+        <li data-callout="3">
+          <span class="num">3</span>
+          <div><b>逐项状态与新操作</b><span class="desc">新状态包括：已下载并核实、已保存·待核对、仅网页、需授权、暂时失败·可重试、未找到、身份待核对；可按项「重试」或「核对」。</span></div>
+        </li>
+        <li data-callout="4">
+          <span class="num">4</span>
+          <div><b>「开始下载 N 篇」</b><span class="desc">开始后由 Host 批次执行：关闭弹窗不会中断；重启宿主后可恢复为中断状态，点「继续上次下载」只复核本地文件，不会自动联网重下。</span></div>
+        </li>
+      </ol>
+    </div>
+
+    <div class="batch-strip">
+      <div class="batch-mock" aria-label="批次状态条示意">
+        <div class="row">
+          <span class="title">批次进行中 18/30</span>
+          <span class="pill accent">Host 批次</span>
+          <span class="btn">暂停</span>
+          <span class="btn">取消后续下载</span>
+          <span class="btn">只重试可恢复项（4）</span>
+          <span class="btn primary">查看补齐报告</span>
+        </div>
+        <div class="bar"><i></i></div>
+        <div class="caption">顶部批次条示意：仅在存在运行中 / 已暂停 / 已中断批次时出现；暂停后会保留已完成项。批次结束后自动生成缺失报告，可在批次条或下载弹窗里点「查看补齐报告」。</div>
+      </div>
+      <ul class="note-list">
+        <li><b>重启恢复：</b>宿主重启后，未结束批次显示「上次下载已中断」并出现「继续上次下载」；它只检查本地文件是否已落盘，不自动联网。</li>
+        <li><b>取消：</b>取消会中止尚未开始 / 进行中的后续请求；已落盘且身份确认的文件保留证据。</li>
+        <li><b>模型发起：</b>对话里指定目录让模型批量下载时，会直接创建 Host 批次，右侧栏批次条接手展示同一批次；未指定目录仍先弹下载框等用户确认目录。</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="status">
+    <h2>状态口径速查</h2>
+    <p class="lead">结果卡片、概览、全文台账、模型回复与 CSV / Markdown 导出都使用同一套 D01 派生口径：七类互斥，合计等于任务总数。</p>
+    <table class="status-table">
+      <thead>
+        <tr><th>派生状态</th><th>含义</th><th>是否计入已核实全文</th><th>缺失报告分组</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>已核实文件</td><td>本地存在 PDF / 文件，且身份已确认（人工确认或正文匹配）</td><td><span class="pill success">计入</span></td><td>—（已补齐）</td></tr>
+        <tr><td>已读网页</td><td>已实际读取网页版全文，并有内容证据</td><td><span class="pill success">计入</span></td><td>—（已补齐）</td></tr>
+        <tr><td>身份未核实</td><td>文件已保存，但没有正文身份证据（旧任务 downloaded 会落在这里）</td><td><span class="pill warn">不计入</span></td><td>身份待核对</td></tr>
+        <tr><td>仅有候选</td><td>只有链接 / DOI / PMC / arXiv 等候选，还没真正拿到全文</td><td><span class="pill warn">不计入</span></td><td>未尝试 / 仅网页</td></tr>
+        <tr><td>需授权</td><td>被出版商拒绝、付费墙、需要机构权限</td><td><span class="pill warn">不计入</span></td><td>需授权</td></tr>
+        <tr><td>暂时失败</td><td>网络、限流、超时、文件移走等可恢复失败</td><td><span class="pill warn">不计入</span></td><td>暂时失败</td></tr>
+        <tr><td>未找到</td><td>没有任何可用全文候选（或不可恢复且无网页方案）</td><td><span class="pill warn">不计入</span></td><td>未找到</td></tr>
+      </tbody>
+    </table>
+    <div class="tip"><b>D02 失效后补查：</b>当首轮候选耗尽，且此前因开放获取直链而跳过反查时，系统会自动补查一次开放版本并记录渠道；可在台账「查看尝试」里看到渠道与失败原因，无需手动点额外按钮。</div>
+  </section>
+
+  <section id="recipes">
+    <h2>按场景直接照做</h2>
+    <div class="recipes">
+      <div class="recipe">
+        <h3>场景 A：老任务里有已下载文件，但覆盖率是 0%<span class="badge">核对</span></h3>
+        <ol>
+          <li>打开任务 → <span class="inline-code">全文台账</span> → 点击 <span class="inline-code">身份未核实</span> chip。</li>
+          <li>任选一篇点 <span class="inline-code">核对文件</span>，对照当前文献与提取证据。</li>
+          <li>确认是这篇就点 <span class="inline-code">确认是这篇</span>；不是则点 <span class="inline-code">不是这篇</span>，稍后点 <span class="inline-code">稍后处理</span>。</li>
+          <li>返回台账，已核实全文数会随确认增加。</li>
+        </ol>
+      </div>
+      <div class="recipe">
+        <h3>场景 B：只补失败项 / 需授权项<span class="badge">重试</span></h3>
+        <ol>
+          <li>结果页或概览页点 <span class="inline-code">补齐报告</span>。</li>
+          <li>展开 <span class="inline-code">暂时失败</span> 组，逐篇点 <span class="inline-code">重试</span>，或回台账筛「暂时失败」批量重试 / 下载。</li>
+          <li>需授权项可点 <span class="inline-code">打开原文</span>，或点 <span class="inline-code">关联本地文件</span> 挂上机构下载的 PDF。</li>
+          <li>补齐后当前待办减少，旧报告仍保留在历史里。</li>
+        </ol>
+      </div>
+      <div class="recipe">
+        <h3>场景 C：批量下载大清单<span class="badge">批次</span></h3>
+        <ol>
+          <li>在结果页 / 全文台账勾选或全选当前页，点批量下载。</li>
+          <li>确认保存目录 → <span class="inline-code">开始下载 N 篇</span>。</li>
+          <li>看顶部批次条：<span class="inline-code">暂停 / 继续 / 取消后续下载 / 只重试可恢复项</span>。</li>
+          <li>完成后点 <span class="inline-code">查看补齐报告</span>；若重启过宿主，点 <span class="inline-code">继续上次下载</span>。</li>
+        </ol>
+      </div>
+      <div class="recipe">
+        <h3>场景 D：导出补齐清单<span class="badge">导出</span></h3>
+        <ol>
+          <li>打开 <span class="inline-code">补齐报告</span>。</li>
+          <li>点底部 <span class="inline-code">导出 CSV</span> 或 <span class="inline-code">导出 Markdown</span>。</li>
+          <li>需要完整导出时，结果页工具栏 <span class="inline-code">导出</span> 也支持缺失 CSV / Markdown。</li>
+          <li>导出不含本地绝对路径与签名链接，可直接用于组会 / 交接。</li>
+        </ol>
+      </div>
+      <div class="recipe">
+        <h3>场景 E：让模型直接干活<span class="badge">对话</span></h3>
+        <ol>
+          <li>“把勾选的 30 篇下载到 <span class="inline-code">~/Downloads/综述全文</span>” → 直接创建 Host 批次并在右侧显示进度。</li>
+          <li>“查看这次下载的缺失报告，告诉我暂时失败有哪些” → 读取同一批次报告。</li>
+          <li>“把缺失报告导出 CSV” → 调用缺失清单导出格式。</li>
+          <li>未指定目录时会先让右侧栏弹下载框，确认目录后再开始。</li>
+        </ol>
+      </div>
+      <div class="recipe">
+        <h3>场景 F：Zotero 同步前检查<span class="badge">Zotero</span></h3>
+        <ol>
+          <li>身份已确认的文件正常上传。</li>
+          <li>身份冲突文件：<b>始终跳过</b>，不会误传错误 PDF。</li>
+          <li>身份未知 / 未核实：批量同步跳过；单篇明确同步可由你决定。</li>
+          <li>同步前可在台账先「核对文件」一并确认。</li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    基于真实 DSH 隔离环境截图制作 · 文中示例为旧任务真实派生结果 · 点击任意图片可放大查看
+  </footer>
+</div>
+
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="放大查看截图">
+  <img src="" alt="">
+</div>
+
+<script>
+(() => {
+  // 数字标记与右侧说明联动：点击任一数字或说明会同时高亮。
+  document.querySelectorAll('.figure-frame').forEach((frame) => {
+    const pins = frame.querySelectorAll('.pin');
+    const list = frame.parentElement.querySelector('.callouts');
+    if (!list) return;
+    const links = list.querySelectorAll('li[data-callout]');
+    const setActive = (id) => {
+      pins.forEach((pin) => pin.classList.toggle('active', pin.dataset.pin === id));
+      links.forEach((item) => item.classList.toggle('active', item.dataset.callout === id));
+    };
+    pins.forEach((pin) => {
+      pin.addEventListener('click', (event) => {
+        event.stopPropagation();
+        setActive(pin.dataset.pin);
+      });
+    });
+    links.forEach((item) => {
+      item.addEventListener('click', () => setActive(item.dataset.callout));
+    });
+    setActive('1');
+  });
+
+  // 点击图片放大，点击任意区域或按 Esc 关闭。
+  const lightbox = document.getElementById('lightbox');
+  const lightImg = lightbox.querySelector('img');
+  document.querySelectorAll('[data-zoom]').forEach((frame) => {
+    frame.addEventListener('click', (event) => {
+      if (event.target.closest('.pin')) return;
+      const img = frame.querySelector('img');
+      lightImg.src = img.src;
+      lightImg.alt = img.alt;
+      lightbox.classList.add('open');
+    });
+  });
+  const close = () => lightbox.classList.remove('open');
+  lightbox.addEventListener('click', close);
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') close();
+  });
+})();
+</script>
+</body>
+</html>

@@ -142,13 +142,23 @@ test('模型和面板使用同一会话、历史轮次、补录、PDF 与实际�
   })).status, 200)
   assert.match(await call('scope', { scope: 'selected' }), /Supplemented paper/)
   const download = await call('download', { scope: 'selected', reason: '已勾选', dir: dirname(attachment.path) })
+  const batchId = download.match(/batchId=([\w-]+)/)?.[1]
   const commandId = download.match(/commandId=([\w-]+)/)?.[1]
+  assert.ok(batchId)
   assert.ok(commandId)
-  const transfer = async () => JSON.parse(await call('transfer', { action: 'status', commandId }))
-  assert.equal((await transfer()).counts.pending, 1)
-  const dl = await command('POST', `tasks/${a.id}/papers/${detail.paper.paperId}/download`, 'session-a', { commandId, dir: dirname(attachment.path) })
+  const transfer = async () => JSON.parse(await call('transfer', { action: 'status', batchId }))
+  let batchStatus = await transfer()
+  assert.equal(batchStatus.total, 1)
+  const waitStart = Date.now()
+  while (batchStatus.status !== 'completed' && Date.now() - waitStart < 3000) {
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    batchStatus = await transfer()
+  }
+  assert.equal(batchStatus.status, 'completed')
+  // 测试 PDF 没有可提取文本：保存成功但身份无法确认，归为 saved-unverified。
+  assert.equal(batchStatus.counts.saved + batchStatus.counts['saved-unverified'], 1)
+  const dl = await command('POST', `tasks/${a.id}/papers/${detail.paper.paperId}/download`, 'session-a', {})
   assert.equal(dl.data.skipped, true)
-  assert.equal((await transfer()).counts.done, 1)
   await assert.rejects(call('transfer', { action: 'status', commandId }, 'session-b'), /没有这条/)
   assert.equal(JSON.parse(await call('paper', { action: 'detachPdf', identifier: fakeDoi })).associated, false)
 

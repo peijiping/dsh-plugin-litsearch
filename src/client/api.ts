@@ -21,6 +21,7 @@ import type {
   ReportNotes, SaveSubmission, SubmissionComparison, SubmissionMaterialRole, SubmissionPreview,
   SubmissionRoundRef, SubmissionSnapshot, SubmissionSummary,
 } from '../search/submission'
+import type { MissingFullTextReport, FullTextCategory, FullTextDerived, FullTextSummary } from '../search/fulltext'
 import type {
   AnnotationInput,
   AnnotationResult,
@@ -28,6 +29,9 @@ import type {
   CleanupResult,
   CleanupScope,
   CompareResult,
+  DownloadBatch,
+  DownloadBatchSummary,
+  DownloadScope,
   EventsPage,
   ExportFormat,
   HealthInfo,
@@ -209,6 +213,7 @@ export interface ResultsQuery {
   hasPdf?: boolean
   missingFullText?: boolean
   hasFullText?: boolean
+  fullText?: FullTextCategory
   pdfStatus?: PdfStatus
   groupId?: string
   venue?: string
@@ -448,6 +453,7 @@ function resultParams(query: ResultsQuery): URLSearchParams {
   if (query.hasPdf === true) params.set('hasPdf', '1')
   if (query.missingFullText === true) params.set('missingFullText', '1')
   if (query.hasFullText === true) params.set('hasFullText', '1')
+  if (query.fullText !== undefined) params.set('fullText', query.fullText)
   if (query.pdfStatus !== undefined) params.set('pdfStatus', query.pdfStatus)
   if (query.groupId !== undefined && query.groupId !== '') params.set('groupId', query.groupId)
   if (query.venue !== undefined && query.venue !== '') params.set('venue', query.venue)
@@ -672,11 +678,175 @@ export function syncZotero(
 }
 
 /** 点击「查看已下载」前确认本地文件仍在（页面加载后可能被删除）。 */
-export function recheckPaperPdf(taskId: string, paperId: string): Promise<{ exists: boolean }> {
-  return request<{ exists: boolean }>(
+export function recheckPaperPdf(
+  taskId: string,
+  paperId: string,
+): Promise<{ exists: boolean; status?: FullTextDerived }> {
+  return request<{ exists: boolean; status?: FullTextDerived }>(
     taskPath(taskId, `/papers/${encodeURIComponent(paperId)}/recheck`),
     writeInit('POST', {}),
   )
+}
+
+export interface StartDownloadBatchInput {
+  paperIds?: string[]
+  scope?: DownloadScope
+  snapshot?: {
+    selectedIds?: string[]
+    roundId?: string
+    orderHash?: string
+    recommendationBatchId?: string
+    rankingSnapshotId?: string
+  }
+  dir?: string
+  origin?: 'panel' | 'model'
+  commandId?: string
+  scopeLabel?: string
+}
+
+export function startDownloadBatch(taskId: string, input: StartDownloadBatchInput): Promise<DownloadBatch> {
+  return request<DownloadBatch>(taskPath(taskId, '/download-batches'), writeInit('POST', input))
+}
+
+export function fetchDownloadBatches(
+  taskId: string,
+  status: 'active' | 'all' = 'active',
+  signal?: AbortSignal,
+): Promise<DownloadBatchSummary[]> {
+  return request<DownloadBatchSummary[]>(
+    taskPath(taskId, `/download-batches?status=${status}`),
+    { signal, cache: 'no-store' },
+  )
+}
+
+export function fetchDownloadBatch(taskId: string, batchId: string, signal?: AbortSignal): Promise<DownloadBatch> {
+  return request<DownloadBatch>(
+    taskPath(taskId, `/download-batches/${encodeURIComponent(batchId)}`),
+    { signal, cache: 'no-store' },
+  )
+}
+
+export function pauseDownloadBatch(taskId: string, batchId: string): Promise<DownloadBatch> {
+  return request<DownloadBatch>(
+    taskPath(taskId, `/download-batches/${encodeURIComponent(batchId)}/pause`),
+    writeInit('POST', {}),
+  )
+}
+
+export function resumeDownloadBatch(taskId: string, batchId: string): Promise<DownloadBatch> {
+  return request<DownloadBatch>(
+    taskPath(taskId, `/download-batches/${encodeURIComponent(batchId)}/resume`),
+    writeInit('POST', {}),
+  )
+}
+
+export function cancelDownloadBatch(taskId: string, batchId: string): Promise<DownloadBatch> {
+  return request<DownloadBatch>(
+    taskPath(taskId, `/download-batches/${encodeURIComponent(batchId)}/cancel`),
+    writeInit('POST', {}),
+  )
+}
+
+export function retryDownloadBatch(
+  taskId: string,
+  batchId: string,
+): Promise<{ batch: DownloadBatch; enqueued: number; skipped: { needsPermission: number; review: number; notFound: number } }> {
+  return request(
+    taskPath(taskId, `/download-batches/${encodeURIComponent(batchId)}/retry`),
+    writeInit('POST', { onlyRecoverable: true }),
+  )
+}
+
+export function retryDownloadBatchItem(taskId: string, batchId: string, paperId: string): Promise<DownloadBatch> {
+  return request<DownloadBatch>(
+    taskPath(
+      taskId,
+      `/download-batches/${encodeURIComponent(batchId)}/items/${encodeURIComponent(paperId)}/retry`,
+    ),
+    writeInit('POST', {}),
+  )
+}
+
+export function fetchMissingReport(
+  taskId: string,
+  opts: { batchId?: string; scope?: 'batch' | 'selection' | 'task'; paperIds?: string[]; reportId?: string } = {},
+  signal?: AbortSignal,
+): Promise<MissingFullTextReport> {
+  const params = new URLSearchParams()
+  if (opts.batchId !== undefined && opts.batchId !== '') params.set('batchId', opts.batchId)
+  if (opts.scope !== undefined) params.set('scope', opts.scope)
+  if (opts.reportId !== undefined && opts.reportId !== '') params.set('reportId', opts.reportId)
+  if (opts.paperIds !== undefined && opts.paperIds.length > 0) params.set('paperIds', opts.paperIds.join(','))
+  const query = params.toString()
+  return request<MissingFullTextReport>(
+    taskPath(taskId, `/missing-report${query === '' ? '' : `?${query}`}`),
+    { signal, cache: 'no-store' },
+  )
+}
+
+export function generateMissingReport(
+  taskId: string,
+  opts: { batchId?: string; scope?: 'batch' | 'selection' | 'task'; paperIds?: string[] } = {},
+): Promise<MissingFullTextReport> {
+  return request<MissingFullTextReport>(
+    taskPath(taskId, '/missing-report'),
+    writeInit('POST', {
+      ...(opts.batchId === undefined ? {} : { batchId: opts.batchId }),
+      ...(opts.scope === undefined ? {} : { scope: opts.scope }),
+      ...(opts.paperIds === undefined ? {} : { paperIds: opts.paperIds }),
+    }),
+  )
+}
+
+export function listMissingReports(
+  taskId: string,
+  signal?: AbortSignal,
+): Promise<Array<{ id: string; batchId?: string; scope: string; createdAt: string; denominator: number; confirmedAtCreation: number }>> {
+  return request(
+    taskPath(taskId, '/missing-reports'),
+    { signal, cache: 'no-store' },
+  )
+}
+
+export function resolveMissingReportAction(
+  taskId: string,
+  reportId: string,
+  paperId: string,
+  action: 'retry' | 'open' | 'associate',
+): Promise<{
+  report: MissingFullTextReport
+  openUrl?: string
+  requiresUpload?: boolean
+  result?: { status: PdfStatus; error?: string }
+}> {
+  return request(
+    taskPath(taskId, `/missing-report/${encodeURIComponent(reportId)}/resolve`),
+    writeInit('POST', { paperId, action }),
+  )
+}
+
+export function missingReportExportUrl(
+  taskId: string,
+  reportId: string,
+  format: 'csv' | 'md',
+): string {
+  return `${BASE}/tasks/${encodeURIComponent(taskId)}/missing-report/${encodeURIComponent(reportId)}/export?format=${format}`
+}
+
+export function reviewPaperIdentity(
+  taskId: string,
+  paperId: string,
+  decision: 'confirm' | 'reject' | 'later',
+  note?: string,
+): Promise<{ status: FullTextDerived }> {
+  return request(
+    taskPath(taskId, `/papers/${encodeURIComponent(paperId)}/identity-review`),
+    writeInit('POST', { decision, ...(note === undefined || note === '' ? {} : { note }) }),
+  )
+}
+
+export function fetchFullTextSummary(taskId: string, signal?: AbortSignal): Promise<FullTextSummary> {
+  return request<FullTextSummary>(taskPath(taskId, '/fulltext-summary'), { signal, cache: 'no-store' })
 }
 
 /** 在系统文件管理器中定位已下载的 PDF（打开所在文件夹并选中文件）。 */

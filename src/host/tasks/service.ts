@@ -7,11 +7,27 @@ import { renderSearchReport } from '../../search/completeness.js'
  * 模型工具与面板 HTTP 路由都只调用这里，保证两边操作同一份状态。
  */
 
-import { randomUUID } from 'node:crypto'
+import { randomUUID, createHash } from 'node:crypto'
 import type { SavePaperTranslation, PaperTranslation } from '../../search/types.js'
 import { saveTranslation } from './translations.js'
-import { mkdir, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
+
+import {
+  buildMissingReport,
+  deriveFullTextStatus,
+  missingGroupOf,
+  refreshMissingReport,
+  stableLandingUrl,
+  summarizeFullText,
+  type MissingFullTextReport,
+  type MissingGroup,
+} from '../../search/fulltext.js'
+import { DownloadBatchService, type DownloadBatchStartInput } from '../download/service.js'
+import { MissingReportStore, countItems } from '../download/store.js'
+import { renderMissingCsv, renderMissingMarkdown } from '../export/missing.js'
+import { withPdfLock } from '../pdf/lock.js'
+import { extractPdfIdentity, matchPdfIdentity } from '../pdf/identity.js'
 
 import { DEFAULT_TASK_MAX_ROUNDS, MAX_LIMIT, getSettings } from '../../search/config.js'
 import {
@@ -76,10 +92,13 @@ import type {
   CleanupResult,
   CleanupScope,
   CompareResult,
+  DownloadBatch,
+  DownloadBatchSummary,
   DownloadCommand,
   EventsPage,
   ExportFile,
   ExportFormat,
+  FullTextEvidence,
   HealthInfo,
   PanelCommand,
   PanelCommandResult,
@@ -99,6 +118,7 @@ import type {
   SearchPlan,
   SearchRound,
   SearchTask,
+  PdfIdentityState,
   SortMode,
   SourceId,
   StorageProbeResult,
@@ -218,6 +238,45 @@ async function reconcilePdfFiles(task: SearchTask): Promise<boolean> {
     }
   }
   return changed
+}
+
+/**
+ * D05：旧任务只有 `pdfFile`、没有 `pdfEvidence.identity` 时，打开核对弹窗按需提取本机证据供人工对照；
+ * 只读预览不改写落盘状态，且 `state` 保持 `unverified` 等待用户确认。
+ */
+async function attachLegacyIdentityPreview(paper: Paper, state: PaperState): Promise<PaperState> {
+  if (state.pdfEvidence?.identity !== undefined) return state
+  const filePath = state.pdfEvidence?.file?.path ?? state.pdfFile ?? state.pdfMaterial?.path
+  if (filePath === undefined) return state
+  let bytes: Buffer
+  try {
+    bytes = await readFile(filePath)
+  } catch {
+    return state
+  }
+  const now = new Date().toISOString()
+  const extraction = extractPdfIdentity(bytes)
+  const matched = matchPdfIdentity(extraction, paper, now)
+  const prevEvidence = state.pdfEvidence ?? {}
+  return {
+    ...state,
+    pdfEvidence: {
+      ...prevEvidence,
+      file: prevEvidence.file ?? {
+        path: filePath,
+        sha256: extraction.sha256,
+        bytes: bytes.length,
+        savedAt: now,
+        exists: true,
+        checkedAt: now,
+        format: 'pdf',
+      },
+      identity: {
+        ...matched,
+        state: 'unverified',
+      },
+    },
+  }
 }
 
 export interface QueryInput {
@@ -349,6 +408,11 @@ export class TaskService {
   private readonly rankService: RankService | undefined
   /** B01：每个任务当前 / 最近一次评估任务（内存，不落盘）。 */
   private readonly rankJobs = new Map<string, { job: RankJob; controller: AbortController; roundId: string }>()
+  /** D03：Host 下载批次服务。 */
+  private readonly batchService: DownloadBatchService
+  /** D09：缺失全文报告存储。 */
+  private readonly reportStore = new MissingReportStore(storageRoot())
+  private reportSeq = 0
 
   zoteroAuthorization(authorize = false) {
     const settings = getSettings()
@@ -384,6 +448,19 @@ export class TaskService {
 
   constructor(deps: TaskServiceDeps = {}) {
     this.rankService = deps.rankService
+    this.batchService = new DownloadBatchService({
+      root: this.store.root,
+      getTask: async (taskId) => this.tryGet(taskId),
+      downloadPaper: (taskId, paperId, dir, signal) =>
+        this.downloadPdf(taskId, paperId, undefined, dir, signal),
+      notify: (taskId) => {
+        const task = this.store.cached(taskId)
+        if (task !== undefined) this.events.publish(toSummary(task))
+      },
+      onFinished: async (batch) => {
+        await this.ensureBatchReport(batch)
+      },
+    })
     this.ready = this.restore()
   }
 
@@ -404,6 +481,8 @@ export class TaskService {
     }
     // 与任务自动清理同批执行：按总量上限修剪 PDF 去重缓存（0 表示关闭）。
     await this.trimPdfCache()
+    await this.reportStore.load()
+    await this.batchService.restore()
     let restored = false
     try {
       const snapshot = await this.store.loadCurrent()
@@ -843,7 +922,7 @@ export class TaskService {
   /** 等待该任务当前这一轮结束；返回是否确实已空闲。 */
   async waitUntilIdle(id: string, timeoutMs: number, signal?: AbortSignal): Promise<boolean> {
     if (!this.runner.isRunning(id)) return true
-    if (signal?.aborted === true) return false
+    if (isAborted(signal)) return false
     let timer: ReturnType<typeof setTimeout> | undefined
     let onAbort: (() => void) | undefined
     try {
@@ -1179,6 +1258,8 @@ export class TaskService {
     await this.store.remove(task.id)
     // 模型工具导出到 <storage>/out/<taskId>/ 的文件随任务一起清掉。
     await rm(join(this.store.root, 'out', task.id), { recursive: true, force: true })
+    await this.batchService.removeTask(task.id)
+    await this.reportStore.removeTask(task.id)
     this.events.remove(task.id)
     this.transfers.remove(task.id)
     for (const [key, value] of this.views) {
@@ -1290,7 +1371,8 @@ export class TaskService {
       // 旧任务的结果未落盘相关性；返回时按当前方案词表现算补齐，不影响存储。
       papers: papers.slice(offset, offset + limit).map((paper) => {
         const relevance = relevanceFromPlan(paper, task.plan)
-        return relevance === paper.relevance || relevance === undefined ? paper : { ...paper, relevance }
+        const merged = relevance === paper.relevance || relevance === undefined ? paper : { ...paper, relevance }
+        return { ...merged, fullText: deriveFullTextStatus(merged, task.states[paper.paperId]) }
       }),
     }
   }
@@ -1357,6 +1439,10 @@ export class TaskService {
     filter: PaperFilter = {},
     paperIds?: readonly string[],
   ): Promise<ExportFile> {
+    if (format === 'missing-csv' || format === 'missing-md') {
+      const report = await this.missingReport(id)
+      return this.exportMissingReport(id, report.id, format)
+    }
     const task = await this.get(id)
     const resolved = await this.withBaseFilter(task, filter)
     let papers = filterPapers(task, resolved)
@@ -1376,8 +1462,18 @@ export class TaskService {
     format: ExportFormat,
     filter: PaperFilter = {},
     paperIds?: readonly string[],
+    batchId?: string,
   ): Promise<{ path: string; file: ExportFile; count: number }> {
     const task = await this.get(id)
+    if (format === 'missing-csv' || format === 'missing-md') {
+      const report = await this.missingReport(id, batchId === undefined ? { scope: 'task' } : { batchId })
+      const file = await this.exportMissingReport(id, report.id, format)
+      const dir = join(this.store.root, 'out', task.id)
+      await mkdir(dir, { recursive: true })
+      const path = join(dir, file.filename)
+      await writeFile(path, file.content, 'utf8')
+      return { path, file, count: report.denominator }
+    }
     const file = await this.export(id, format, filter, paperIds)
     const dir = join(this.store.root, 'out', task.id)
     await mkdir(dir, { recursive: true })
@@ -1967,35 +2063,350 @@ export class TaskService {
 
   /**
    * 「查看已下载」前的存在性检查：页面加载后文件可能被删除或移走。
-   * 缺失时把状态改为 `missing` 并广播，所有面板随即显示「下载文件已删除」。
+   * 缺失时把状态改为 `missing` 并更新 `pdfEvidence.file` 与核实时间，所有面板随即刷新。
    */
-  async recheckPdf(id: string, paperId: string): Promise<{ exists: boolean }> {
+  async recheckPdf(id: string, paperId: string): Promise<{ exists: boolean; status?: ReturnType<typeof deriveFullTextStatus> }> {
     const task = await this.get(id)
     paperId = resolvePaperId(task,paperId)
-    findPaper(task, paperId)
+    const paper = findPaper(task, paperId)
     const state = task.states[paperId]
-    const filePath = state?.pdfFile
-    if (state === undefined || filePath === undefined) return { exists: false }
+    const filePath = state?.pdfFile ?? state?.pdfEvidence?.file?.path
+    if (state === undefined || filePath === undefined) {
+      return {
+        exists: false,
+        ...(state === undefined ? {} : { status: deriveFullTextStatus(paper, state) }),
+      }
+    }
     pdfExistsCache.delete(filePath)
     const exists = await pdfFileExists(filePath)
-    if (exists && state.pdfStatus !== 'downloaded') {
-      await this.setPdfState(task, paperId, { pdfStatus: 'downloaded', pdfFile: filePath })
-    } else if (!exists && state.pdfStatus !== 'missing') {
-      await this.setPdfState(task, paperId, { pdfStatus: 'missing', pdfFile: filePath })
+    const now = new Date().toISOString()
+    const evidence: FullTextEvidence = { ...(state.pdfEvidence ?? {}) }
+    evidence.file = {
+      ...(evidence.file ?? { path: filePath, savedAt: now }),
+      path: filePath,
+      exists,
+      checkedAt: now,
+      format: exists ? 'pdf' : evidence.file?.format ?? 'pdf',
     }
-    return { exists }
+    evidence.checkedAt = now
+    let pdfStatus = state.pdfStatus
+    if (exists && state.pdfStatus === 'missing') pdfStatus = 'downloaded'
+    if (!exists && state.pdfStatus !== 'missing') pdfStatus = 'missing'
+    if (pdfStatus !== state.pdfStatus || state.pdfEvidence?.file?.exists !== exists) {
+      await this.commitPdfState(task, paperId, {
+        ...state,
+        ...(pdfStatus === undefined ? {} : { pdfStatus }),
+        pdfEvidence: evidence,
+      })
+    }
+    const latest = task.states[paperId] ?? state
+    return { exists, status: deriveFullTextStatus(paper, latest) }
   }
 
-  /** 下载单篇 PDF；失败时写入失败状态，若有 EPMC 全文则降级为 html-only。 */
+  /** D01：整任务口径的派生全文覆盖率汇总。 */
+  async fullTextSummary(id: string): Promise<ReturnType<typeof summarizeFullText>> {
+    const task = await this.get(id)
+    return summarizeFullText(task.result.papers, task.states)
+  }
+
+  /** D05：PDF 正文身份人工复核（确认 / 不是这篇 / 稍后处理）。 */
+  async reviewPdfIdentity(
+    id: string,
+    paperId: string,
+    decision: 'confirm' | 'reject' | 'later',
+    note?: string,
+  ): Promise<{ state: PaperState; status: ReturnType<typeof deriveFullTextStatus> }> {
+    const task = await this.get(id)
+    paperId = resolvePaperId(task, paperId)
+    const paper = findPaper(task, paperId)
+    const state = task.states[paperId]
+    if (state === undefined) throw new SearchError('not_found', '该文献没有可核对的 PDF')
+    // 旧任务的 downloaded 只有 state.pdfFile（或 pdfMaterial.path），没有 pdfEvidence.file：按旧文件补一份证据再核对。
+    const now = new Date().toISOString()
+    let evidence: FullTextEvidence = state.pdfEvidence ?? {}
+    if (evidence.file === undefined) {
+      const fallbackPath = state.pdfFile ?? state.pdfMaterial?.path
+      if (fallbackPath === undefined) throw new SearchError('bad_request', '该文献没有已保存的 PDF 文件')
+      evidence = { ...evidence, file: { path: fallbackPath, savedAt: now, format: 'pdf' } }
+    }
+    const existing = evidence.identity
+    const checks = existing?.checks ?? []
+    const decidedBy = 'user' as const
+    if (decision === 'reject') {
+      const next: PaperState = { ...state }
+      delete next.pdfFile
+      delete next.pdfStatus
+      delete next.pdfMaterial
+      const nextEvidence: FullTextEvidence = { ...evidence }
+      delete nextEvidence.file
+      delete nextEvidence.identity
+      nextEvidence.failure = {
+        reason: 'identity-conflict',
+        detail: note ?? '人工核验：文件不是这篇论文，可重新下载',
+        at: now,
+        attempts: [],
+        channels: [],
+      }
+      nextEvidence.checkedAt = now
+      nextEvidence.lastAttemptAt = now
+      next.pdfEvidence = nextEvidence
+      await this.commitPdfState(task, paperId, next)
+      return { state: next, status: deriveFullTextStatus(paper, next) }
+    }
+    const identityState: PdfIdentityState =
+      decision === 'confirm' ? 'matched' : existing?.state === 'matched' ? 'matched' : 'unknown'
+    const identity = {
+      ...(existing ?? { checks: [], decidedAt: now, decidedBy }),
+      state: identityState,
+      checks,
+      decidedAt: now,
+      decidedBy,
+      ...(note === undefined || note === '' ? {} : { note }),
+    }
+    const next: PaperState = {
+      ...state,
+      ...(decision === 'confirm' ? { pdfStatus: 'downloaded' as PdfStatus } : {}),
+      pdfEvidence: {
+        ...evidence,
+        identity,
+        checkedAt: now,
+      },
+    }
+    await this.commitPdfState(task, paperId, next)
+    return { state: next, status: deriveFullTextStatus(paper, next) }
+  }
+
+  // ---- D03 / D04：Host 下载批次 ---------------------------------------------
+
+  async downloadBatchStart(id: string, input: DownloadBatchStartInput): Promise<DownloadBatch> {
+    await this.get(id)
+    return this.batchService.start(id, input)
+  }
+
+  async downloadBatchList(id: string, status: 'active' | 'all' = 'all'): Promise<DownloadBatchSummary[]> {
+    await this.get(id)
+    return this.batchService.list(id, status)
+  }
+
+  async downloadBatchGet(id: string, batchId: string): Promise<DownloadBatch> {
+    await this.get(id)
+    return this.batchService.get(id, batchId)
+  }
+
+  async downloadBatchPause(id: string, batchId: string): Promise<DownloadBatch> {
+    await this.get(id)
+    return this.batchService.pause(id, batchId)
+  }
+
+  async downloadBatchResume(id: string, batchId: string): Promise<DownloadBatch> {
+    await this.get(id)
+    return this.batchService.resume(id, batchId)
+  }
+
+  async downloadBatchCancel(id: string, batchId: string): Promise<DownloadBatch> {
+    await this.get(id)
+    return this.batchService.cancel(id, batchId)
+  }
+
+  async downloadBatchRetry(id: string, batchId: string): Promise<{ batch: DownloadBatch; enqueued: number; skipped: { needsPermission: number; review: number; notFound: number } }> {
+    await this.get(id)
+    return this.batchService.retry(id, batchId)
+  }
+
+  async downloadBatchRetryItem(id: string, batchId: string, paperId: string): Promise<DownloadBatch> {
+    const task = await this.get(id)
+    return this.batchService.retryItem(id, batchId, resolvePaperId(task, paperId))
+  }
+
+  /** 模型工具：按 batchId 或 commandId 读取 Host 批次（重启后仍可读）。 */
+  async downloadBatchFind(
+    id: string,
+    opts: { batchId?: string; commandId?: string },
+  ): Promise<DownloadBatch | undefined> {
+    await this.get(id)
+    try {
+      if (opts.batchId !== undefined) return await this.batchService.get(id, opts.batchId)
+      if (opts.commandId !== undefined) {
+        const found = await this.batchService.findByCommand(id, opts.commandId)
+        return found === null ? undefined : { ...found, counts: countItems(found) }
+      }
+    } catch {
+      return undefined
+    }
+    return undefined
+  }
+
+  // ---- D09：缺失全文报告 ----------------------------------------------------
+
+  private async ensureBatchReport(batch: DownloadBatch): Promise<MissingFullTextReport | undefined> {
+    const task = await this.tryGet(batch.taskId)
+    if (task === undefined) return undefined
+    return this.createMissingReport(task, { batchId: batch.id, scope: 'batch' })
+  }
+
+  private async createMissingReport(
+    task: SearchTask,
+    opts: { batchId?: string; scope: MissingFullTextReport['scope']; paperIds?: string[] },
+  ): Promise<MissingFullTextReport> {
+    let paperIds = opts.paperIds
+    if (paperIds === undefined) {
+      if (opts.batchId !== undefined) {
+        const batch = await this.batchService.loadBatch(opts.batchId)
+        if (batch === null || batch.taskId !== task.id) {
+          throw new SearchError('not_found', '下载批次不存在')
+        }
+        paperIds = batch.items.map((item) => item.paperId)
+      } else {
+        paperIds = task.result.papers.map((paper) => paper.paperId)
+      }
+    }
+    const previous = this.reportStore.list(task.id)[0]
+    const id = `mr_${Date.now()}_${++this.reportSeq}_${randomUUID().slice(0, 6)}`
+    const report = buildMissingReport({
+      id,
+      taskId: task.id,
+      roundId: activeRoundOf(task)?.id ?? null,
+      ...(opts.batchId === undefined ? {} : { batchId: opts.batchId }),
+      scope: opts.scope,
+      createdAt: new Date().toISOString(),
+      paperIds,
+      papers: task.result.papers,
+      states: task.states,
+      ...(previous === undefined ? {} : { previousIds: [previous.id].slice(0, 5) }),
+    })
+    await this.reportStore.saveReport(report)
+    await this.reportStore.prune(5)
+    if (opts.batchId !== undefined) await this.batchService.attachReport(opts.batchId, id)
+    return report
+  }
+
+  async missingReport(
+    id: string,
+    opts: { batchId?: string; scope?: MissingFullTextReport['scope']; paperIds?: string[]; reportId?: string } = {},
+  ): Promise<MissingFullTextReport> {
+    const task = await this.get(id)
+    if (opts.reportId !== undefined) {
+      const stored = await this.reportStore.loadReport(opts.reportId)
+      if (stored === null || stored.taskId !== task.id) throw new SearchError('not_found', '缺失报告不存在')
+      return refreshMissingReport(stored, task.result.papers, task.states)
+    }
+    if (opts.batchId !== undefined) {
+      const batch = await this.batchService.loadBatch(opts.batchId)
+      if (batch === null || batch.taskId !== task.id) {
+        throw new SearchError('not_found', '下载批次不存在')
+      }
+      if (batch.reportId !== undefined) {
+        const existing = await this.reportStore.loadReport(batch.reportId)
+        if (existing !== null && existing.taskId === task.id) {
+          return refreshMissingReport(existing, task.result.papers, task.states)
+        }
+      }
+      const created = await this.createMissingReport(task, { batchId: batch.id, scope: 'batch' })
+      return refreshMissingReport(created, task.result.papers, task.states)
+    }
+    const scope = opts.scope ?? 'task'
+    const created = await this.createMissingReport(task, {
+      scope,
+      ...(opts.paperIds === undefined ? {} : { paperIds: opts.paperIds }),
+    })
+    return refreshMissingReport(created, task.result.papers, task.states)
+  }
+
+  async listMissingReports(id: string): Promise<Array<{
+    id: string
+    batchId?: string
+    scope: MissingFullTextReport['scope']
+    createdAt: string
+    denominator: number
+    confirmedAtCreation: number
+  }>> {
+    await this.get(id)
+    return this.reportStore.list(id).map((entry) => ({
+      id: entry.id,
+      ...(entry.batchId === undefined ? {} : { batchId: entry.batchId }),
+      scope: entry.scope,
+      createdAt: entry.createdAt,
+      denominator: entry.denominator,
+      confirmedAtCreation: entry.confirmedAtCreation,
+    }))
+  }
+
+  async resolveMissingReport(
+    id: string,
+    reportId: string,
+    input: { paperId: string; action: 'retry' | 'open' | 'associate' },
+  ): Promise<{
+    report: MissingFullTextReport
+    openUrl?: string
+    requiresUpload?: boolean
+    result?: { status: PdfStatus; error?: string }
+  }> {
+    const task = await this.get(id)
+    const report = await this.reportStore.loadReport(reportId)
+    if (report === null || report.taskId !== task.id) throw new SearchError('not_found', '缺失报告不存在')
+    const paperId = resolvePaperId(task, input.paperId)
+    const refreshed = refreshMissingReport(report, task.result.papers, task.states)
+    const inReport = Object.values(refreshed.groups).some((items) =>
+      items.some((item) => item.paperId === paperId),
+    )
+    if (!inReport) throw new SearchError('not_found', '该文献不在当前报告中或已补齐')
+    if (input.action === 'open') {
+      const paper = findPaper(task, paperId)
+      const url = stableLandingUrl(paper)
+      return { report: refreshed, ...(url === undefined ? {} : { openUrl: url }) }
+    }
+    if (input.action === 'associate') {
+      return { report: refreshed, requiresUpload: true }
+    }
+    // retry：优先把批次中的可恢复项重新入队，否则单篇重试。
+    const batch = report.batchId === undefined ? null : await this.batchService.loadBatch(report.batchId)
+    let result: { status: PdfStatus; error?: string } | undefined
+    if (batch !== null && batch.taskId === task.id) {
+      try {
+        await this.batchService.retryItem(task.id, batch.id, paperId)
+      } catch (error) {
+        if (!(error instanceof SearchError) || error.code !== 'conflict') throw error
+        const single = await this.downloadPdf(task.id, paperId, undefined, batch.targetDir)
+        result = { status: single.status, ...(single.error === undefined ? {} : { error: single.error }) }
+      }
+    } else {
+      const single = await this.downloadPdf(task.id, paperId)
+      result = { status: single.status, ...(single.error === undefined ? {} : { error: single.error }) }
+    }
+    const latestTask = await this.get(id)
+    return {
+      report: refreshMissingReport(report, latestTask.result.papers, latestTask.states),
+      ...(result === undefined ? {} : { result }),
+    }
+  }
+
+  async exportMissingReport(
+    id: string,
+    reportId: string,
+    format: 'missing-csv' | 'missing-md',
+  ): Promise<ExportFile> {
+    const task = await this.get(id)
+    const stored = await this.reportStore.loadReport(reportId)
+    if (stored === null || stored.taskId !== task.id) throw new SearchError('not_found', '缺失报告不存在')
+    const report = refreshMissingReport(stored, task.result.papers, task.states)
+    const date = new Date().toISOString().slice(0, 10)
+    const stem = `missing-${task.id}-${reportId}-${date}`
+    return format === 'missing-csv'
+      ? { filename: `${stem}.csv`, mime: 'text/csv; charset=utf-8', content: renderMissingCsv(report) }
+      : { filename: `${stem}.md`, mime: 'text/markdown; charset=utf-8', content: renderMissingMarkdown(report, task) }
+  }
+
+  /** 下载单篇 PDF；失败时写入失败状态与证据，若有 EPMC 全文则降级为 html-only。 */
   async downloadPdf(
     id: string,
     paperId: string,
     workspace?: string,
     dir?: string,
+    signal?: AbortSignal,
   ): Promise<PdfDownloadResult> {
     const task = await this.get(id)
     paperId = resolvePaperId(task,paperId)
-    const paper = findPaper(task, paperId)
+    findPaper(task, paperId)
     const target = normalizeWorkspace(workspace) ?? normalizeWorkspace(task.workspace)
     if (target !== undefined) task.workspace = target
     // 显式目录（弹窗选择 / 模型指令）允许位于工作空间之外；只要求绝对路径。
@@ -2008,82 +2419,215 @@ export class TaskService {
       }
       explicitDir = resolved
     }
-    const settings = getSettings()
-    // 目标目录：显式目录优先，否则沿用默认目录（配置 / 工作空间 / Downloads）。
-    // 记录里的文件已在该目录下才跳过；换了目录就重新下载，路径统一以最后一次为准。
     const root = explicitDir ?? resolvePdfRoot(target)
-    const existing = task.states[paperId]?.pdfFile
-    if (
-      existing !== undefined &&
-      isFileInDir(existing, root) &&
-      (await pdfFileExists(existing))
-    ) {
-      const size = await stat(existing).then((info) => info.size).catch(() => 0)
-      if (task.states[paperId]?.pdfStatus !== 'downloaded') {
-        await this.setPdfState(task, paperId, { pdfStatus: 'downloaded', pdfFile: existing })
+    const lockKeys = [`pdf:${id}:${paperId}`, `pdf:${id}:${root}:${paperId}`]
+    return withPdfLock(lockKeys, async () => {
+      if (isAborted(signal)) throw abortError()
+      // 等锁期间状态可能已被另一入口更新（单篇按钮 / 批次 / 自动下载），重新读取。
+      const current = await this.get(id)
+      const paper = findPaper(current, paperId)
+      const settings = getSettings()
+      const existing = current.states[paperId]?.pdfFile ?? current.states[paperId]?.pdfEvidence?.file?.path
+      if (existing !== undefined && isFileInDir(existing, root) && (await pdfFileExists(existing))) {
+        const size = await stat(existing).then((info) => info.size).catch(() => 0)
+        const now = new Date().toISOString()
+        const prev = current.states[paperId]
+        if (prev !== undefined && (prev.pdfStatus !== 'downloaded' || prev.pdfEvidence?.file?.exists === false)) {
+          const evidence: FullTextEvidence = { ...(prev.pdfEvidence ?? {}) }
+          evidence.file = {
+            ...(evidence.file ?? { path: existing, savedAt: now }),
+            path: existing,
+            exists: true,
+            checkedAt: now,
+            format: 'pdf',
+            ...(size > 0 ? { bytes: size } : {}),
+          }
+          evidence.checkedAt = now
+          await this.commitPdfState(current, paperId, {
+            ...prev,
+            pdfStatus: 'downloaded',
+            pdfFile: existing,
+            pdfEvidence: evidence,
+          })
+        }
+        const latest = current.states[paperId]
+        return {
+          paperId,
+          status: 'downloaded',
+          bytes: size,
+          filename: basename(existing),
+          path: existing,
+          skipped: true,
+          ...(latest?.pdfEvidence === undefined ? {} : { evidence: latest.pdfEvidence }),
+        }
       }
-      return {
-        paperId,
-        status: 'downloaded',
-        bytes: size,
-        filename: basename(existing),
-        path: existing,
-        skipped: true,
-      }
-    }
 
-    try {
-      const resolution = await resolvePdf(paper)
-      if (!resolution.ok || resolution.buffer === undefined) {
-        const pmcid = await this.ensureFullTextPmcid(paper, settings)
-        const webFullText =
-          (settings.enableEpmcFulltext && epmcFullTextAvailable(paper)) ||
-          (settings.enablePmcFulltext && pmcid !== '')
-        const fallback = webFullText ? 'html-only' : resolution.status
-        await this.setPdfState(task, paperId, {
-          pdfStatus: fallback,
-          pdfError: resolution.error ?? '下载失败',
+      try {
+        const resolution = await resolvePdf(paper, signal)
+        if (isAborted(signal)) throw abortError()
+        if (!resolution.ok || resolution.buffer === undefined) {
+          const pmcid = await this.ensureFullTextPmcid(paper, settings)
+          const webFullText =
+            (settings.enableEpmcFulltext && epmcFullTextAvailable(paper)) ||
+            (settings.enablePmcFulltext && pmcid !== '')
+          const fallback = webFullText ? 'html-only' : resolution.status
+          const now = new Date().toISOString()
+          const prev = current.states[paperId]
+          const evidence: FullTextEvidence = {
+            ...(prev?.pdfEvidence ?? {}),
+            failure: {
+              reason: resolution.reason ?? 'failed',
+              ...(resolution.error === undefined ? {} : { detail: resolution.error }),
+              at: now,
+              attempts: resolution.attempts,
+              channels: resolution.channels ?? [],
+            },
+            lastAttemptAt: now,
+            checkedAt: now,
+          }
+          await this.commitPdfState(current, paperId, {
+            ...(prev ?? emptyState()),
+            pdfStatus: fallback,
+            pdfError: resolution.error ?? '下载失败',
+            pdfEvidence: evidence,
+          })
+          const result: PdfDownloadResult = {
+            paperId,
+            status: fallback,
+            bytes: 0,
+            error: resolution.error ?? '下载失败',
+            ...(resolution.reason === undefined ? {} : { reason: resolution.reason }),
+            ...(resolution.links.length === 0 ? {} : { links: resolution.links }),
+            ...(resolution.attempts.length === 0 ? {} : { attempts: resolution.attempts }),
+            ...(resolution.lookup === undefined ? {} : { lookup: resolution.lookup }),
+            ...(resolution.channels === undefined ? {} : { channels: resolution.channels }),
+            evidence,
+          }
+          return result
+        }
+
+        if (isAborted(signal)) throw abortError()
+        const now = new Date().toISOString()
+        const prev = current.states[paperId]
+        const extraction = extractPdfIdentity(resolution.buffer)
+        const identity = matchPdfIdentity(extraction, paper, now)
+        const existingConfirmed =
+          prev?.pdfEvidence?.identity?.state === 'matched' &&
+          prev.pdfFile !== undefined &&
+          (await pdfFileExists(prev.pdfFile))
+        if (existingConfirmed && identity.state !== 'matched') {
+          // D05：不覆盖已确认正文、不改变已确认状态；新文件仅作为本次尝试/复核依据返回。
+          const freshEvidence: FullTextEvidence = {
+            ...(prev?.pdfEvidence ?? {}),
+            file: {
+              path: prev?.pdfFile ?? '',
+              ...(prev?.pdfEvidence?.file?.sha256 === undefined
+                ? {}
+                : { sha256: prev.pdfEvidence.file.sha256 }),
+              savedAt: prev?.pdfEvidence?.file?.savedAt ?? now,
+              exists: true,
+              checkedAt: now,
+              format: 'pdf',
+            },
+            identity,
+            lastAttemptAt: now,
+            checkedAt: now,
+          }
+          delete freshEvidence.failure
+          await this.commitPdfState(current, paperId, {
+            ...(prev as PaperState),
+            pdfEvidence: {
+              ...(prev?.pdfEvidence ?? {}),
+              lastAttemptAt: now,
+              checkedAt: now,
+            },
+          })
+          const result: PdfDownloadResult = {
+            paperId,
+            status: 'downloaded',
+            bytes: resolution.buffer.length,
+            ...(prev?.pdfFile === undefined
+              ? {}
+              : { filename: basename(prev.pdfFile), path: prev.pdfFile }),
+            evidence: freshEvidence,
+          }
+          if (resolution.url !== undefined) result.url = resolution.url
+          if (resolution.links.length > 0) result.links = resolution.links
+          if (resolution.attempts.length > 0) result.attempts = resolution.attempts
+          if (resolution.lookup !== undefined) result.lookup = resolution.lookup
+          if (resolution.channels !== undefined) result.channels = resolution.channels
+          return result
+        }
+        const saved = await persistPdf(
+          resolution.buffer,
+          this.store.root,
+          paper,
+          target,
+          explicitDir,
+        )
+        const freshEvidence: FullTextEvidence = {
+          ...(prev?.pdfEvidence ?? {}),
+          file: {
+            path: saved.filePath,
+            sha256: saved.sha256,
+            bytes: saved.bytes,
+            savedAt: now,
+            exists: true,
+            checkedAt: now,
+            format: 'pdf',
+          },
+          identity,
+          lastAttemptAt: now,
+          checkedAt: now,
+        }
+        delete freshEvidence.failure
+        await this.commitPdfState(current, paperId, {
+          ...(prev ?? emptyState()),
+          pdfStatus: 'downloaded',
+          pdfFile: saved.filePath,
+          pdfEvidence: freshEvidence,
         })
         const result: PdfDownloadResult = {
           paperId,
-          status: fallback,
-          bytes: 0,
-          error: resolution.error ?? '下载失败',
-          ...(resolution.reason === undefined ? {} : { reason: resolution.reason }),
-          ...(resolution.links.length === 0 ? {} : { links: resolution.links }),
-          ...(resolution.attempts.length === 0 ? {} : { attempts: resolution.attempts }),
+          status: 'downloaded',
+          bytes: saved.bytes,
+          filename: saved.filename,
+          path: saved.filePath,
+          evidence: freshEvidence,
         }
+        if (resolution.url !== undefined) result.url = resolution.url
+        if (resolution.links.length > 0) result.links = resolution.links
+        if (resolution.attempts.length > 0) result.attempts = resolution.attempts
+        if (resolution.lookup !== undefined) result.lookup = resolution.lookup
+        if (resolution.channels !== undefined) result.channels = resolution.channels
         return result
+      } catch (error) {
+        if (isAborted(signal)) throw error
+        // 之前下载成功过也一样：本次抛错就按失败落库，并清掉旧路径。
+        const detail = error instanceof Error ? error.message : String(error)
+        const now = new Date().toISOString()
+        const prev = current.states[paperId]
+        const evidence: FullTextEvidence = {
+          ...(prev?.pdfEvidence ?? {}),
+          failure: {
+            reason: 'failed',
+            detail,
+            at: now,
+            attempts: [],
+            channels: [],
+          },
+          lastAttemptAt: now,
+          checkedAt: now,
+        }
+        await this.commitPdfState(current, paperId, {
+          ...(prev ?? emptyState()),
+          pdfStatus: 'failed',
+          pdfError: detail,
+          pdfEvidence: evidence,
+        })
+        return { paperId, status: 'failed', bytes: 0, error: detail, evidence }
       }
-
-      const saved = await persistPdf(
-        resolution.buffer,
-        this.store.root,
-        paper,
-        target,
-        explicitDir,
-      )
-      await this.setPdfState(task, paperId, {
-        pdfStatus: 'downloaded',
-        pdfFile: saved.filePath,
-      })
-      const result: PdfDownloadResult = {
-        paperId,
-        status: 'downloaded',
-        bytes: saved.bytes,
-        filename: saved.filename,
-        path: saved.filePath,
-      }
-      if (resolution.url !== undefined) result.url = resolution.url
-      if (resolution.links.length > 0) result.links = resolution.links
-      if (resolution.attempts.length > 0) result.attempts = resolution.attempts
-      return result
-    } catch (error) {
-      // 之前下载成功过也一样：本次抛错就按失败落库，并清掉旧路径。
-      const detail = error instanceof Error ? error.message : String(error)
-      await this.setPdfState(task, paperId, { pdfStatus: 'failed', pdfError: detail })
-      return { paperId, status: 'failed', bytes: 0, error: detail }
-    }
+    })
   }
 
   /** 网页全文：Europe PMC → PubMed Central → arXiv，最终都转成安全 HTML。 */
@@ -2107,11 +2651,13 @@ export class TaskService {
 
     let html: string | undefined
     let failure: unknown
+    let provider: 'europepmc' | 'pmc' | 'arxiv' = 'europepmc'
     if (epmcUrl !== null) {
       try {
         // EPMC 的 JATS 全文经常 10s+，通用搜索超时对单篇阅读过紧。
         const xml = await fetchEpmcXml(epmcUrl, Math.max(settings.requestTimeoutMs, 30_000))
         html = fullTextHtml(paper, jatsToHtml(xml), 'Europe PMC')
+        provider = 'europepmc'
       } catch (error) {
         failure = error
       }
@@ -2124,6 +2670,7 @@ export class TaskService {
           timeoutMs: Math.max(settings.requestTimeoutMs, 30_000),
         })
         html = fullTextHtml(paper, jatsToHtml(xml), 'PubMed Central')
+        provider = 'pmc'
       } catch (error) {
         failure = failure ?? error
       }
@@ -2132,6 +2679,7 @@ export class TaskService {
       try {
         const page = await fetchHtmlPage(arxivUrl, Math.max(settings.requestTimeoutMs, 20_000))
         html = fullTextHtml(paper, htmlToFragment(page), 'arXiv')
+        provider = 'arxiv'
       } catch (error) {
         failure = failure ?? error
       }
@@ -2142,10 +2690,28 @@ export class TaskService {
         : new SearchError('not_found', '网页全文获取失败')
     }
 
-    const recorded = task.states[paperId]?.pdfStatus
-    if (paper.pdfUrl === '' && (recorded === undefined || recorded === 'unknown' || recorded === 'failed')) {
-      await this.setPdfState(task, paperId, { pdfStatus: 'html-only' }).catch(() => undefined)
+    const now = new Date().toISOString()
+    const prev = task.states[paperId]
+    const recorded = prev?.pdfStatus
+    const evidence: FullTextEvidence = {
+      ...(prev?.pdfEvidence ?? {}),
+      web: {
+        provider,
+        readAt: now,
+        contentHash: createHash('sha256').update(html).digest('hex'),
+        verified: true,
+      },
+      checkedAt: now,
     }
+    const nextStatus =
+      paper.pdfUrl === '' && (recorded === undefined || recorded === 'unknown' || recorded === 'failed' || recorded === 'html-only')
+        ? 'html-only'
+        : recorded
+    await this.commitPdfState(task, paperId, {
+      ...(prev ?? emptyState()),
+      ...(nextStatus === undefined ? {} : { pdfStatus: nextStatus }),
+      pdfEvidence: evidence,
+    }).catch(() => undefined)
     return html
   }
 
@@ -2282,7 +2848,33 @@ export class TaskService {
       source: 'local' as const, role: 'main' as const,
       ...(previousPath === undefined ? {} : { previousPath }),
     }
-    const next: PaperState = { ...current, pdfFile: saved.filePath, pdfStatus: 'downloaded', pdfMaterial: material }
+    const now = new Date().toISOString()
+    const extraction = extractPdfIdentity(bytes)
+    const identity = matchPdfIdentity(extraction, paper, now)
+    const prevEvidence = current.pdfEvidence
+    const evidence: FullTextEvidence = {
+      ...(prevEvidence ?? {}),
+      file: {
+        path: saved.filePath,
+        sha256: saved.sha256,
+        bytes: saved.bytes,
+        savedAt: now,
+        exists: true,
+        checkedAt: now,
+        format: 'pdf',
+      },
+      identity,
+      lastAttemptAt: now,
+      checkedAt: now,
+    }
+    delete evidence.failure
+    const next: PaperState = {
+      ...current,
+      pdfFile: saved.filePath,
+      pdfStatus: 'downloaded',
+      pdfMaterial: material,
+      pdfEvidence: evidence,
+    }
     delete next.pdfError
     task.states[paperId] = next
     pdfExistsCache.set(saved.filePath, { exists: true, at: Date.now() })
@@ -2306,6 +2898,12 @@ export class TaskService {
         }
       }
       delete next.pdfMaterial
+      if (next.pdfFile === undefined && next.pdfEvidence !== undefined) {
+        const evidence: FullTextEvidence = { ...next.pdfEvidence }
+        delete evidence.file
+        delete evidence.identity
+        next.pdfEvidence = evidence
+      }
       task.states[paperId] = next
       await this.saveResearchChange(task)
     }
@@ -2375,7 +2973,9 @@ export class TaskService {
       downloadDir: resolvePdfRoot(target),
     }
     const state = task.states[paperId]
-    if (state !== undefined) detail.state = state
+    if (state !== undefined) {
+      detail.state = await attachLegacyIdentityPreview(paper, state)
+    }
     if (paper.risBatchIds?.length) {
       detail.searchOrigins = searchOriginsOf(task, paper)
       detail.risOrigins = (task.risImports ?? []).flatMap((batch) =>
@@ -2554,15 +3154,34 @@ export class TaskService {
           matching.parent.status === 'done' && matching.collection === 'done' &&
           ['done', 'skipped'].includes(matching.attachment.status)
         const recordedPdf = state.pdfMaterial?.path ?? state.pdfFile
-        const pdfPath = attach && selected.filesEditable !== false
-          ? await this.ensureLocalPdf(paper, workspaceDir, recordedPdf)
-          : recordedPdf
+        const identityState = state.pdfEvidence?.identity?.state
+        const singlePaperSync = paperIds !== undefined && paperIds.length === 1
+        const batchSync = paperIds !== undefined && paperIds.length > 1
+        let identityBlock: string | undefined
+        let effectiveAttach = attach && selected.filesEditable !== false
+        if (effectiveAttach && recordedPdf !== undefined) {
+          if (identityState === 'conflict') {
+            effectiveAttach = false
+            identityBlock = 'PDF 正文 DOI 与记录不一致，未自动上传附件，请先核对文件'
+          } else if (identityState === 'unknown' && !singlePaperSync) {
+            effectiveAttach = false
+            identityBlock = 'PDF 正文身份无法确认，未自动上传附件，请单篇同步或先核对文件'
+          } else if ((identityState === undefined || identityState === 'unverified') && !singlePaperSync) {
+            effectiveAttach = false
+            identityBlock = 'PDF 正文身份未核实，未自动上传附件，请单篇同步或先核对文件'
+          }
+        }
+        const pdfPath = effectiveAttach ? await this.ensureLocalPdf(paper, workspaceDir, recordedPdf) : recordedPdf
+        if (identityBlock !== undefined) {
+          transfer.attachment = { status: 'skipped', ...(pdfPath === undefined ? {} : { path: pdfPath }) }
+          transfer.error = identityBlock
+        }
         const save = (progress: ZoteroTransfer) => this.setZoteroTransfer(task, paper.paperId, progress)
         if (scope !== undefined && serverId !== undefined) {
           const material = state.pdfMaterial
           const expectedSha256 = material?.path === pdfPath ? material?.sha256 : undefined
           await new ZoteroResume(this.zoteroWrite, baseUrl, serverId, scope.prefix).sync(
-            transfer, paper, tags, settings.zoteroTag, attach && selected.filesEditable !== false,
+            transfer, paper, tags, settings.zoteroTag, effectiveAttach,
             pdfPath, save, expectedSha256, attachmentOnly,
           )
         } else if (scope !== undefined && matching === undefined && !transfer.legacy &&
@@ -2582,7 +3201,7 @@ export class TaskService {
             transfer.error = '目标分类已有候选题录，请在 Zotero 中核对原条目并按需补附件'
           } else {
             const result = await connector.sync([{ paper, tags, pdfPath }], {
-              baseUrl, attachPdf: attach && selected.filesEditable !== false, tag: settings.zoteroTag,
+              baseUrl, attachPdf: effectiveAttach, tag: settings.zoteroTag,
               targetId: selected.id, targetName: selected.name,
               onCheckpoint: async (stage) => {
                 if (stage === 'attachment') {
@@ -2599,7 +3218,7 @@ export class TaskService {
             transfer.parent.status = item?.parentSaved === true ? 'done' : 'check'
             transfer.collection = item?.ok === true ? 'done' : 'check'
             if (!item?.attached) {
-              transfer.attachment = { status: attach ? 'pending' : 'skipped', path: pdfPath }
+              transfer.attachment = { status: effectiveAttach ? 'pending' : 'skipped', path: pdfPath }
             }
             transfer.error = item?.error ?? (result.messages.length > 0 ? result.messages.join('；') : undefined)
           }
@@ -2607,7 +3226,10 @@ export class TaskService {
           transfer.error = '目前无法核验 Zotero 中的题录，请在目标分类按标题或标识核对；如需自动补传，请开启 Zotero 10 的本地 API 和写权限'
           if (pdfPath !== undefined) transfer.error += `（本地 PDF：${pdfPath}）`
         }
-        if (attach && selected.filesEditable === false && transfer.parent.status === 'done' &&
+        if (identityBlock !== undefined && transfer.attachment.status !== 'done') {
+          transfer.attachment = { status: 'skipped', ...(pdfPath === undefined ? {} : { path: pdfPath }) }
+          transfer.error = identityBlock
+        } else if (attach && selected.filesEditable === false && transfer.parent.status === 'done' &&
             transfer.attachment.status !== 'done') {
           transfer.attachment = { status: 'pending', path: pdfPath }
           transfer.error ??= `目标分类不可写入附件，请在 Zotero 中补传${pdfPath ? `（本地 PDF：${pdfPath}）` : ''}`
@@ -2624,6 +3246,7 @@ export class TaskService {
               ? 'Zotero 中已有该条目及 PDF，无需重复同步'
               : 'Zotero 中已有该条目，无需重复同步' }
             : {}),
+          ...(identityBlock === undefined ? {} : { note: identityBlock }),
         }
       }).finally(() => {
         if (this.zoteroSyncQueue.get(queueKey) === next) this.zoteroSyncQueue.delete(queueKey)
@@ -2717,21 +3340,10 @@ export class TaskService {
     return pmcid
   }
 
-  private async setPdfState(
-    task: SearchTask,
-    paperId: string,
-    patch: { pdfStatus: PdfStatus; pdfError?: string; pdfFile?: string },
-  ): Promise<void> {
+  private async commitPdfState(task: SearchTask, paperId: string, next: PaperState): Promise<void> {
     // 下载进行中任务被删除：不再写回，也不向客户端广播已删除的任务。
     if (this.store.summary(task.id) === undefined) return
-    const current = task.states[paperId] ?? emptyState()
-    const next: PaperState = { ...current, pdfStatus: patch.pdfStatus }
-    if (patch.pdfError === undefined) delete next.pdfError
-    else next.pdfError = patch.pdfError.slice(0, 300)
-    if (patch.pdfFile === undefined) delete next.pdfFile
-    else next.pdfFile = patch.pdfFile.slice(0, 1024)
-    // 刚写入的文件立即视为存在，避免存在性缓存把状态又翻回 `missing`。
-    if (patch.pdfStatus === 'downloaded' && next.pdfFile !== undefined) {
+    if (next.pdfStatus === 'downloaded' && next.pdfFile !== undefined) {
       pdfExistsCache.set(next.pdfFile, { exists: true, at: Date.now() })
     }
     task.states[paperId] = next
@@ -2739,6 +3351,22 @@ export class TaskService {
     task.updatedAt = new Date().toISOString()
     await this.store.save(task)
     this.events.publish(toSummary(task))
+  }
+
+  private async setPdfState(
+    task: SearchTask,
+    paperId: string,
+    patch: { pdfStatus?: PdfStatus; pdfError?: string; pdfFile?: string; pdfEvidence?: FullTextEvidence },
+  ): Promise<void> {
+    const current = task.states[paperId] ?? emptyState()
+    const next: PaperState = { ...current }
+    if (patch.pdfStatus !== undefined) next.pdfStatus = patch.pdfStatus
+    if (patch.pdfError === undefined) delete next.pdfError
+    else next.pdfError = patch.pdfError.slice(0, 300)
+    if (patch.pdfFile === undefined) delete next.pdfFile
+    else next.pdfFile = patch.pdfFile.slice(0, 1024)
+    if (patch.pdfEvidence !== undefined) next.pdfEvidence = patch.pdfEvidence
+    await this.commitPdfState(task, paperId, next)
   }
 
   /** 单源诊断：用固定短查询测一次连通性与延迟（不受冷却影响）。 */
@@ -2886,28 +3514,10 @@ export class TaskService {
     for (const paper of targets) {
       // 任务中途被删除时停止后续下载，避免继续往用户下载目录写文件。
       if (this.store.summary(task.id) === undefined) return
-      if (task.states[paper.paperId]?.pdfStatus === 'downloaded') continue
-      const resolution = await resolvePdf(paper).catch(() => null)
-      if (resolution === null || !resolution.ok || resolution.buffer === undefined) {
-        if (resolution !== null) {
-          const settings = getSettings()
-          const pmcid = await this.ensureFullTextPmcid(paper, settings)
-          const webFullText =
-            (settings.enableEpmcFulltext && epmcFullTextAvailable(paper)) ||
-            (settings.enablePmcFulltext && pmcid !== '')
-          const fallback = webFullText ? 'html-only' : resolution.status
-          await this.setPdfState(task, paper.paperId, {
-            pdfStatus: fallback,
-            pdfError: resolution.error ?? '下载失败',
-          }).catch(() => undefined)
-        }
-        continue
-      }
-      const saved = await persistPdf(resolution.buffer, this.store.root, paper, task.workspace)
-      await this.setPdfState(task, paper.paperId, {
-        pdfStatus: 'downloaded',
-        pdfFile: saved.filePath,
-      }).catch(() => undefined)
+      const state = task.states[paper.paperId]
+      const derived = deriveFullTextStatus(paper, state)
+      if (derived.confirmed) continue
+      await this.downloadPdf(task.id, paper.paperId, task.workspace).catch(() => undefined)
     }
   }
 
@@ -3164,4 +3774,14 @@ async function fetchEpmcXml(url: string, timeoutMs: number): Promise<string> {
   } finally {
     clearTimeout(timer)
   }
+}
+
+function abortError(): Error {
+  const error = new Error('请求已取消')
+  error.name = 'AbortError'
+  return error
+}
+
+function isAborted(signal: AbortSignal | undefined): boolean {
+  return signal?.aborted === true
 }

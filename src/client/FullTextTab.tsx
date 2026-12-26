@@ -11,6 +11,12 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react'
 
+import {
+  FULL_TEXT_CATEGORIES,
+  deriveFullTextStatus,
+  type FullTextCategory,
+} from '../search/fulltext'
+
 import { Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 
 import type {
@@ -42,8 +48,8 @@ const REACHABLE_STATUSES: readonly PdfStatus[] = ['available', 'downloaded', 'ht
 const MISSING_STATUSES: readonly PdfStatus[] = ['unknown', 'paywalled', 'blocked', 'failed']
 const SCREENINGS: readonly Screening[] = ['unread', 'read', 'included', 'excluded']
 
-/** `reachable` 为可获取全文合集，`missing` 为缺全文合集，其余为按有效状态精确过滤。 */
-export type FullTextView = 'reachable' | 'missing' | PdfStatus
+/** `reachable` 为已核实全文，`missing` 为未核实合集；`fulltext:*` 为 D01 七类派生状态。 */
+export type FullTextView = 'reachable' | 'missing' | PdfStatus | `fulltext:${FullTextCategory}`
 
 /** 台账本地筛选：只收窄清单，不参与上方覆盖统计。 */
 interface LedgerFilter {
@@ -82,6 +88,10 @@ interface Props {
   onBatchZotero: (papers: readonly Paper[]) => void
   /** 清空其他筛选，把当前视图（含台账筛选）带进结果页。 */
   onShowInResults: (view: FullTextView, filter: LedgerFilter) => void
+  /** D09：打开缺失全文补齐报告。 */
+  onOpenReport?: () => void
+  /** D05：打开 PDF 正文身份核对弹窗。 */
+  onReviewIdentity?: (paperId: string) => void
 }
 
 interface ListState {
@@ -101,7 +111,8 @@ const EMPTY_LIST: ListState = {
 function viewQuery(view: FullTextView): ResultsQuery {
   if (view === 'missing') return { missingFullText: true }
   if (view === 'reachable') return { hasFullText: true }
-  return { pdfStatus: view }
+  if (view.startsWith('fulltext:')) return { fullText: view.slice('fulltext:'.length) as FullTextCategory }
+  return { pdfStatus: view as PdfStatus }
 }
 
 export function FullTextTab({
@@ -124,6 +135,8 @@ export function FullTextTab({
   onBatchDownload,
   onBatchZotero,
   onShowInResults,
+  onOpenReport,
+  onReviewIdentity,
 }: Props): ReactElement {
   const [view, setView] = useState<FullTextView>('reachable')
   const [ledgerFilter, setLedgerFilter] = useState<LedgerFilter>({})
@@ -314,16 +327,23 @@ export function FullTextTab({
   )
 
   const coverage = stats?.fullText
+  const summary = stats?.fullTextSummary
   const availableCount =
-    coverage === undefined ? 0 : coverage.available + coverage.downloaded + coverage.htmlOnly
+    summary !== undefined
+      ? summary.confirmed.union
+      : coverage === undefined
+        ? 0
+        : coverage.available + coverage.downloaded + coverage.htmlOnly
   const missingCount =
-    coverage === undefined
-      ? 0
-      : coverage.unknown +
-        coverage.missing +
-        coverage.paywalled +
-        coverage.blocked +
-        coverage.failed
+    summary !== undefined
+      ? summary.missing
+      : coverage === undefined
+        ? 0
+        : coverage.unknown +
+          coverage.missing +
+          coverage.paywalled +
+          coverage.blocked +
+          coverage.failed
   const selectedPapers = [...selected]
     .map((paperId) => papersByIdRef.current.get(paperId))
     .filter((paper): paper is Paper => paper !== undefined)
@@ -333,66 +353,123 @@ export function FullTextTab({
       ? t('fulltext.missing')
       : view === 'reachable'
         ? t('fulltext.reachable')
-        : t(`pdf.status.${view}`)
+        : view.startsWith('fulltext:')
+          ? t(`fulltext.cat.${view.slice('fulltext:'.length)}`)
+          : t(`pdf.status.${view as PdfStatus}`)
+  const verifiedPercent =
+    summary === undefined || summary.confirmed.rate === null
+      ? '—'
+      : String(Math.round(summary.confirmed.rate * 100))
 
   return (
     <div className="ls-work-tab ls-fulltext-tab" style={WRAP_STYLE}>
       <section className="ls-work-toolbar">
       <div className="ls-ledger-summary" style={TOP_ROW_STYLE}>
         <span style={HINT_STYLE}>
-          {coverage === undefined
-            ? t('fulltext.hintFallback')
-            : tpl(t('fulltext.hint'), {
-                total: stats?.loaded ?? 0,
-                available: availableCount,
-              })}
+          {summary !== undefined
+            ? [
+                tpl(t('fulltext.verifiedHint'), {
+                  union: summary.confirmed.union,
+                  total: summary.total,
+                  pct: verifiedPercent,
+                }),
+                summary.lastCheckedAt === null
+                  ? ''
+                  : tpl(t('fulltext.lastChecked'), { time: summary.lastCheckedAt.slice(0, 19).replace('T', ' ') }),
+              ]
+                .filter((part) => part !== '')
+                .join(' · ')
+            : coverage === undefined
+              ? t('fulltext.hintFallback')
+              : tpl(t('fulltext.hint'), {
+                  total: stats?.loaded ?? 0,
+                  available: availableCount,
+                })}
         </span>
-        <button
-          type="button"
-          style={{ ...LINK_STYLE, flexShrink: 0 }}
-          onClick={() => onShowInResults(view, ledgerFilter)}
-        >
-          {tpl(t('fulltext.showInResults'), { n: list.total })}
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
+          {summary !== undefined && (
+            <button
+              type="button"
+              style={view === 'missing' ? CHIP_ACTIVE_STYLE : CHIP_BUTTON_STYLE}
+              onClick={() => setView(view === 'missing' ? 'fulltext:saved-unverified' : 'missing')}
+            >
+              {t('overview.missingFullText')}（{summary.missing}）
+            </button>
+          )}
+          {onOpenReport !== undefined && (
+            <button type="button" style={LINK_STYLE} onClick={onOpenReport}>
+              {t('fulltext.btnMissingReport')}
+            </button>
+          )}
+          <button
+            type="button"
+            style={LINK_STYLE}
+            onClick={() => onShowInResults(view, ledgerFilter)}
+          >
+            {tpl(t('fulltext.showInResults'), { n: list.total })}
+          </button>
+        </div>
       </div>
 
-      {coverage !== undefined && (
+      {summary !== undefined ? (
         <div className="ls-ledger-statuses" style={CHIP_ROW_STYLE}>
-          <button
-            type="button"
-            style={view === 'reachable' ? CHIP_ACTIVE_STYLE : CHIP_BUTTON_STYLE}
-            onClick={() => setView('reachable')}
-          >
-            {t('fulltext.reachable')} {availableCount}
-          </button>
-          {REACHABLE_STATUSES.map((status) => (
-            <button
-              key={status}
-              type="button"
-              style={view === status ? CHIP_ACTIVE_STYLE : CHIP_BUTTON_STYLE}
-              onClick={() => setView(status)}
-            >
-              {t(`pdf.status.${status}`)} {coverage[statusKey(status)]}
-            </button>
-          ))}
-          <button
-            type="button"
-            style={view === 'missing' ? CHIP_ACTIVE_STYLE : CHIP_BUTTON_STYLE}
-            onClick={() => setView('missing')}
-          >
-            {t('fulltext.missing')} {missingCount}
-          </button>
-          {MISSING_STATUSES.map((status) => (
-            <button
-              key={status}
-              type="button"
-              style={view === status ? CHIP_ACTIVE_STYLE : CHIP_BUTTON_STYLE}
-              onClick={() => setView(status)}
-            >
-              {t(`pdf.status.${status}`)} {coverage[statusKey(status)]}
-            </button>
-          ))}
+          {FULL_TEXT_CATEGORIES.map((category) => {
+            const count = summary.categories[category]
+            const active = view === `fulltext:${category}`
+            return (
+              <button
+                key={category}
+                type="button"
+                style={{
+                  ...(active ? CHIP_ACTIVE_STYLE : CHIP_BUTTON_STYLE),
+                  ...(count === 0 && !active ? { opacity: 0.55 } : null),
+                }}
+                onClick={() => setView(`fulltext:${category}`)}
+              >
+                {t(`fulltext.cat.${category}`)} {count}
+              </button>
+            )
+          })}
         </div>
+      ) : (
+        coverage !== undefined && (
+          <div className="ls-ledger-statuses" style={CHIP_ROW_STYLE}>
+            <button
+              type="button"
+              style={view === 'reachable' ? CHIP_ACTIVE_STYLE : CHIP_BUTTON_STYLE}
+              onClick={() => setView('reachable')}
+            >
+              {t('fulltext.reachable')} {availableCount}
+            </button>
+            {REACHABLE_STATUSES.map((status) => (
+              <button
+                key={status}
+                type="button"
+                style={view === status ? CHIP_ACTIVE_STYLE : CHIP_BUTTON_STYLE}
+                onClick={() => setView(status)}
+              >
+                {t(`pdf.status.${status}`)} {coverage[statusKey(status)]}
+              </button>
+            ))}
+            <button
+              type="button"
+              style={view === 'missing' ? CHIP_ACTIVE_STYLE : CHIP_BUTTON_STYLE}
+              onClick={() => setView('missing')}
+            >
+              {t('fulltext.missing')} {missingCount}
+            </button>
+            {MISSING_STATUSES.map((status) => (
+              <button
+                key={status}
+                type="button"
+                style={view === status ? CHIP_ACTIVE_STYLE : CHIP_BUTTON_STYLE}
+                onClick={() => setView(status)}
+              >
+                {t(`pdf.status.${status}`)} {coverage[statusKey(status)]}
+              </button>
+            ))}
+          </div>
+        )
       )}
 
       </section>
@@ -484,6 +561,7 @@ export function FullTextTab({
                   })}
               {...(onRevealLocal === undefined ? {} : { onRevealLocal })}
               onZotero={onZotero}
+              {...(onReviewIdentity === undefined ? {} : { onReviewIdentity })}
             />
           ))}
         </ul>
@@ -550,6 +628,7 @@ function FullTextRow({
   onOpenLocal,
   onRevealLocal,
   onZotero,
+  onReviewIdentity,
 }: {
   t: Translate
   paper: Paper
@@ -563,11 +642,18 @@ function FullTextRow({
   onOpenLocal?: (path: string) => void
   onRevealLocal?: (path: string) => void
   onZotero(paper: Paper): void
+  onReviewIdentity?: (paperId: string) => void
 }): ReactElement {
   const status = paperPdfStatus(paper, state)
   const pdfAction = pdfActionUi({ paper, state, download, downloadDir, t })
   const zoteroAction = zoteroActionUi(t, state)
   const canPdf = canDownloadPdf(paper, status)
+  const derived = deriveFullTextStatus(paper, state)
+  const [showAttempts, setShowAttempts] = useState(false)
+  const failure = state?.pdfEvidence?.failure
+  const attempts = failure?.attempts ?? []
+  const channels = failure?.channels ?? []
+  const hasEvidenceDetail = attempts.length > 0 || channels.length > 0 || state?.pdfEvidence?.web !== undefined
   return (
     <li className="ls-work-card ls-ledger-card" data-selected={selected || undefined} style={ROW_STYLE}>
       <input
@@ -589,8 +675,13 @@ function FullTextRow({
           {[paper.year === null ? '' : String(paper.year), paper.venue]
             .filter((part) => part !== '')
             .join(' · ')}{' '}
-          · {t(`pdf.status.${status}`)}
+          · {t(`pdf.status.${status}`)}{' '}
+          · <span style={{ color: categoryColor(derived.category) }}>{t(`fulltext.cat.${derived.category}`)}</span>
+          {derived.checkedAt === null ? '' : ` · ${derived.checkedAt.slice(0, 10)}`}
         </span>
+        {derived.missing && derived.note !== undefined && (
+          <span style={ROW_ERROR_STYLE}>{derived.note}</span>
+        )}
         <div className="ls-ledger-actions" style={ROW_ACTIONS_STYLE}>
           {canPdf && (
             <DownloadButton
@@ -632,10 +723,51 @@ function FullTextRow({
               {t('pdf.openInBrowser')}
             </a>
           )}
+          {derived.category === 'saved-unverified' && onReviewIdentity !== undefined && (
+            <button
+              type="button"
+              style={{ ...LINK_STYLE, color: 'var(--ls-warn)' }}
+              onClick={() => onReviewIdentity(paper.paperId)}
+            >
+              {t('fulltext.btnIdentity')}
+            </button>
+          )}
+          {hasEvidenceDetail && (
+            <button type="button" style={LINK_STYLE} onClick={() => setShowAttempts((prev) => !prev)}>
+              {t('fulltext.attempts')}
+            </button>
+          )}
+          {derived.category === 'web-verified' && (
+            <button type="button" style={LINK_STYLE} onClick={() => onDownload(paper)}>
+              {t('fulltext.rerun')}
+            </button>
+          )}
         </div>
-        {state?.pdfError !== undefined && state.pdfError !== '' && (
-          <span style={ROW_ERROR_STYLE}>{state.pdfError}</span>
+        {showAttempts && (
+          <div style={ATTEMPTS_STYLE}>
+            {channels.map((channel, index) => (
+              <div key={`c-${index}`}>
+                {channel.channel}: {channel.status}
+                {channel.detail === undefined ? '' : ` · ${channel.detail}`}
+              </div>
+            ))}
+            {attempts.map((attempt, index) => (
+              <div key={`a-${index}`}>
+                {attempt.host} · {attempt.kind} · {attempt.detail}
+              </div>
+            ))}
+            {state?.pdfEvidence?.web !== undefined && (
+              <div>
+                web: {state.pdfEvidence.web.provider} · {state.pdfEvidence.web.readAt}
+              </div>
+            )}
+          </div>
         )}
+        {state?.pdfError !== undefined &&
+          state.pdfError !== '' &&
+          state.pdfError !== derived.note && (
+            <span style={ROW_ERROR_STYLE}>{state.pdfError}</span>
+          )}
       </div>
     </li>
   )
@@ -643,6 +775,25 @@ function FullTextRow({
 
 function statusKey(status: PdfStatus): keyof NonNullable<TaskStatsReport['fullText']> {
   return status === 'html-only' ? 'htmlOnly' : status
+}
+
+function categoryColor(category: FullTextCategory): string {
+  if (category === 'verified-file' || category === 'web-verified') return 'var(--ls-success)'
+  if (category === 'saved-unverified' || category === 'needs-permission') return 'var(--ls-warn)'
+  if (category === 'failed') return 'var(--ls-error)'
+  return 'var(--ls-ink-3)'
+}
+
+const ATTEMPTS_STYLE: CSSProperties = {
+  marginTop: 6,
+  padding: '6px 8px',
+  borderRadius: 6,
+  border: '1px solid var(--ls-line)',
+  background: 'var(--ls-surface-2)',
+  fontSize: 11.5,
+  lineHeight: 1.5,
+  color: 'var(--ls-ink-2)',
+  wordBreak: 'break-word',
 }
 
 const WRAP_STYLE: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 6, paddingTop: 6 }

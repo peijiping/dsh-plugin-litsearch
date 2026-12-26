@@ -31,6 +31,10 @@ export interface OaLookupResult {
   locations: OaLocation[]
   /** 单源失败原因（面向诊断，不阻塞下载）。 */
   sourceErrors: Partial<Record<OaSource, string>>
+  /** 每个已请求来源返回的位置数（用于 D02 渠道记录）；缺省视为未请求。 */
+  sourceCounts?: Partial<Record<OaSource, number>>
+  /** 本次实际发起的来源。 */
+  attempted?: OaSource[]
 }
 
 interface CacheEntry {
@@ -46,43 +50,63 @@ export async function lookupOaLocations(
   paper: Paper,
   options: OaLookupOptions,
 ): Promise<OaLookupResult> {
+  if (isAborted(options.signal)) throw abortError()
   const key = cacheKey(paper)
-  if (key === '') return { locations: [], sourceErrors: {} }
+  if (key === '') return { locations: [], sourceErrors: {}, sourceCounts: {}, attempted: [] }
   const hit = cache.get(key)
   if (hit !== undefined && Date.now() - hit.at < hit.ttl) return hit.result
 
   const tasks: Array<Promise<{ source: OaSource; locations: OaLocation[] }>> = []
+  const attempted: OaSource[] = []
   if (paper.doi !== '') {
     tasks.push(
       wrap('openalex', openalexLocations(paper.doi, options)),
       wrap('openaire', openaireLocations(paper.doi, options)),
     )
+    attempted.push('openalex', 'openaire')
     if (options.contactEmail !== '') {
       tasks.push(wrap('unpaywall', unpaywallLocations(paper.doi, options.contactEmail, options.timeoutMs, options.signal)))
+      attempted.push('unpaywall')
     }
   }
   if (paper.doi !== '' || paper.ids.pmcid !== '') {
     tasks.push(wrap('europepmc', europepmcLocations(paper, options)))
+    attempted.push('europepmc')
   }
 
   const settled = await Promise.allSettled(tasks)
+  if (isAborted(options.signal)) throw abortError()
   const sourceErrors: Partial<Record<OaSource, string>> = {}
+  const sourceCounts: Partial<Record<OaSource, number>> = {}
   const lists: OaLocation[][] = []
   for (const outcome of settled) {
     if (outcome.status === 'fulfilled') {
       lists.push(outcome.value.locations)
+      sourceCounts[outcome.value.source] = outcome.value.locations.length
       continue
     }
     const reason = outcome.reason
     const source = (reason as { source?: OaSource } | undefined)?.source
     if (source !== undefined) {
       sourceErrors[source] = reason instanceof Error ? reason.message : String(reason)
+      sourceCounts[source] = 0
     }
   }
 
-  const result: OaLookupResult = { locations: mergeOaLocations(lists), sourceErrors }
+  const result: OaLookupResult = {
+    locations: mergeOaLocations(lists),
+    sourceErrors,
+    sourceCounts,
+    attempted,
+  }
   remember(key, result)
   return result
+}
+
+function abortError(): Error {
+  const error = new Error('请求已取消')
+  error.name = 'AbortError'
+  return error
 }
 
 /** 清空缓存（测试与设置变更时使用）。 */
@@ -209,4 +233,8 @@ function remember(key: string, result: OaLookupResult): void {
     ttl: result.locations.some((location) => location.kind === 'pdf') ? RESULT_TTL_MS : EMPTY_TTL_MS,
     result,
   })
+}
+
+function isAborted(signal: AbortSignal | undefined): boolean {
+  return signal?.aborted === true
 }

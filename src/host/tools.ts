@@ -88,7 +88,7 @@ const WAIT_PREVIOUS_MS = 12_000
 const SORT_MODES: readonly SortMode[] = ['relevance', 'citations', 'year']
 const LANGUAGES = TASK_LANGUAGES
 const SCREENINGS: readonly Screening[] = ['unread', 'read', 'included', 'excluded']
-const EXPORT_FORMATS: readonly ExportFormat[] = ['csv', 'ris', 'bibtex', 'md']
+const EXPORT_FORMATS: readonly ExportFormat[] = ['csv', 'ris', 'bibtex', 'md', 'missing-csv', 'missing-md']
 const DOWNLOAD_SCOPES: readonly DownloadScope[] = [
   'ids',
   'currentPage',
@@ -411,8 +411,9 @@ const EXPORT_PARAMETERS = {
     format: {
       type: 'string',
       enum: [...EXPORT_FORMATS],
-      description: 'csv 全量台账；ris / bibtex 供文献管理器；md 为分层检索报告。',
+      description: 'csv 全量台账；ris / bibtex 供文献管理器；md 为分层检索报告；missing-csv / missing-md 为缺失全文补齐清单（可配 batchId，否则用整个任务）。',
     },
+    batchId: { type: 'string', description: '导出缺失全文清单时限定到某个下载批次；省略则按整个任务。' },
     paperIds: {
       type: 'array',
       maxItems: 1500,
@@ -636,6 +637,7 @@ interface ExportArgs {
   screening?: Screening
   groupId?: string
   queryId?: string
+  batchId?: string
 }
 
 interface DownloadArgs {
@@ -1379,6 +1381,8 @@ function readExportArgs(args: unknown): ExportArgs {
     throw new Error(`format 只能是 ${EXPORT_FORMATS.join(' / ')}`)
   }
   const input: ExportArgs = { taskId, format: format as ExportFormat }
+  const batchId = readText(record['batchId'], 'batchId')
+  if (batchId !== undefined) input.batchId = batchId
   if (record['paperIds'] !== undefined) {
     const papers = record['paperIds']
     if (!Array.isArray(papers) || !papers.every((item) => typeof item === 'string')) {
@@ -1710,7 +1714,7 @@ async function runExport(service: TaskService, args: ExportArgs): Promise<string
   if (args.screening !== undefined) filter.screening = args.screening
   if (args.groupId !== undefined) filter.groupId = args.groupId
   if (args.queryId !== undefined) filter.queryId = args.queryId
-  const outcome = await service.exportToDisk(args.taskId, args.format, filter, args.paperIds)
+  const outcome = await service.exportToDisk(args.taskId, args.format, filter, args.paperIds, args.batchId)
   const preview = truncate(outcome.file.content, 600)
   return [
     `已导出 ${outcome.count} 篇：${outcome.path}`,
@@ -2038,8 +2042,47 @@ async function runDownload(
   if (!scope.ok) return scope.text
   const { task, resolved } = scope
 
+  const commandId = randomUUID()
+  // 先请求打开任务 tab，再下发指令 / 启动批次；面板即使原本没挂载也能被拉起。
+  service.focusTask(task.id, task.title, sessionId, true)
+
+  // D03：模型点名保存目录时直接由 Host 创建批次执行，浏览器只订阅批次进度；
+  // 未指定目录时仍下发指令让用户在弹窗里确认或改选目录（确认后同样走 Host 批次）。
+  if (args.dir !== undefined) {
+    let batchId = ''
+    try {
+      const batch = await service.downloadBatchStart(task.id, {
+        paperIds: [...resolved.paperIds],
+        dir: args.dir,
+        origin: 'model',
+        commandId,
+        scopeLabel: resolved.scopeLabel,
+        scope: 'ids',
+      })
+      batchId = batch.id
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      return [
+        `未能创建下载批次：${message}`,
+        `任务「${task.title}」（id: ${task.id}）；范围：${args.reason}`,
+        '本次没有启动任何下载。请根据上面的原因调整目录或等待现有批次结束后重试。',
+      ].join('\n')
+    }
+    return [
+      `已创建宿主下载批次（batchId=${batchId}，commandId=${commandId}）：${resolved.scopeLabel}。`,
+      `任务「${task.title}」（id: ${task.id}）；范围：${args.reason}`,
+      `清单已逐个校验：${resolved.paperIds.length} 篇属于该任务且满足条件${ignoredNote(resolved, args.scope)}。`,
+      `保存目录：${args.dir}（宿主会展开 ~；可位于工作空间之外）——批次已在宿主后台执行，不依赖右侧栏保持打开。`,
+      '',
+      '清单前几篇：',
+      previewItems(resolved),
+      '',
+      '批次进度与结果可用 literature_transfer status（传 batchId 或 commandId）核对，也可在右侧栏查看暂停 / 继续 / 只重试可恢复项。',
+    ].join('\n')
+  }
+
   const command: DownloadCommand = {
-    commandId: randomUUID(),
+    commandId,
     taskId: task.id,
     ...(sessionId === undefined ? {} : { sessionId }),
     at: Date.now(),
@@ -2048,17 +2091,11 @@ async function runDownload(
     scopeLabel: resolved.scopeLabel,
     paperIds: resolved.paperIds,
     items: resolved.items,
-    ...(args.dir === undefined ? {} : { dir: args.dir }),
   }
-  // 先请求打开任务 tab，再下发指令；两者在同一次 /events 增量里送到客户端，
-  // 面板即使原本没挂载也能被拉起后再消费指令。
-  service.focusTask(task.id, task.title, sessionId, true)
   service.publishDownloadCommand(command, activeRoundOf(task)?.id ?? null)
 
   const dirLine =
-    args.dir === undefined
-      ? '保存目录：未指定——右侧栏会弹出下载框并默认当前目录，等用户确认或改选后再开始。'
-      : `保存目录：${args.dir}（宿主会展开 ~；可位于工作空间之外）——右侧栏会直接开始下载。`
+    '保存目录：未指定——右侧栏会弹出下载框并默认当前目录，等用户确认或改选后再开始。'
   const lines = [
     `已向右侧栏下发批量下载指令（commandId=${command.commandId}）：${resolved.scopeLabel}。`,
     `任务「${task.title}」（id: ${task.id}）；范围：${args.reason}`,
@@ -2068,7 +2105,7 @@ async function runDownload(
     '清单前几篇：',
     previewItems(resolved),
     '',
-    '右侧栏会弹出下载框；用户能看到每篇标题、来源与实时状态，也可点「取消下载」中止。当前仅已下发指令，可用 literature_transfer status 核对实际结果。',
+    '右侧栏会弹出下载框；用户确认目录后由宿主批次执行，可在弹窗或批次条暂停 / 继续 / 只重试可恢复项。当前仅已下发指令，可用 literature_transfer status 核对实际结果。',
   ]
   if (resolved.paperIds.length > 200) {
     lines.push(

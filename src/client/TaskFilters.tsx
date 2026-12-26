@@ -251,6 +251,9 @@ function collectActiveFilters(
   if (value.hasFullText === true) {
     add('hasFullText', t('filter.hasFullText'), { hasFullText: undefined })
   }
+  if (value.fullText !== undefined) {
+    add('fullText', t(`fulltext.cat.${value.fullText}`), { fullText: undefined })
+  }
   if (value.pdfStatus !== undefined) {
     add(
       'pdfStatus',

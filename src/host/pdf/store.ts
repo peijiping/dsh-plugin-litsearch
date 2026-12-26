@@ -19,11 +19,20 @@ import {
   landingLinks,
   mergeOaLocations,
   metadataLocations,
+  oaUrlKey,
   pdfLinksOf,
   rankOaLocations,
 } from '../../search/oa.js'
 import { lookupOaLocations } from '../../search/oa-lookup.js'
-import type { OaLocation, Paper, PdfAttempt, PdfFailureReason, PdfStatus } from '../../search/types.js'
+import type {
+  OaLocation,
+  OaLookupSummary,
+  Paper,
+  PdfAttempt,
+  PdfChannelAttempt,
+  PdfFailureReason,
+  PdfStatus,
+} from '../../search/types.js'
 import {
   classifyHtmlInterstitial,
   hasPdfTrailer,
@@ -72,6 +81,10 @@ export interface PdfResolution {
   links: OaLocation[]
   /** 逐候选的失败记录。 */
   attempts: PdfAttempt[]
+  /** D02：候选耗尽后的反查摘要。 */
+  lookup?: OaLookupSummary
+  /** D02：首轮直链 + 反查渠道合并记录。 */
+  channels?: PdfChannelAttempt[]
 }
 
 /** 分类对应的下一步指引：后台拿不到时明确告诉用户去浏览器手动保存。 */
@@ -102,7 +115,7 @@ export function pdfCacheDir(storageRoot: string): string {
   return join(storageRoot, 'pdfs')
 }
 
-/** 尝试所有候选并返回第一个合法 PDF；失败时给出可展示的状态、链接与逐条原因。 */
+/** 尝试所有候选并返回第一个合法 PDF；候选耗尽后按 D02 补查一次开放版本。 */
 export async function resolvePdf(
   paper: Paper,
   signal?: AbortSignal,
@@ -116,24 +129,91 @@ export async function resolvePdf(
   const hasDirectPdf = locations.some(
     (location) => location.kind === 'pdf' && location.oa && location.source !== 'publisher-rule',
   )
-  if (settings.enableOaLookup && !hasDirectPdf) {
-    const lookup = await lookupOaLocations(paper, {
-      contactEmail: settings.contactEmail,
-      timeoutMs: Math.min(settings.requestTimeoutMs, 12_000),
-      signal,
-    })
-    locations = mergeOaLocations([locations, lookup.locations])
-  }
 
-  // 链接清单：排序后的 OA 位置（含网页全文）+ DOI/原文落地页，失败时也可点击。
-  const links = mergeOaLocations([rankOaLocations(locations), landingLinks(paper)])
-  const candidates = pdfLinksOf(locations)
+  const channels: PdfChannelAttempt[] = []
+  const lookupChannels: PdfChannelAttempt[] = []
   const attempts: PdfAttempt[] = []
-
+  const tried = new Set<string>()
+  let lookedUp = false
+  let skippedInitially = false
+  let trigger: OaLookupSummary['trigger']
+  let addedCandidates = 0
+  let dedupedUrls = 0
   let last: PdfFetchError | null = null
   let sawBlocked = false
   let sawPaywalled = false
-  for (const url of candidates) {
+  const at = (): string => new Date().toISOString()
+
+  const linksOf = (): OaLocation[] =>
+    mergeOaLocations([rankOaLocations(locations), landingLinks(paper)])
+
+  const lookupSummary = (): OaLookupSummary => ({
+    performed: lookedUp,
+    skippedInitially,
+    ...(trigger === undefined ? {} : { trigger }),
+    channels: lookupChannels.slice(),
+    addedCandidates,
+    dedupedUrls,
+  })
+
+  const runLookup = async (fallback: boolean): Promise<void> => {
+    if (isAborted(signal)) throw cancelledError()
+    let result: Awaited<ReturnType<typeof lookupOaLocations>>
+    try {
+      result = await lookupOaLocations(paper, {
+        contactEmail: settings.contactEmail,
+        timeoutMs: Math.min(settings.requestTimeoutMs, 12_000),
+        signal,
+      })
+    } catch (error) {
+      if (isAborted(signal)) throw cancelledError()
+      throw error
+    }
+    if (isAborted(signal)) throw cancelledError()
+    const attempted = new Set(result.attempted ?? [])
+    const sources = ['openalex', 'europepmc', 'openaire', 'unpaywall'] as const
+    for (const source of sources) {
+      const channel = { channel: source, at: at() } as const
+      if (!attempted.has(source)) {
+        const detail =
+          source === 'unpaywall'
+            ? settings.contactEmail === ''
+              ? '未配置联系邮箱'
+              : '无 DOI'
+            : paper.doi === ''
+              ? '无可用标识'
+              : '跳过'
+        const entry: PdfChannelAttempt = { ...channel, status: 'skipped', detail }
+        channels.push(entry)
+        lookupChannels.push(entry)
+        continue
+      }
+      const failure = result.sourceErrors?.[source]
+      let entry: PdfChannelAttempt
+      if (failure !== undefined) {
+        entry = { ...channel, status: 'error', detail: failure }
+      } else {
+        const count = result.sourceCounts?.[source] ?? 0
+        entry = { ...channel, status: count > 0 ? 'ok' : 'empty', count }
+      }
+      channels.push(entry)
+      lookupChannels.push(entry)
+    }
+    locations = mergeOaLocations([locations, result.locations])
+    lookedUp = true
+    if (fallback) trigger = 'fallback-after-exhausted'
+  }
+
+  const tryCandidate = async (
+    url: string,
+  ): Promise<{ ok: true; buffer: Buffer; url: string } | null> => {
+    if (isAborted(signal)) throw cancelledError()
+    const key = oaUrlKey(url)
+    if (tried.has(key)) {
+      dedupedUrls += 1
+      return null
+    }
+    tried.add(key)
     const started = Date.now()
     try {
       const buffer = await fetchPdf(url, {
@@ -142,9 +222,16 @@ export async function resolvePdf(
         timeoutMs: settings.pdfTimeoutMs,
         retryCount: settings.pdfRetryCount,
       })
-      return { ok: true, status: 'available', buffer, url, links, attempts }
+      channels.push({
+        channel: 'direct',
+        status: 'ok',
+        detail: `${hostOf(url)} · 成功 ${formatMb(buffer.length)}`,
+        at: at(),
+        count: 1,
+      })
+      return { ok: true, buffer, url }
     } catch (error) {
-      if (signal?.aborted === true) throw error
+      if (isAborted(signal)) throw error
       const failure =
         error instanceof PdfFetchError
           ? error
@@ -158,32 +245,134 @@ export async function resolvePdf(
         ...(failure.status === undefined ? {} : { status: failure.status }),
         ms: Date.now() - started,
       })
+      channels.push({
+        channel: 'direct',
+        status: channelStatusOf(failure),
+        detail: `${hostOf(url)} · ${failure.message}`,
+        at: at(),
+        count: 1,
+      })
       if (failure.kind === 'blocked') sawBlocked = true
       if (failure.kind === 'paywalled') sawPaywalled = true
+      return null
     }
   }
 
+  const lastFailure = (): PdfFetchError | null => last
+
+  const tryAll = async (): Promise<{ ok: true; buffer: Buffer; url: string } | null> => {
+    for (const url of pdfLinksOf(locations)) {
+      const success = await tryCandidate(url)
+      if (success !== null) return success
+    }
+    return null
+  }
+
+  if (settings.enableOaLookup && !hasDirectPdf) {
+    await runLookup(false)
+  } else if (settings.enableOaLookup && hasDirectPdf) {
+    skippedInitially = true
+  }
+
+  let success = await tryAll()
+
+  // D02：首轮候选全部失败且此前因明确 OA 直链跳过反查时，补查一次开放版本。
+  if (
+    success === null &&
+    !lookedUp &&
+    settings.enableOaLookup &&
+    (paper.doi !== '' || paper.ids.pmcid !== '') &&
+    !isAborted(signal)
+  ) {
+    const before = new Set(tried)
+    await runLookup(true)
+    const fresh: string[] = []
+    const seen = new Set<string>()
+    for (const url of pdfLinksOf(locations)) {
+      const key = oaUrlKey(url)
+      if (before.has(key)) {
+        dedupedUrls += 1
+        continue
+      }
+      if (seen.has(key)) {
+        dedupedUrls += 1
+        continue
+      }
+      seen.add(key)
+      fresh.push(url)
+    }
+    addedCandidates = fresh.length
+    for (const url of fresh) {
+      const attempt = await tryCandidate(url)
+      if (attempt !== null) {
+        success = attempt
+        break
+      }
+    }
+  }
+
+  if (success !== null) {
+    return {
+      ok: true,
+      status: 'available',
+      buffer: success.buffer,
+      url: success.url,
+      links: linksOf(),
+      attempts,
+      lookup: lookupSummary(),
+      channels,
+    }
+  }
+
+  const candidateCount = attempts.length
+  const finalFailure: PdfFetchError | null = lastFailure()
   const status: PdfStatus = sawBlocked ? 'blocked' : sawPaywalled ? 'paywalled' : 'failed'
   const reason: PdfFailureReason =
-    last === null
+    finalFailure === null
       ? 'no-candidate'
       : sawBlocked
         ? 'blocked'
         : sawPaywalled
           ? 'paywalled'
-          : last.kind === 'not_pdf'
+          : finalFailure.kind === 'not_pdf'
             ? 'not-pdf'
             : 'failed'
-  const detail = last === null ? '未找到可后台下载的开放获取 PDF' : last.message
-  const resolution: PdfResolution = {
+  const detail = finalFailure === null ? '未找到可后台下载的开放获取 PDF' : finalFailure.message
+  return {
     ok: false,
     status,
     reason,
-    error: pdfFailureMessage(reason, detail, candidates.length),
-    links,
+    error: pdfFailureMessage(reason, detail, candidateCount),
+    links: linksOf(),
     attempts,
+    lookup: lookupSummary(),
+    channels,
   }
-  return resolution
+}
+
+function cancelledError(): PdfFetchError {
+  return new PdfFetchError('failed', '请求已取消')
+}
+
+function formatMb(bytes: number): string {
+  return `${Math.max(0.1, Math.round((bytes / 1024 / 1024) * 10) / 10)} MB`
+}
+
+function channelStatusOf(failure: PdfFetchError): PdfChannelAttempt['status'] {
+  switch (failure.kind) {
+    case 'paywalled':
+      return 'paywalled'
+    case 'blocked':
+      return 'blocked'
+    case 'not_pdf':
+      return 'not-pdf'
+    case 'too_large':
+      return 'too_large'
+    case 'unsafe':
+      return 'unsafe'
+    default:
+      return /超时|timeout|timed out/iu.test(failure.message) ? 'timeout' : 'error'
+  }
 }
 
 export interface FetchPdfOptions {
@@ -203,7 +392,7 @@ export async function fetchPdf(url: string, options: FetchPdfOptions = {}): Prom
     try {
       return await withHostSlot(host, options.signal, () => fetchPdfOnce(url, options))
     } catch (error) {
-      if (options.signal?.aborted === true) throw error
+      if (isAborted(options.signal)) throw error
       const failure =
         error instanceof PdfFetchError
           ? error
@@ -295,7 +484,7 @@ async function fetchPdfOnce(url: string, options: FetchPdfOptions): Promise<Buff
       }
       return buffer
     } catch (error) {
-      if (options.signal?.aborted === true) throw error
+      if (isAborted(options.signal)) throw error
       if (error instanceof PdfFetchError) throw error
       if (controller.signal.aborted) {
         throw new PdfFetchError('failed', '下载超时')
@@ -323,7 +512,7 @@ function htmlFailure(head: Buffer, contentType: string, headers: Headers): PdfFe
 
 function sleep(ms: number, signal: AbortSignal | undefined): Promise<void> {
   return new Promise((resolve, reject) => {
-    if (signal?.aborted === true) {
+    if (isAborted(signal)) {
       reject(new PdfFetchError('failed', '请求已取消'))
       return
     }
@@ -381,8 +570,8 @@ async function writePdfAtomic(path: string, buffer: Buffer): Promise<void> {
   }
 }
 
-/** 已存在的文件是否是可用的 PDF（magic + 尾部完整）。 */
-async function isValidPdfFile(path: string): Promise<boolean> {
+/** 已存在的文件是否是可用的 PDF（magic + 尾部完整）；批次恢复复核复用。 */
+export async function isValidPdfFile(path: string): Promise<boolean> {
   try {
     const info = await stat(path)
     if (!info.isFile() || info.size < 10) return false
@@ -595,4 +784,8 @@ function isPrivateAddress(address: string): boolean {
     (a === 172 && b >= 16 && b <= 31) ||
     (a === 192 && b === 168)
   )
+}
+
+function isAborted(signal: AbortSignal | undefined): boolean {
+  return signal?.aborted === true
 }

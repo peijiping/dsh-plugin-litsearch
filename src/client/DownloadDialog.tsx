@@ -10,7 +10,13 @@ import type { CSSProperties, ReactElement } from 'react'
 
 import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 
-import { isManualPdfFailure, type PaperState } from '../search/types'
+import {
+  isManualPdfFailure,
+  type DownloadBatch,
+  type DownloadBatchItem,
+  type DownloadBatchStatus,
+  type PaperState,
+} from '../search/types'
 import { SpinnerIcon } from './icons'
 import { tpl, type Translate } from './locales'
 import type { PdfDownloadUi } from './pdfActions'
@@ -64,6 +70,18 @@ interface Props {
   onConfirm(): void
   onCancel?(): void
   onClose(): void
+  /** D03：Host 批次逐项状态；给出后按 Host 状态展示与操作。 */
+  hostItems?: readonly DownloadBatchItem[]
+  batchStatus?: DownloadBatchStatus
+  pauseReason?: DownloadBatch['pauseReason']
+  reportId?: string
+  errorMessage?: string
+  onPause?(): void
+  onResume?(): void
+  onRetryRecoverable?(): void
+  onRetryItem?(paperId: string): void
+  onReviewIdentity?(paperId: string): void
+  onOpenReport?(): void
 }
 
 /** 单篇的展示状态：即时状态优先，其次回落到 Host 记录的文献状态。 */
@@ -111,21 +129,58 @@ export function DownloadDialog({
   onConfirm,
   onCancel,
   onClose,
-}: Props): ReactElement {
-  const phases = items.map((item) => phaseOf(item.paperId, states, downloads))
-  const downloaded = phases.filter((phase) => phase === 'downloaded').length
-  const downloading = phases.filter((phase) => phase === 'downloading').length
-  const manual = phases.filter((phase) => phase === 'manual').length
-  const failed = phases.filter((phase) => phase === 'failed').length
-  const pending = phases.filter((phase) => phase === 'pending').length
+  hostItems,
+  batchStatus,
+  pauseReason,
+  reportId,
+  errorMessage,
+  onPause,
+  onResume,
+  onRetryRecoverable,
+  onRetryItem,
+  onReviewIdentity,
+  onOpenReport,
+}: Props): ReactElement | null {
+  if (!open) return null
+  const hostById = new Map((hostItems ?? []).map((item) => [item.paperId, item]))
+  const phases = items.map((item) => {
+    const host = hostById.get(item.paperId)
+    if (host !== undefined) return hostPhase(host.status)
+    return phaseOf(item.paperId, states, downloads)
+  })
+  const hostCounts =
+    hostItems === undefined
+      ? undefined
+      : {
+          downloaded: hostItems.filter((item) =>
+            ['saved', 'saved-unverified', 'review'].includes(item.status),
+          ).length,
+          downloading: hostItems.filter((item) => item.status === 'downloading').length,
+          manual: hostItems.filter((item) =>
+            ['needs-permission', 'web-only'].includes(item.status),
+          ).length,
+          failed: hostItems.filter((item) => ['retryable', 'not-found'].includes(item.status)).length,
+          pending: hostItems.filter((item) => item.status === 'pending').length,
+        }
+  const downloaded = hostCounts?.downloaded ?? phases.filter((phase) => phase === 'downloaded').length
+  const downloading = hostCounts?.downloading ?? phases.filter((phase) => phase === 'downloading').length
+  const manual = hostCounts?.manual ?? phases.filter((phase) => phase === 'manual').length
+  const failed = hostCounts?.failed ?? phases.filter((phase) => phase === 'failed').length
+  const pending = hostCounts?.pending ?? phases.filter((phase) => phase === 'pending').length
   const total = items.length
   const done = total - pending - downloading
   const rate = total === 0 ? 0 : Math.round((done / total) * 100)
   // 没有待下载、也没有在下载的条目时即为完成（全都已下载时立刻完成）。
-  const complete = total > 0 && pending === 0 && downloading === 0
-  // Host 返回值里的 skipped 才是真的没下载；普通成功也计为 downloaded。
+  const complete =
+    hostItems === undefined
+      ? total > 0 && pending === 0 && downloading === 0
+      : batchStatus === 'completed' || batchStatus === 'canceled' || batchStatus === 'failed'
+  const retryableCount =
+    hostItems?.filter((item) => item.status === 'retryable' && item.retryable === true).length ?? 0
+  const paused = batchStatus === 'paused' || batchStatus === 'interrupted'
+  const active = batchStatus === 'running' || batchStatus === 'queued'
   const skipped = items.filter((item) => downloads[item.paperId]?.skipped === true).length
-  const allSkipped = complete && total > 0 && skipped === total
+  const allSkipped = complete && total > 0 && skipped === total && hostItems === undefined
   const description = tpl(
     origin === 'model'
       ? started
@@ -153,6 +208,26 @@ export function DownloadDialog({
           <div className="ls-dialog-footer" style={FOOTER_STYLE}>
             <span style={statusStyle}>{tpl(t('batch.progress'), { done, total })}</span>
             <div style={FOOTER_ACTIONS_STYLE}>
+              {active && onPause !== undefined && (
+                <Button className="ls-btn ls-btn-ghost ls-btn-compact" variant="outline" size="sm" type="button" onClick={onPause}>
+                  {t('batch.pause')}
+                </Button>
+              )}
+              {paused && onResume !== undefined && (
+                <Button className="ls-btn ls-btn-primary ls-btn-compact" variant="primary" size="sm" type="button" onClick={onResume}>
+                  {t('batch.resume')}
+                </Button>
+              )}
+              {!active && retryableCount > 0 && onRetryRecoverable !== undefined && (
+                <Button className="ls-btn ls-btn-ghost ls-btn-compact" variant="outline" size="sm" type="button" onClick={onRetryRecoverable}>
+                  {tpl(t('batch.retryRecoverable'), { n: retryableCount })}
+                </Button>
+              )}
+              {reportId !== undefined && onOpenReport !== undefined && (
+                <Button className="ls-btn ls-btn-ghost ls-btn-compact" variant="outline" size="sm" type="button" onClick={onOpenReport}>
+                  {t('batch.viewReport')}
+                </Button>
+              )}
               {onCancel !== undefined && !cancelled && !complete && (
                 <Button className="ls-btn ls-btn-ghost ls-btn-compact" variant="outline" size="sm" type="button" onClick={onCancel}>
                   {t('batch.cancel')}
@@ -209,52 +284,71 @@ export function DownloadDialog({
       {!started && defaultDir !== '' && (
         <div style={DIR_HINT_STYLE}>{tpl(t('batch.dirHint'), { path: defaultDir })}</div>
       )}
-      <div style={OVERVIEW_STYLE} role="status" aria-live="polite">
-        {origin === 'model' && (
-          <div style={MODEL_BADGE_STYLE}>
-            <span style={MODEL_TAG_STYLE}>{t('batch.originModel')}</span>
-            {scopeLabel !== undefined && scopeLabel !== '' && <span>{scopeLabel}</span>}
-            {reason !== undefined && reason !== '' && (
-              <span style={REASON_STYLE} title={reason}>
-                {reason}
-              </span>
-            )}
-          </div>
-        )}
-        <div style={COUNTS_STYLE}>
-          <span>{tpl(t('batch.total'), { n: total })}</span>
-          <span style={{ color: PHASE_COLOR.downloaded }}>
-            {tpl(t('batch.downloaded'), { n: downloaded })}
-          </span>
-          <span style={{ color: PHASE_COLOR.downloading }}>
-            {tpl(t('batch.downloading'), { n: downloading })}
-          </span>
-          <span>{tpl(t('batch.pending'), { n: pending })}</span>
-          <span style={{ color: PHASE_COLOR.manual }}>
-            {tpl(t('batch.manual'), { n: manual })}
-          </span>
-          <span style={{ color: PHASE_COLOR.failed }}>
-            {tpl(t('batch.failed'), { n: failed })}
-          </span>
+      {hostItems !== undefined && (
+        <div style={DIR_HINT_STYLE} title={t('batch.hostHint')}>
+          {pauseReason === undefined ? t('batch.hostHint') : t(`batch.pauseReason.${pauseReason}`)}
         </div>
-        <div style={BAR_TRACK_STYLE}>
-          <div style={{ ...BAR_FILL_STYLE, width: `${rate}%` }} />
+      )}
+      {errorMessage !== undefined && errorMessage !== '' && (
+        <div style={{ ...ROW_ERROR_STYLE, marginBottom: 8 }}>
+          {tpl(t('batch.startError'), { message: errorMessage })}
         </div>
-        {complete && (
-          <div style={COMPLETE_STYLE}>
-            {allSkipped ? t('batch.allSkipped') : t('batch.complete')}
-          </div>
-        )}
-        {cancelled && <div style={CANCELLED_STYLE}>{t('batch.cancelled')}</div>}
-      </div>
+      )}
+      {(started || origin === 'model') && (
+        <div style={OVERVIEW_STYLE} role="status" aria-live="polite">
+          {origin === 'model' && (
+            <div style={MODEL_BADGE_STYLE}>
+              <span style={MODEL_TAG_STYLE}>{t('batch.originModel')}</span>
+              {scopeLabel !== undefined && scopeLabel !== '' && <span>{scopeLabel}</span>}
+              {reason !== undefined && reason !== '' && (
+                <span style={REASON_STYLE} title={reason}>
+                  {reason}
+                </span>
+              )}
+            </div>
+          )}
+          {started && (
+            <>
+              <div style={COUNTS_STYLE}>
+                <span>{tpl(t('batch.total'), { n: total })}</span>
+                <span style={{ color: PHASE_COLOR.downloaded }}>
+                  {tpl(t('batch.downloaded'), { n: downloaded })}
+                </span>
+                <span style={{ color: PHASE_COLOR.downloading }}>
+                  {tpl(t('batch.downloading'), { n: downloading })}
+                </span>
+                <span>{tpl(t('batch.pending'), { n: pending })}</span>
+                <span style={{ color: PHASE_COLOR.manual }}>
+                  {tpl(t('batch.manual'), { n: manual })}
+                </span>
+                <span style={{ color: PHASE_COLOR.failed }}>
+                  {tpl(t('batch.failed'), { n: failed })}
+                </span>
+              </div>
+              <div style={BAR_TRACK_STYLE}>
+                <div style={{ ...BAR_FILL_STYLE, width: `${rate}%` }} />
+              </div>
+              {complete && (
+                <div style={COMPLETE_STYLE}>
+                  {allSkipped ? t('batch.allSkipped') : t('batch.complete')}
+                </div>
+              )}
+              {cancelled && <div style={CANCELLED_STYLE}>{t('batch.cancelled')}</div>}
+            </>
+          )}
+        </div>
+      )}
 
       <ul style={LIST_STYLE}>
         {items.map((item, index) => {
+          const host = hostById.get(item.paperId)
           const phase = phases[index] ?? 'pending'
-          const error =
-            phase === 'failed' || phase === 'manual'
+          const error = host !== undefined
+            ? host.error
+            : phase === 'failed' || phase === 'manual'
               ? errorOf(item.paperId, states, downloads)
               : undefined
+          const chipLabel = host !== undefined ? t(`batch.hostStatus.${host.status}`) : t(`batch.status.${phase}`)
           return (
             <li key={item.paperId} style={ROW_STYLE}>
               <span style={INDEX_STYLE}>{index + 1}</span>
@@ -280,10 +374,29 @@ export function DownloadDialog({
                     {error}
                   </span>
                 )}
+                {host !== undefined && host.attempts > 0 && (
+                  <span style={ROW_META_STYLE}>
+                    {`${host.attempts} 次尝试${host.recovered === true ? ' · 恢复复核' : ''}`}
+                  </span>
+                )}
+                {host !== undefined && (host.retryable === true || host.status === 'review' || host.status === 'saved-unverified') && (
+                  <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    {host.retryable === true && host.status === 'retryable' && onRetryItem !== undefined && (
+                      <button type="button" style={ROW_LINK_STYLE} onClick={() => onRetryItem(item.paperId)}>
+                        {t('batch.itemRetry')}
+                      </button>
+                    )}
+                    {(host.status === 'review' || host.status === 'saved-unverified') && onReviewIdentity !== undefined && (
+                      <button type="button" style={ROW_LINK_STYLE} onClick={() => onReviewIdentity(item.paperId)}>
+                        {t('batch.review')}
+                      </button>
+                    )}
+                  </span>
+                )}
               </div>
-              <span style={{ ...STATUS_CHIP_STYLE, color: PHASE_COLOR[phase] }}>
-                {phase === 'downloading' && <SpinnerIcon />}
-                {t(`batch.status.${phase}`)}
+              <span style={{ ...STATUS_CHIP_STYLE, color: hostColor(host?.status) ?? PHASE_COLOR[phase] }}>
+                {(phase === 'downloading' || host?.status === 'downloading') && <SpinnerIcon />}
+                {chipLabel}
               </span>
             </li>
           )
@@ -506,4 +619,34 @@ const CANCELLED_STYLE: CSSProperties = {
   fontSize: 12,
   fontWeight: 500,
   color: ERROR,
+}
+
+const ROW_LINK_STYLE: CSSProperties = {
+  padding: 0,
+  border: 'none',
+  background: 'none',
+  color: ACCENT,
+  fontSize: 12,
+  cursor: 'pointer',
+  fontFamily: 'inherit',
+}
+
+function hostPhase(status: DownloadBatchItem['status']): BatchPhase {
+  if (status === 'downloading') return 'downloading'
+  if (status === 'saved' || status === 'saved-unverified' || status === 'review' || status === 'web-only') {
+    return 'downloaded'
+  }
+  if (status === 'needs-permission') return 'manual'
+  if (status === 'retryable' || status === 'not-found') return 'failed'
+  return 'pending'
+}
+
+function hostColor(status: DownloadBatchItem['status'] | undefined): string | undefined {
+  if (status === undefined) return undefined
+  if (status === 'saved') return 'var(--ls-success)'
+  if (status === 'saved-unverified' || status === 'review' || status === 'web-only') return 'var(--ls-warn)'
+  if (status === 'needs-permission') return 'var(--ls-warn)'
+  if (status === 'retryable' || status === 'not-found') return ERROR
+  if (status === 'downloading') return ACCENT
+  return 'var(--ls-ink-2)'
 }

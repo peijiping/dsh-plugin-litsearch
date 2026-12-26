@@ -5,8 +5,10 @@ import { matchesIdentifier, parseIdentifier } from '../search/lookup.js'
 import { asRecord, stripTags } from '../search/normalize.js'
 import {
   RESULT_PAGE_SIZE, SOURCE_IDS, TASK_LANGUAGES, TRANSLATE_ENGINES, TRANSLATE_TARGETS,
-  type PanelOperation, type Paper, type SearchTask,
+  type DownloadBatchItem, type PanelOperation, type Paper, type SearchTask,
 } from '../search/types.js'
+import { MISSING_GROUPS, isSafeLandingUrl } from '../search/fulltext.js'
+import { MISSING_GROUP_LABELS } from './export/missing.js'
 import { readAttachmentPdf, readLocalPdf, sessionPdfs, type AttachmentStoreLike, type SessionFilesLike } from './model-attachments.js'
 import { toPaperFilter } from './tasks/download.js'
 import { pdfStatusOf } from './tasks/filter.js'
@@ -380,15 +382,93 @@ export function modelOperations(service: TaskService, deps: ModelOperationDeps):
         return response
       }),
     tool('literature_transfer',
-      '查询当前轮次的逐篇 PDF 下载和 Zotero 同步结果。status 可只看下载失败或指定分类内已存题录但缺 PDF 的条目。resumeAttachments 仅为已核验存入指定分类、缺少附件的条目补传 PDF。',
-      ['status', 'resumeAttachments'], {
+      '查询 Host 下载批次、缺失全文报告与 Zotero 同步结果。status 读取批次状态（可按 commandId / batchId 读取，宿主重启后仍可读；无批次时回退到本轮指令记录），并可按 filter 只看下载失败或已存题录但缺 PDF 的条目；report 读取同一份缺失全文报告（六组计数与条目，不含本地路径 / 签名链接）；resumeAttachments 仅为已核验存入指定分类、缺少附件的条目补传 PDF。',
+      ['status', 'report', 'resumeAttachments'], {
         taskId, paperId, identifier, limit, offset, collection: text('Zotero 分类名称或 ID。补传时必填。'),
         filter: oneOf(['all', 'downloadFailures', 'pendingAttachments'] as const),
         commandId: text('下载或 Zotero 工具返回的指令 ID，可读取这一批的实际结果。'),
+        batchId: text('Host 下载批次 id；与 commandId 二选一，report 时用于限定到该批次的缺失报告。'),
       }, async (args, sessionId) => {
+        const action = string(args, 'action')
         const commandId = string(args, 'commandId')
-        if (args['action'] === 'status' && commandId !== undefined) {
-          return toJson(service.transfers.details(commandId, sessionId, integer(args, 'offset', 0) ?? 0, integer(args, 'limit', 1, 100) ?? 20))
+        const batchIdParam = string(args, 'batchId')
+        const from = integer(args, 'offset', 0) ?? 0
+        const size = integer(args, 'limit', 1, 100) ?? 20
+        if (action === 'status' && (commandId !== undefined || batchIdParam !== undefined)) {
+          const task = await modelTask(service, sessionId, string(args, 'taskId'))
+          const batch = await service.downloadBatchFind(task.id, {
+            ...(batchIdParam === undefined ? {} : { batchId: batchIdParam }),
+            ...(commandId === undefined ? {} : { commandId }),
+          })
+          if (batch !== undefined) {
+            const filter = choice(args, 'filter', ['all', 'downloadFailures', 'pendingAttachments'] as const) ?? 'all'
+            const rows = batch.items.map(batchItemForModel)
+            const matched =
+              filter === 'downloadFailures'
+                ? rows.filter((row) =>
+                    ['retryable', 'needs-permission', 'not-found', 'saved-unverified', 'review', 'web-only'].includes(
+                      row.status,
+                    ),
+                  )
+                : rows
+            return toJson({
+              batchId: batch.id,
+              taskId: batch.taskId,
+              commandId: batch.commandId ?? commandId ?? null,
+              roundId: batch.roundId,
+              status: batch.status,
+              pauseReason: batch.pauseReason ?? null,
+              total: batch.total,
+              counts: batch.counts,
+              reportId: batch.reportId ?? null,
+              items: matched.slice(from, from + size),
+            })
+          }
+          if (batchIdParam !== undefined) throw new SearchError('not_found', '下载批次不存在')
+          if (commandId !== undefined) {
+            return toJson(service.transfers.details(commandId, sessionId, from, size))
+          }
+        }
+        if (action === 'report') {
+          const task = await modelTask(service, sessionId, string(args, 'taskId'))
+          const batch = await service.downloadBatchFind(task.id, {
+            ...(batchIdParam === undefined ? {} : { batchId: batchIdParam }),
+            ...(commandId === undefined ? {} : { commandId }),
+          })
+          const report = await service.missingReport(
+            task.id,
+            batch === undefined ? { scope: 'task' } : { batchId: batch.id },
+          )
+          const pending = MISSING_GROUPS.reduce((sum, group) => sum + report.groups[group].length, 0)
+          return toJson({
+            reportId: report.id,
+            taskId: task.id,
+            batchId: report.batchId ?? null,
+            roundId: report.roundId,
+            scope: report.scope,
+            createdAt: report.createdAt,
+            denominator: report.denominator,
+            confirmed: Math.max(0, report.denominator - pending),
+            pending,
+            resolved: Object.keys(report.resolutions).length,
+            groups: MISSING_GROUPS.map((group) => ({
+              group,
+              label: MISSING_GROUP_LABELS[group],
+              count: report.groups[group].length,
+              items: report.groups[group].map((item) => ({
+                paperId: item.paperId,
+                title: item.title,
+                doi: item.ids.doi ?? null,
+                pmid: item.ids.pmid ?? null,
+                pmcid: item.ids.pmcid ?? null,
+                arxivId: item.ids.arxivId ?? null,
+                landingUrl: item.landingUrl ?? null,
+                reason: item.reason,
+                lastAttemptAt: item.lastAttemptAt ?? null,
+                suggestedAction: item.suggestedAction,
+              })),
+            })),
+          })
         }
         const task = await modelTask(service, sessionId, string(args, 'taskId'))
         const filter = choice(args, 'filter', ['all', 'downloadFailures', 'pendingAttachments'] as const)
@@ -412,8 +492,6 @@ export function modelOperations(service: TaskService, deps: ModelOperationDeps):
           }
         })
         const matched = rows.filter((row) => filter === 'downloadFailures' ? row.downloadFailed : filter === 'pendingAttachments' ? row.pendingAttachment : true)
-        const from = integer(args, 'offset', 0) ?? 0
-        const size = integer(args, 'limit', 1, 100) ?? 20
         if (args['action'] === 'status') return toJson({ taskId: task.id, total: matched.length, items: matched.slice(from, from + size) })
         if (target === undefined) throw new SearchError('bad_request', '补传必须指定 Zotero 分类')
         const candidates = matched.filter((row) => row.pendingAttachment).slice(from, from + size)
@@ -533,4 +611,37 @@ function settingsTool(service: TaskService, deps: ModelOperationDeps): Operation
       }
       return update()
     })
+}
+
+function batchItemForModel(item: DownloadBatchItem): {
+  paperId: string
+  title: string
+  status: DownloadBatchItem['status']
+  attempts: number
+  retryable: boolean
+  reason: DownloadBatchItem['reason'] | null
+  error: string | null
+  action: DownloadBatchItem['action'] | null
+  lastAttemptAt: string | null
+  nextRetryAt: string | null
+  recovered?: boolean
+  links: Array<{ kind: string; source: string; oa: boolean; url: string }>
+} {
+  const links = (item.links ?? [])
+    .filter((link) => isSafeLandingUrl(link.url) || link.url.startsWith('https://doi.org/'))
+    .map((link) => ({ kind: link.kind, source: link.source, oa: link.oa, url: link.url }))
+  return {
+    paperId: item.paperId,
+    title: item.title,
+    status: item.status,
+    attempts: item.attempts,
+    retryable: item.retryable === true,
+    reason: item.reason ?? null,
+    error: item.error ?? null,
+    action: item.action ?? null,
+    lastAttemptAt: item.lastAttemptAt ?? null,
+    nextRetryAt: item.nextRetryAt ?? null,
+    ...(item.recovered === true ? { recovered: true } : {}),
+    links,
+  }
 }

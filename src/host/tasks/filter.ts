@@ -4,6 +4,7 @@
  * 任何新筛选条件都必须先加到这里，避免列表与统计出现两套过滤逻辑。
  */
 
+import { deriveFullTextStatus, type FullTextCategory } from '../../search/fulltext.js'
 import { paperRelevance } from '../../search/relevance.js'
 import type {
   Paper,
@@ -29,12 +30,14 @@ export interface PaperFilter {
   language?: TaskLanguage
   /** 只保留已有 PDF 直链或已下载的论文。 */
   hasPdf?: boolean
-  /** 只保留尚无可用全文（PDF 或 EPMC HTML）的论文。 */
+  /** 只保留尚无已核实全文的论文（D01 新口径 = !derived.confirmed）。 */
   missingFullText?: boolean
   /** 只保留非低相关论文（旧任务无相关性数据时不过滤）。 */
   onlyRelevant?: boolean
-  /** 只保留可获取全文（PDF 直链、已下载或仅 HTML）的论文，与 missingFullText 互补。 */
+  /** 只保留已核实全文（文件已确认或已读网页）的论文，与 missingFullText 互补。 */
   hasFullText?: boolean
+  /** D01：只保留派生展示状态恰为该类的论文。 */
+  fullText?: FullTextCategory
   /** 只保留有效全文状态恰为该值的论文（与覆盖率的 pdfStatusOf 同一口径）。 */
   pdfStatus?: PdfStatus
   /** 只保留归入该分组的论文。 */
@@ -82,11 +85,11 @@ export function filterPapers(task: SearchTask, filter: PaperFilter = {}): Paper[
     if (filter.hasPdf === true && pdfStatusOf(task, paper) !== 'downloaded' && paper.pdfUrl === '') {
       return false
     }
-    if (filter.missingFullText === true || filter.hasFullText === true) {
-      const status = pdfStatusOf(task, paper)
-      const reachable = isFullTextReachable(status)
-      if (filter.missingFullText === true && reachable) return false
-      if (filter.hasFullText === true && !reachable) return false
+    if (filter.missingFullText === true || filter.hasFullText === true || filter.fullText !== undefined) {
+      const derived = deriveFullTextStatus(paper, task.states[paper.paperId])
+      if (filter.missingFullText === true && derived.confirmed) return false
+      if (filter.hasFullText === true && !derived.confirmed) return false
+      if (filter.fullText !== undefined && derived.category !== filter.fullText) return false
     }
     if (filter.pdfStatus !== undefined && pdfStatusOf(task, paper) !== filter.pdfStatus) {
       return false
@@ -206,6 +209,7 @@ export function filterKey(filter: PaperFilter): string {
     filter.hasPdf === true ? '1' : '',
     filter.missingFullText === true ? '1' : '',
     filter.hasFullText === true ? '1' : '',
+    filter.fullText ?? '',
     filter.pdfStatus ?? '',
     filter.groupId ?? '',
     filter.venue ?? '',

@@ -6,6 +6,7 @@ import { activeRoundOf } from '../tasks/rounds.js'
  */
 
 import type { Paper } from '../../search/types.js'
+import { summarizeFullText } from '../../search/fulltext.js'
 import { compareTasks } from '../tasks/compare.js'
 import { stateOf } from '../tasks/states.js'
 import type { ExportContext } from './common.js'
@@ -95,6 +96,16 @@ export function renderMarkdown(context: ExportContext): string {
   const oa = papers.filter((paper) => paper.openAccess).length
   const pdf = papers.filter((paper) => paper.pdfUrl !== '').length
   lines.push(`- 开放获取 ${oa} 篇，PDF 直链 ${pdf} 篇，其余 ${papers.length - oa} 篇需自行获取。`)
+  const summary = summarizeFullText(papers, task.states)
+  lines.push(
+    `- 已核实全文 ${summary.confirmed.union} / ${summary.total}（${
+      summary.confirmed.rate === null ? '—' : `${Math.round(summary.confirmed.rate * 100)}%`
+    }）：已核实文件 ${summary.confirmed.file}，仅已读网页 ${summary.confirmed.web}。`,
+  )
+  lines.push(
+    `- 未核实 ${summary.missing} 篇：文件已保存·身份未核实 ${summary.categories['saved-unverified']}，仅有链接 ${summary.categories.candidate}，需权限 ${summary.categories['needs-permission']}，暂时失败 ${summary.categories.failed}，未找到 ${summary.categories.none}。`,
+  )
+  if (summary.lastCheckedAt !== null) lines.push(`- 最近核实时间：${summary.lastCheckedAt}`)
   lines.push('')
 
   if (base !== undefined) {

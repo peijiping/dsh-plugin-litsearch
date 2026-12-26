@@ -1,4 +1,5 @@
 import type { Alias, Evidence, ProviderPage, ResumePosition } from './evidence.js'
+import type { FullTextDerived, FullTextSummary } from './fulltext.js'
 import type { RankingMeta, RankingSnapshot, RecommendationBatch, RecommendationMeta } from './ranking.js'
 import type { ReportMaterial, ReportNotes, SubmissionComparison, SubmissionSummary, SubmissionRoundRef } from './submission.js'
 /**
@@ -189,6 +190,8 @@ export interface Paper extends PaperMetadata {
   relevance?: PaperRelevance
   supplement?: { kind: PaperIdentifierKind; id: string; addedAt: string }
   risBatchIds?: string[]
+  /** `/results` 响应附带的派生全文状态；不落盘。 */
+  fullText?: FullTextDerived
 }
 
 export interface RisImportMetadata {
@@ -487,6 +490,159 @@ export function isManualPdfFailure(reason: PdfFailureReason | undefined): boolea
   return reason !== undefined && reason !== 'failed'
 }
 
+/** D05：PDF 正文身份匹配结论。 */
+export type PdfIdentityState = 'matched' | 'conflict' | 'unverified' | 'unknown'
+
+export interface PdfIdentityEvidence {
+  state: PdfIdentityState
+  /** 匹配依据；未命中项也保留，供复核弹窗逐项对照。 */
+  checks: Array<{
+    field: 'bodyDoi' | 'metaDoi' | 'bodyTitle' | 'page1Title' | 'firstAuthor' | 'year' | 'filename'
+    expected?: string
+    actual?: string
+    matched: boolean
+  }>
+  decidedAt: string
+  decidedBy: 'auto' | 'user'
+  parser?: string
+  note?: string
+}
+
+export interface PdfFileEvidence {
+  /** 本地绝对路径只存 Host；导出不输出。 */
+  path: string
+  sha256?: string
+  bytes?: number
+  savedAt: string
+  exists?: boolean
+  checkedAt?: string
+  format?: 'pdf' | 'invalid' | 'unreadable'
+}
+
+export interface WebReadEvidence {
+  provider: 'europepmc' | 'pmc' | 'arxiv'
+  readAt: string
+  contentHash?: string
+  /** 由 fullText() 真实读取成功才写入；下载推断不写入。 */
+  verified: boolean
+}
+
+export interface PdfChannelAttempt {
+  channel: 'direct' | 'metadata' | 'openalex' | 'europepmc' | 'openaire' | 'unpaywall' | 'publisher-rule'
+  status: 'ok' | 'empty' | 'error' | 'skipped' | 'not-pdf' | 'paywalled' | 'blocked' | 'too_large' | 'unsafe' | 'timeout'
+  detail?: string
+  at: string
+  count?: number
+}
+
+export interface PdfFailureEvidence {
+  reason: PdfFailureReason | 'auth' | 'missing-file' | 'identity-conflict' | 'unknown'
+  detail?: string
+  at: string
+  attempts: PdfAttempt[]
+  channels: PdfChannelAttempt[]
+}
+
+export interface FullTextEvidence {
+  file?: PdfFileEvidence
+  identity?: PdfIdentityEvidence
+  web?: WebReadEvidence
+  failure?: PdfFailureEvidence
+  checkedAt?: string
+  lastAttemptAt?: string
+}
+
+/** D02：候选耗尽后的反查摘要。 */
+export interface OaLookupSummary {
+  performed: boolean
+  skippedInitially: boolean
+  trigger?: 'fallback-after-exhausted'
+  channels: PdfChannelAttempt[]
+  addedCandidates: number
+  dedupedUrls: number
+}
+
+export type DownloadBatchStatus =
+  | 'queued'
+  | 'running'
+  | 'paused'
+  | 'completed'
+  | 'canceled'
+  | 'interrupted'
+  | 'failed'
+
+export type DownloadBatchItemStatus =
+  | 'pending'
+  | 'downloading'
+  | 'saved'
+  | 'saved-unverified'
+  | 'web-only'
+  | 'needs-permission'
+  | 'retryable'
+  | 'not-found'
+  | 'review'
+  | 'canceled'
+
+export interface DownloadBatchItem {
+  paperId: string
+  title: string
+  source?: string
+  meta?: string
+  status: DownloadBatchItemStatus
+  attempts: number
+  lastAttemptAt?: string
+  nextRetryAt?: string
+  retryable?: boolean
+  error?: string
+  reason?: PdfFailureReason | 'auth' | 'missing-file' | 'identity-conflict' | 'unknown'
+  file?: { path: string; bytes?: number; sha256?: string; savedAt: string }
+  links?: OaLocation[]
+  action?: 'retry' | 'openOriginal' | 'associateLocal' | 'reviewIdentity' | 'none'
+  /** D02：最近一次尝试的渠道摘要（不落盘完整 attempts 时可省略）。 */
+  channels?: PdfChannelAttempt[]
+  /** 启动恢复复核时发现已落盘文件并收编。 */
+  recovered?: boolean
+}
+
+export interface DownloadBatch {
+  id: string
+  taskId: string
+  roundId: string | null
+  origin: 'panel' | 'model'
+  commandId?: string
+  scopeLabel: string
+  scope: DownloadScope
+  targetDir: string
+  createdAt: string
+  updatedAt: string
+  finishedAt?: string
+  status: DownloadBatchStatus
+  pauseReason?: 'user' | 'dir-unwritable' | 'round-changed' | 'task-deleted' | 'host-shutdown'
+  total: number
+  concurrency: number
+  items: DownloadBatchItem[]
+  snapshot?: { roundId?: string; orderHash?: string; recommendationBatchId?: string; rankingSnapshotId?: string }
+  counts?: Record<DownloadBatchItemStatus, number>
+  reportId?: string
+}
+
+export interface DownloadBatchSummary {
+  id: string
+  taskId: string
+  roundId: string | null
+  origin: 'panel' | 'model'
+  commandId?: string
+  scopeLabel: string
+  status: DownloadBatchStatus
+  pauseReason?: DownloadBatch['pauseReason']
+  total: number
+  counts: Record<DownloadBatchItemStatus, number>
+  createdAt: string
+  updatedAt: string
+  finishedAt?: string
+  reportId?: string
+}
+
 /** 文献 → Zotero 的同步状态；缺省表示尚未同步。 */
 export type ZoteroSyncStatus = 'synced' | 'partial' | 'failed'
 
@@ -509,6 +665,8 @@ export interface PaperState {
   zoteroCollection?: string
   /** 同步失败原因（面向用户的一句话）。 */
   zoteroError?: string
+  /** D01：全文证据（文件存在性 / 格式 / 身份、网页读取、失败记录与时间）。 */
+  pdfEvidence?: FullTextEvidence
 }
 
 export interface TaskGroup {
@@ -819,9 +977,11 @@ export interface TaskStatsReport {
   unavailableFullText: { paywalled: number; blocked: number; failed: number }
   /** 全文覆盖：与台账同一口径。 */
   fullText: FullTextCoverage
+  /** D01：七类派生状态的覆盖率汇总。 */
+  fullTextSummary?: FullTextSummary
 }
 
-/** 全文获取覆盖计数。 */
+/** 全文获取覆盖计数（旧键保留，供旧接口 / 旧界面兼容投影）。 */
 export interface FullTextCoverage {
   unknown: number
   available: number
@@ -831,6 +991,8 @@ export interface FullTextCoverage {
   paywalled: number
   blocked: number
   failed: number
+  /** D01：最近一次证据时间（ISO）。 */
+  lastCheckedAt?: string
 }
 
 // ---- P3：筛读、分组、对比与导出 -------------------------------------------
@@ -865,6 +1027,11 @@ export interface PdfDownloadResult {
   attempts?: PdfAttempt[]
   /** 记录中的文件已在目标目录里，本次未重新下载。 */
   skipped?: boolean
+  /** D02：反查摘要与渠道记录。 */
+  lookup?: OaLookupSummary
+  channels?: PdfChannelAttempt[]
+  /** D01：写回的全文证据（客户端即时展示用，落库以 Host 为准）。 */
+  evidence?: FullTextEvidence
 }
 
 /** 原生「选择文件夹」结果；`cancelled=true` 表示用户关掉了对话框。 */
@@ -1050,7 +1217,7 @@ export interface CompareResult {
   missing: ComparePaper[]
 }
 
-export type ExportFormat = 'csv' | 'ris' | 'bibtex' | 'md'
+export type ExportFormat = 'csv' | 'ris' | 'bibtex' | 'md' | 'missing-csv' | 'missing-md'
 
 export interface ExportFile {
   filename: string

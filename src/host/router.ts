@@ -21,6 +21,7 @@ import {
   WRITE_HEADER,
 } from '../search/config.js'
 import { SearchError } from '../search/errors.js'
+import { FULL_TEXT_CATEGORIES } from '../search/fulltext.js'
 import type { ReportNotes, SaveSubmission, SubmissionRoundRef } from '../search/submission.js'
 import { asRecord } from '../search/normalize.js'
 import { isSourceId } from '../search/providers/index.js'
@@ -91,7 +92,7 @@ const PDF_STATUSES: readonly PdfStatus[] = [
   'blocked',
   'failed',
 ]
-const EXPORT_FORMATS: readonly ExportFormat[] = ['csv', 'ris', 'bibtex', 'md']
+const EXPORT_FORMATS: readonly ExportFormat[] = ['csv', 'ris', 'bibtex', 'md', 'missing-csv', 'missing-md']
 const CLEANUP_SCOPES: readonly CleanupScope[] = ['tasks', 'pdf', 'all']
 const MAX_ANNOTATIONS = 50
 
@@ -729,6 +730,8 @@ function readResultsFilter(params: URLSearchParams): ResultsFilter {
   if (missingFullText === '1' || missingFullText === 'true') filter.missingFullText = true
   const hasFullText = params.get('hasFullText')
   if (hasFullText === '1' || hasFullText === 'true') filter.hasFullText = true
+  const fullText = readEnum(params.get('fullText') ?? undefined, 'fullText', FULL_TEXT_CATEGORIES)
+  if (fullText !== undefined) filter.fullText = fullText
   const pdfStatus = readEnum(params.get('pdfStatus') ?? undefined, 'pdfStatus', PDF_STATUSES)
   if (pdfStatus !== undefined) filter.pdfStatus = pdfStatus
   const groupId = params.get('groupId')?.trim() ?? ''
@@ -850,6 +853,222 @@ async function handleTasks(
 
   if (action === 'search-report' && req.method === 'GET') {
     ok(res, await service.searchReport(id, params.get('roundId') ?? undefined))
+    return
+  }
+
+  if (action === 'fulltext-summary' && req.method === 'GET' && seg.length === 3) {
+    ok(res, await service.fullTextSummary(id))
+    return
+  }
+
+  if (action === 'download-batches') {
+    if (seg.length === 3) {
+      if (req.method === 'GET') {
+        const status = readEnum(params.get('status') ?? 'all', 'status', ['active', 'all'] as const) ?? 'all'
+        ok(res, await service.downloadBatchList(id, status))
+        return
+      }
+      if (req.method === 'POST') {
+        const body = await readJsonBody(req)
+        const paperIds = readStringArray(body['paperIds'], 'paperIds', 500, 200)
+        const snapshotRaw = body['snapshot']
+        let snapshot:
+          | {
+              selectedIds?: string[]
+              roundId?: string
+              orderHash?: string
+              recommendationBatchId?: string
+              rankingSnapshotId?: string
+            }
+          | undefined
+        if (
+          snapshotRaw !== undefined &&
+          snapshotRaw !== null &&
+          typeof snapshotRaw === 'object' &&
+          !Array.isArray(snapshotRaw)
+        ) {
+          const record = snapshotRaw as Record<string, unknown>
+          const selected = readStringArray(record['selectedIds'], 'selectedIds', 1000, 200)
+          const roundId = readString(record['roundId'], 'roundId', 80)
+          const orderHash = readString(record['orderHash'], 'orderHash', 160)
+          const recommendationBatchId = readString(record['recommendationBatchId'], 'recommendationBatchId', 80)
+          const rankingSnapshotId = readString(record['rankingSnapshotId'], 'rankingSnapshotId', 80)
+          snapshot = {
+            ...(selected === null || selected === undefined ? {} : { selectedIds: selected }),
+            ...(roundId === undefined || roundId === '' ? {} : { roundId }),
+            ...(orderHash === undefined || orderHash === '' ? {} : { orderHash }),
+            ...(recommendationBatchId === undefined || recommendationBatchId === '' ? {} : { recommendationBatchId }),
+            ...(rankingSnapshotId === undefined || rankingSnapshotId === '' ? {} : { rankingSnapshotId }),
+          }
+        }
+        const dir = readString(body['dir'], 'dir', 4096)
+        const scope = readEnum(body['scope'], 'scope', [
+          'ids',
+          'selected',
+          'currentPage',
+          'currentView',
+          'pages',
+          'all',
+          'group',
+          'filters',
+        ] as const)
+        const origin = readEnum(body['origin'], 'origin', ['panel', 'model'] as const)
+        const commandId = readString(body['commandId'], 'commandId', 80)
+        const scopeLabel = readString(body['scopeLabel'], 'scopeLabel', 200)
+        ok(
+          res,
+          await service.downloadBatchStart(id, {
+            ...(paperIds === null || paperIds === undefined ? {} : { paperIds }),
+            ...(snapshot === undefined ? {} : { snapshot }),
+            ...(dir === undefined || dir === '' ? {} : { dir }),
+            ...(scope === undefined ? {} : { scope }),
+            ...(origin === undefined ? {} : { origin }),
+            ...(commandId === undefined || commandId === '' ? {} : { commandId }),
+            ...(scopeLabel === undefined || scopeLabel === '' ? {} : { scopeLabel }),
+          }),
+          201,
+        )
+        return
+      }
+      fail(res, 405, 'bad_request', 'download-batches 仅支持 GET / POST')
+      return
+    }
+    const batchId = seg[3]
+    if (batchId === undefined) {
+      fail(res, 404, 'not_found', '缺少下载批次 id')
+      return
+    }
+    const op = seg[4]
+    if (op === undefined) {
+      if (req.method !== 'GET') {
+        fail(res, 405, 'bad_request', '下载批次详情仅支持 GET')
+        return
+      }
+      ok(res, await service.downloadBatchGet(id, batchId))
+      return
+    }
+    if (req.method !== 'POST') {
+      fail(res, 405, 'bad_request', `下载批次操作 ${op} 仅支持 POST`)
+      return
+    }
+    if (op === 'pause') {
+      ok(res, await service.downloadBatchPause(id, batchId))
+      return
+    }
+    if (op === 'resume') {
+      ok(res, await service.downloadBatchResume(id, batchId))
+      return
+    }
+    if (op === 'cancel') {
+      ok(res, await service.downloadBatchCancel(id, batchId))
+      return
+    }
+    if (op === 'retry') {
+      const body = await readJsonBody(req)
+      const onlyRecoverable = body['onlyRecoverable']
+      if (onlyRecoverable !== undefined && typeof onlyRecoverable !== 'boolean') {
+        throw new SearchError('bad_request', 'onlyRecoverable 必须是布尔值')
+      }
+      ok(res, await service.downloadBatchRetry(id, batchId))
+      return
+    }
+    if (op === 'items' && seg[5] !== undefined && seg[6] === 'retry') {
+      const paperId = decodeURIComponent(seg[5])
+      ok(res, await service.downloadBatchRetryItem(id, batchId, paperId))
+      return
+    }
+    if (op === 'retry-item') {
+      const body = await readJsonBody(req)
+      const paperId = readString(body['paperId'], 'paperId', 200)
+      if (paperId === undefined || paperId === '') throw new SearchError('bad_request', '缺少 paperId')
+      ok(res, await service.downloadBatchRetryItem(id, batchId, paperId))
+      return
+    }
+    fail(res, 404, 'not_found', `未知下载批次操作 ${op}`)
+    return
+  }
+
+  if (action === 'missing-reports' && req.method === 'GET' && seg.length === 3) {
+    ok(res, await service.listMissingReports(id))
+    return
+  }
+
+  if (action === 'missing-report') {
+    const parseReportOptions = (source: Record<string, unknown>): {
+      batchId?: string
+      scope?: 'batch' | 'selection' | 'task'
+      paperIds?: string[]
+    } => {
+      const batchId = readString(source['batchId'], 'batchId', 80)
+      const scope = readEnum(source['scope'], 'scope', ['batch', 'selection', 'task'] as const)
+      const paperIds = readStringArray(source['paperIds'], 'paperIds', 5000, 200)
+      return {
+        ...(batchId === undefined || batchId === '' ? {} : { batchId }),
+        ...(scope === undefined ? {} : { scope }),
+        ...(paperIds === null || paperIds === undefined ? {} : { paperIds }),
+      }
+    }
+    if (seg.length === 3) {
+      if (req.method === 'GET') {
+        const opts: { batchId?: string; scope?: 'batch' | 'selection' | 'task'; paperIds?: string[]; reportId?: string } = {}
+        const batchId = params.get('batchId')?.trim() ?? ''
+        if (batchId !== '') opts.batchId = batchId
+        const reportIdParam = params.get('reportId')?.trim() ?? ''
+        if (reportIdParam !== '') opts.reportId = reportIdParam
+        const scopeRaw = params.get('scope')
+        if (scopeRaw !== null) {
+          const scope = readEnum(scopeRaw, 'scope', ['batch', 'selection', 'task'] as const)
+          if (scope !== undefined) opts.scope = scope
+        }
+        const paperIdsRaw = params.get('paperIds')?.trim() ?? ''
+        if (paperIdsRaw !== '') {
+          opts.paperIds = paperIdsRaw
+            .split(',')
+            .map((entry) => entry.trim())
+            .filter((entry) => entry !== '')
+        }
+        ok(res, await service.missingReport(id, opts))
+        return
+      }
+      if (req.method === 'POST') {
+        const body = await readJsonBody(req)
+        const opts = parseReportOptions(body)
+        ok(res, await service.missingReport(id, { ...opts, scope: opts.scope ?? 'task' }), 201)
+        return
+      }
+      fail(res, 405, 'bad_request', 'missing-report 仅支持 GET / POST')
+      return
+    }
+    const reportId = seg[3]
+    const op = seg[4]
+    if (reportId === undefined) {
+      fail(res, 404, 'not_found', '缺少缺失报告 id')
+      return
+    }
+    if (op === 'export') {
+      if (req.method !== 'GET') {
+        fail(res, 405, 'bad_request', '缺失报告导出仅支持 GET')
+        return
+      }
+      const rawFormat = readEnum(params.get('format') ?? 'csv', 'format', ['csv', 'md'] as const) ?? 'csv'
+      const format = rawFormat === 'csv' ? 'missing-csv' : 'missing-md'
+      sendFile(res, await service.exportMissingReport(id, reportId, format))
+      return
+    }
+    if (op === 'resolve') {
+      if (req.method !== 'POST') {
+        fail(res, 405, 'bad_request', '补齐动作仅支持 POST')
+        return
+      }
+      const body = await readJsonBody(req)
+      const paperId = readString(body['paperId'], 'paperId', 200)
+      if (paperId === undefined || paperId === '') throw new SearchError('bad_request', '缺少 paperId')
+      const action = readEnum(body['action'], 'action', ['retry', 'open', 'associate'] as const)
+      if (action === undefined) throw new SearchError('bad_request', '缺少 action')
+      ok(res, await service.resolveMissingReport(id, reportId, { paperId, action }))
+      return
+    }
+    fail(res, 404, 'not_found', `未知缺失报告操作 ${op ?? ''}`)
     return
   }
 
@@ -1151,6 +1370,20 @@ async function handleTasks(
     const paperId = seg[3] ?? ''
     const op = seg[4] ?? ''
     if (paperId === '') throw new SearchError('bad_request', '缺少 paperId')
+    if (op === 'identity-review' && seg.length === 5) {
+      if (req.method !== 'POST') {
+        fail(res, 405, 'bad_request', 'identity 复核仅支持 POST')
+        return
+      }
+      const body = await readJsonBody(req)
+      const decision = readEnum(body['decision'], 'decision', ['confirm', 'reject', 'later'] as const)
+      if (decision === undefined) throw new SearchError('bad_request', '缺少 decision')
+      ok(
+        res,
+        await service.reviewPdfIdentity(id, paperId, decision, readString(body['note'], 'note', 300)),
+      )
+      return
+    }
     if (op === 'translation' && seg.length === 5) {
       if (req.method !== 'POST') {
         fail(res, 405, 'bad_request', 'translation 仅支持 POST')
@@ -1623,6 +1856,21 @@ export function createHandler(
         }
         const taskId = url.searchParams.get('taskId')?.trim() ?? ''
         if (taskId === '') throw new SearchError('bad_request', '缺少 taskId 参数')
+        if (format === 'missing-csv' || format === 'missing-md') {
+          const reportId = url.searchParams.get('reportId')?.trim() ?? ''
+          const batchId = url.searchParams.get('batchId')?.trim() ?? ''
+          if (reportId !== '') {
+            sendFile(res, await service.exportMissingReport(taskId, reportId, format))
+            return
+          }
+          if (batchId !== '') {
+            const report = await service.missingReport(taskId, { batchId })
+            sendFile(res, await service.exportMissingReport(taskId, report.id, format))
+            return
+          }
+          sendFile(res, await service.export(taskId, format))
+          return
+        }
         const idsRaw = url.searchParams.get('ids') ?? ''
         const ids =
           idsRaw.trim() === ''

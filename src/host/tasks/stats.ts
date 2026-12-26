@@ -6,6 +6,7 @@
  * 缓存 30 秒，追加/重跑后 rev 变化自动失效。
  */
 
+import { deriveFullTextStatus, summarizeFullText } from '../../search/fulltext.js'
 import type {
   CountEntry,
   FullTextCoverage,
@@ -17,7 +18,7 @@ import type {
   TaskStatsReport,
   YearStat,
 } from '../../search/types.js'
-import { filterKey, filterPapers, pdfStatusOf, screeningOf, type PaperFilter } from './filter.js'
+import { filterKey, filterPapers, screeningOf, type PaperFilter } from './filter.js'
 
 const CACHE_TTL_MS = 30_000
 const CACHE_MAX = 16
@@ -65,7 +66,8 @@ function buildReport(
   const excluded = papers.filter((paper) => screeningOf(task, paper) === 'excluded').length
   const read = papers.filter((paper) => screeningOf(task, paper) === 'read').length
   const unread = papers.length - included - excluded - read
-  const fullText = countFullText(task, papers)
+  const fullTextSummary = summarizeFullText(papers, task.states)
+  const fullText = projectCoverage(task, papers, fullTextSummary)
 
   return {
     taskId: task.id,
@@ -102,10 +104,19 @@ function buildReport(
       failed: fullText.failed,
     },
     fullText,
+    fullTextSummary,
   }
 }
 
-function countFullText(task: SearchTask, papers: readonly Paper[]): FullTextCoverage {
+/**
+ * 旧 `FullTextCoverage` 键的兼容投影：由七类派生状态映射而来，仅verified文件计入
+ * `downloaded`、只有已读网页计入 `htmlOnly`；未核实文件归入 `unknown`，不冒充已获取。
+ */
+function projectCoverage(
+  task: SearchTask,
+  papers: readonly Paper[],
+  summary: ReturnType<typeof summarizeFullText>,
+): FullTextCoverage {
   const coverage: FullTextCoverage = {
     unknown: 0,
     available: 0,
@@ -117,16 +128,42 @@ function countFullText(task: SearchTask, papers: readonly Paper[]): FullTextCove
     failed: 0,
   }
   for (const paper of papers) {
-    const status = pdfStatusOf(task, paper)
-    if (status === 'html-only') coverage.htmlOnly += 1
-    else if (status === 'available') coverage.available += 1
-    else if (status === 'downloaded') coverage.downloaded += 1
-    else if (status === 'missing') coverage.missing += 1
-    else if (status === 'paywalled') coverage.paywalled += 1
-    else if (status === 'blocked') coverage.blocked += 1
-    else if (status === 'failed') coverage.failed += 1
-    else coverage.unknown += 1
+    const state = task.states[paper.paperId]
+    const derived = deriveFullTextStatus(paper, state)
+    switch (derived.category) {
+      case 'verified-file':
+        coverage.downloaded += 1
+        break
+      case 'web-verified':
+        coverage.htmlOnly += 1
+        break
+      case 'saved-unverified':
+        coverage.unknown += 1
+        break
+      case 'candidate':
+        if (paper.pdfUrl !== '') coverage.available += 1
+        else coverage.unknown += 1
+        break
+      case 'needs-permission':
+        if (state?.pdfStatus === 'blocked' || state?.pdfEvidence?.failure?.reason === 'blocked') {
+          coverage.blocked += 1
+        } else {
+          coverage.paywalled += 1
+        }
+        break
+      case 'failed':
+        if (state?.pdfStatus === 'missing' || state?.pdfEvidence?.file?.exists === false) {
+          coverage.missing += 1
+        } else {
+          coverage.failed += 1
+        }
+        break
+      default:
+        coverage.unknown += 1
+        break
+    }
   }
+  if (summary.lastCheckedAt !== null) coverage.lastCheckedAt = summary.lastCheckedAt
   return coverage
 }
 
